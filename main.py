@@ -1141,6 +1141,77 @@ def _run_l25_l3_fork(result: dict, seed: str, cfg25, cfg3):
     return result, fork_wall, r25, r3
 
 
+# ── L2.5, ВТОРОЙ ЗАХОД (2026-11-28, Andrew «да»): интент ключей без слов сида ──────────────
+# Дыра: ключ без слов сида L0 помечает GREY («seed не найден», tail=None), дальше его судят
+# L1.5 (оси) и L3 («мусор парсинга или нет»). Вопрос «тот же ли интент, что у SEED» такому
+# ключу не задаёт никто: цепочный L2.5 смотрит только VALID, пришедшие до L3.
+# Прогон «доставка цветов»: «мужской букет на день рождения» → VALID через L3.
+# Заход один для всех источников (парсер и планировщик Google), привязки к источнику нет.
+# Вход: ключи, которые L3 поднял в VALID и у которых L0 не нашёл сид. Проверка — тот же
+# apply_l2_5_filter с промптом и моделью перекрёстного фильтра relevant_worker.
+# Откат: переменная окружения SEEDLESS_INTENT_OFF=1 (поведение как до правки).
+SEEDLESS_REASON = "другой интент, чем у SEED (L2.5, второй заход: в ключе нет слов сида)"
+
+
+def _seedless_intent_pass(result: dict, seed: str, country: str, language: str) -> dict:
+    """Возвращает карту срезанных {kw: {blocked_by, reason}} (пустую, если резать нечего).
+    Сбой вызова модели ключи НЕ режет (как в цепочном L2.5)."""
+    if os.environ.get("SEEDLESS_INTENT_OFF", "").strip() == "1":
+        return {}
+    _norm = lambda x: (x or "").lower().strip()
+    seedless = {_norm(r.get("keyword")) for r in (result.get("_l0_trace") or [])
+                if r.get("label") == "GREY" and r.get("decided_by") == "l0" and r.get("tail") is None}
+    promoted = {_norm(t.get("keyword")) for t in (result.get("_l3_trace") or []) if t.get("label") == "VALID"}
+    target = seedless & promoted
+    if not target:
+        return {}
+
+    def _kw(item):
+        return _norm(item if isinstance(item, str) else (item.get("keyword") or item.get("query") or "")) \
+            if isinstance(item, (str, dict)) else ""
+
+    check = [k for k in result.get("keywords", []) if _kw(k) in target]
+    if not check:
+        return {}
+    try:
+        from utils.relevant_worker import CROSS_SYSTEM_PROMPT, CROSS_L25_MODEL, CROSS_L25_BUDGET, CROSS_L25_PRICE
+    except ImportError:
+        from relevant_worker import CROSS_SYSTEM_PROMPT, CROSS_L25_MODEL, CROSS_L25_BUDGET, CROSS_L25_PRICE
+    cfg = L2_5Config(region=country, language=language, model=CROSS_L25_MODEL,
+                     thinking_budget=CROSS_L25_BUDGET, price_in=CROSS_L25_PRICE[0],
+                     price_out=CROSS_L25_PRICE[1], system_prompt=CROSS_SYSTEM_PROMPT)
+    _t0 = time.time()
+    sub = apply_l2_5_filter({"keywords": list(check), "anchors": []}, seed, True, cfg)
+    st = dict(sub.get("l2_5_stats") or {})
+    st["wall"] = round(time.time() - _t0, 2)
+    cut = {t["keyword"] for t in (sub.get("_l2_5_trace") or []) if t.get("binary") == 0}
+    st["cut"] = len(cut)
+    cut_norm = {_norm(k) for k in cut}
+    if cut_norm:
+        result["keywords"] = [k for k in result.get("keywords", []) if _kw(k) not in cut_norm]
+        for a in sub.get("anchors", []):
+            if isinstance(a, dict) and a.get("anchor_reason") == "L2_5_TRASH":
+                a["anchor_reason"] = "L2_5_SEEDLESS_TRASH"
+            result.setdefault("anchors", []).append(a)
+        kw_count = len(result["keywords"])
+        for ck in ("count", "total_count", "total_unique_keywords"):
+            if ck in result:
+                result[ck] = kw_count
+    result["_l2_5_seedless_trace"] = sub.get("_l2_5_trace") or []
+    # Цена второго захода входит в общий l2_5_stats.cost_usd — его читают списание и интерфейс
+    base = result.get("l2_5_stats")
+    if not isinstance(base, dict):
+        base = result["l2_5_stats"] = {}
+    if not st.get("error"):
+        try:
+            base["cost_usd"] = round(float(base.get("cost_usd") or 0) + float(st.get("cost_usd") or 0), 6)
+        except (TypeError, ValueError):
+            pass
+    base["seedless"] = st
+    logger.info(f"[L2.5 seedless] input={len(check)} cut={len(cut)} wall={st['wall']}s cost=${st.get('cost_usd', 0)}")
+    return {kw: {"blocked_by": "l2_5_filter", "reason": SEEDLESS_REASON} for kw in cut}
+
+
 def apply_filters_traced(result: dict, seed: str, country: str, 
                           method: str, language: str = "ru", deduplicate: bool = False,
                           enabled_filters: str = "pre,geo,bpf", l2_config = None, l2_5_config = None, l3_config = None) -> dict:
@@ -1553,6 +1624,16 @@ def apply_filters_traced(result: dict, seed: str, country: str,
             l3_trace=l3_trace,
         )
     
+    # L2.5, второй заход: ключи без слов сида, поднятые L3 в VALID (см. _seedless_intent_pass)
+    _seedless_blocked_map = {}
+    if run_l25 and run_l3:
+        try:
+            _t0 = time.time()
+            _seedless_blocked_map = _seedless_intent_pass(result, seed, country, language)
+            _timings["l2_5_seedless"] = round(time.time() - _t0, 4)
+        except Exception as e:
+            logger.error(f"[L2.5 seedless] error: {e}")
+
     # Дедупликация anchors
     seen = set()
     unique_anchors = []
@@ -1622,6 +1703,22 @@ def apply_filters_traced(result: dict, seed: str, country: str,
                 stages.append(_l2_5_stage_data)
         if _l2_5_blocked_map:
             result["_trace"].setdefault("blocked_keywords", {}).update(_l2_5_blocked_map)
+
+    # L2.5, второй заход: срезанные — в таблицу заблокированных (вне зависимости от стадии L2.5 выше)
+    if _seedless_blocked_map and isinstance(result.get("_trace"), dict):
+        result["_trace"].setdefault("blocked_keywords", {}).update(_seedless_blocked_map)
+        # трейсер закрыл эти ключи как VALID (после L3) — убрать из выживших, поправить счётчики
+        _tr = result["_trace"]
+        _cut_low = {k.lower().strip() for k in _seedless_blocked_map}
+        if isinstance(_tr.get("surviving_keywords"), list):
+            _tr["surviving_keywords"] = [k for k in _tr["surviving_keywords"]
+                                         if not (isinstance(k, str) and k.lower().strip() in _cut_low)]
+        if isinstance(_tr.get("valid_keywords"), dict):
+            for _k in [k for k in _tr["valid_keywords"] if isinstance(k, str) and k.lower().strip() in _cut_low]:
+                _tr["valid_keywords"].pop(_k, None)
+        if isinstance(_tr.get("output_count"), int) and isinstance(_tr.get("input_count"), int):
+            _tr["output_count"] = max(0, _tr["output_count"] - len(_seedless_blocked_map))
+            _tr["blocked_count"] = _tr["input_count"] - _tr["output_count"]
 
     result["_filter_timings"] = _timings  # ← реальные замеры времени
     result["_filters_enabled"] = {"pre": run_pre, "geo": run_geo, "bpf": run_bpf, "l0": run_l0, "l15": run_l15, "l2": run_l2, "l25": run_l25, "l3": run_l3, "rel": not parser.skip_relevance_filter}
