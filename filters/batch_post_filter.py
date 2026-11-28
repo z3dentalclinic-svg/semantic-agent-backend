@@ -3,6 +3,7 @@ Batch Post-Filter v7.9 - FUNDAMENTAL FIX: GEO DATABASE PRIORITY
 Based on Gemini's recommendations for 187 countries support
 """
 
+import os
 import re
 import logging
 import time
@@ -895,7 +896,8 @@ class BatchPostFilter:
             # Биграмы нужны — строим лениво
             word_bigrams = self._extract_ngrams(words, 2)
             for bg in word_bigrams:
-                if self._find_in_country(bg, country):
+                # if self._find_in_country(bg, country):                      # до FIX #2
+                if self._find_in_country(bg, country) or self._find_in_country(bg.replace(' ', '-'), country):
                     our_city_bigrams.add(bg)
                     for part in bg.split():
                         our_city_bigrams.add(part)
@@ -926,6 +928,10 @@ class BatchPostFilter:
                 # БАГ 2: ASCII короткое слово (≤4) = бренд-суффикс/модель, не район
                 # покрывает: se, pro, gold, m21, s21, a52
                 if w.isascii() and w.isalnum() and len(w) <= 4:
+                    continue
+                # FIX 2026-11-28 #3: латиница при кириллическом сиде — бренд, не район («wellington» → район (us))
+                if (os.environ.get("BPF_FIX_OFF", "").strip() != "1" and seed and re.search(r'[а-яёіїєґ]', seed.lower())
+                        and re.search(r'[a-z]', w) and not re.search(r'[а-яёіїєґ]', w)):
                     continue
                 # Population guard: слово в districts но population < 50k → скорее бренд/модель
                 # "honda" → Honda (CO, JP, 28k) → бренд, не район
@@ -966,6 +972,26 @@ class BatchPostFilter:
 
         # Позитивный гейтинг: только токены с гео-признаком + биграмы рядом с ними
         search_items = self._build_geo_candidates(words, lemmas_map, seed_cities)
+
+        # FIX 2026-11-28 #2 (Andrew «да»): составной город ЦЕЛЕВОЙ страны, написанный через пробел.
+        # В базе «каменец-подольский» (UA, 97 908) лежит через дефис; ключ «каменец подольский» давал
+        # unigram «каменец» → Каменец (BY, 8 114) → срез. Части такого составного города не блокируем.
+        # (В FAST PRE-CHECK дефисный вариант биграммы уже проверяется, здесь — нет.)
+        _own_compound_parts = set()
+        for _i in range(len(words) - 1):
+            for _bg in (f"{words[_i]} {words[_i + 1]}", f"{keyword_lemmas[_i]} {keyword_lemmas[_i + 1]}"):
+                if self._find_in_country(_bg, country) or self._find_in_country(_bg.replace(' ', '-'), country):
+                    _own_compound_parts.update((words[_i], words[_i + 1], keyword_lemmas[_i], keyword_lemmas[_i + 1]))
+                    break
+
+        # FIX 2026-11-28 #3 (Andrew «да», его правило): сид написан кириллицей → слово латиницей в ключе —
+        # бренд/модель, а не география. «royal london», «hamilton», «daniel wellington» резались как
+        # Лондон / Гамильтон / Веллингтон. Откат всех трёх правок: SEED-независимо — переменная BPF_FIX_OFF=1.
+        _fix_on = os.environ.get("BPF_FIX_OFF", "").strip() != "1"
+        _seed_is_cyr = bool(re.search(r'[а-яёіїєґ]', seed.lower())) if seed else False
+        def _latin_brand(_tok: str) -> bool:
+            return (_fix_on and _seed_is_cyr and bool(re.search(r'[a-z]', _tok))
+                    and not re.search(r'[а-яёіїєґ]', _tok))
 
         # search_items готов
 
@@ -1034,6 +1060,20 @@ class BatchPostFilter:
 
             if found_country and found_country != country.lower():
                 _cnt_checked += 1
+
+                if _fix_on:
+                    # FIX #3: латиница при кириллическом сиде — не география
+                    if _latin_brand(item):
+                        continue
+                    # FIX #2: часть составного города целевой страны
+                    if item in _own_compound_parts or item_normalized in _own_compound_parts:
+                        continue
+                    # FIX #1: свой район важнее чужого города. «печерск» в districts.json — район Киева (ua),
+                    # но в базе городов есть село Печерск (RU, 4 000) → резался как «город в RU».
+                    # Раньше эта проверка работала только при keyword_has_target_city.
+                    if country.lower() in (self.districts.get(item), self.districts.get(item_normalized),
+                                           self.districts.get(item.replace('ё', 'е'))):
+                        continue
                 
                 # Лемма нашего города? "лев" ← "львов" (UA)
                 if item in our_city_lemmas or item_normalized in our_city_lemmas:
