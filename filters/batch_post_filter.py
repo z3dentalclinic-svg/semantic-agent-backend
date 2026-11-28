@@ -1313,16 +1313,37 @@ class BatchPostFilter:
         seed_cities = set()
         words = re.findall(r'[а-яёa-z0-9-]+', seed.lower())
         
+        # FIX 2026-11-28 (Andrew «да»): слово сида считается городом, только если оно топоним по той же
+        # проверке, что применяется к словам ключей (_should_skip_geo_check: известное слово без Geox —
+        # не топоним). Без неё сид «ремонт часов» давал seed_cities={'час'}: «часов» → лемма «час»,
+        # а в базе есть город Час (Индия, 141 640 жителей, порог 50k пройден). Дальше ранний PASS
+        # «в ключе есть город сида» выключал гео-проверку для ВСЕХ ключей со словом «часов»:
+        # «ремонт часов пенза / москва / минск» проходили BPF. Откат — блок ниже (до FIX).
+        # for word in words:
+        #     # Population guard: только города с population >= 50k попадают в seed_cities
+        #     if word in self.all_cities_global:
+        #         if self.population_cache.get(word, 0) >= 50000:
+        #             logger.debug(f"[BPF] seed_city WORD '{word}' -> {self.all_cities_global[word]}")
+        #             seed_cities.add(word)
+        #
+        #     lemma = self._get_lemma(word, language)
+        #     if lemma in self.all_cities_global:
+        #         if self.population_cache.get(lemma, 0) >= 50000:
+        #             logger.debug(f"[BPF] seed_city LEMMA '{lemma}' <- '{word}' "
+        #                          f"-> {self.all_cities_global[lemma]}")
+        #             seed_cities.add(lemma)
         for word in words:
             # Population guard: только города с population >= 50k попадают в seed_cities
             if word in self.all_cities_global:
-                if self.population_cache.get(word, 0) >= 50000:
+                if self.population_cache.get(word, 0) >= 50000 and not self._should_skip_geo_check(word, language):
                     logger.debug(f"[BPF] seed_city WORD '{word}' -> {self.all_cities_global[word]}")
                     seed_cities.add(word)
             
             lemma = self._get_lemma(word, language)
             if lemma in self.all_cities_global:
-                if self.population_cache.get(lemma, 0) >= 50000:
+                if (self.population_cache.get(lemma, 0) >= 50000
+                        and not self._should_skip_geo_check(lemma, language)
+                        and not self._should_skip_geo_check(word, language)):
                     logger.debug(f"[BPF] seed_city LEMMA '{lemma}' <- '{word}' "
                                  f"-> {self.all_cities_global[lemma]}")
                     seed_cities.add(lemma)
