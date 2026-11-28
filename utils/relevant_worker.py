@@ -40,7 +40,8 @@ logger = logging.getLogger(__name__)
 # WORKER_BUILD = "relevant_worker 0.4 (cross filter: own subject-criterion prompt)"
 # WORKER_BUILD = "relevant_worker 0.5 (+ input sanitizer; + /api/relevant-gen batch test)"
 # WORKER_BUILD = "relevant_worker 0.6 (+ single-call multi-seed clustering after filters)"
-WORKER_BUILD = "relevant_worker 0.7 (+ Google planner ideas as a source, filtered with the original seed; planner metrics for VALID)"
+# WORKER_BUILD = "relevant_worker 0.7 (+ Google planner ideas as a source, filtered with the original seed; planner metrics for VALID)"
+WORKER_BUILD = "relevant_worker 0.8 (planner source: seedless action gate after L1.5)"
 # Перекрёстный L2.5: VALID варианта прошёл цепочку со СВОИМ сидом, но исходного сида не видел —
 # «доставка букетов из конфет» валиден для сида «доставка букетов» и мусор для «доставка цветов».
 # Поэтому VALID каждого варианта дополнительно гонится через тот же L2.5 с ИСХОДНЫМ сидом.
@@ -121,7 +122,7 @@ def register_relevant_worker(app, light_search_fn, filter_ctx=None):
     # parser.skip_relevance_filter — глобальные), но перекрываются с парсингом следующего источника.
     filter_lock = asyncio.Lock()
 
-    def _filter_sync(keywords, seed, country, language, filters, l2, l3_model, l3_effort, cross_seed=None):
+    def _filter_sync(keywords, seed, country, language, filters, l2, l3_model, l3_effort, cross_seed=None, planner_gate=False):
         """Один прогон цепочки фильтров для одного источника — зеркало apply_filters_endpoint.
         cross_seed задан (источник-вариант) → после цепочки его VALID гонится через
         перекрёстный L2.5 с исходным сидом; срезы уходят в anchors с reason L2_5_TRASH."""
@@ -132,7 +133,9 @@ def register_relevant_worker(app, light_search_fn, filter_ctx=None):
         l3_config = filter_ctx["l3"](model=l3_model, effort=l3_effort)
         result = filter_ctx["apply"](result, seed=seed, country=country, method="relevant-search",
                                      language=language, enabled_filters=filters,
-                                     l2_config=l2_config, l2_5_config=l2_5_config, l3_config=l3_config)
+                                     l2_config=l2_config, l2_5_config=l2_5_config, l3_config=l3_config,
+                                     # 0.8: источник-планировщик → шаг «действие сида» после L1.5 по всем его ключам
+                                     **({"seedless_gate_keys": set(k for k in keywords if isinstance(k, str))} if planner_gate else {}))
         if cross_seed and apply_l2_5_filter and result.get("keywords"):
             t0 = time.time()
             cfg = L2_5Config(region=country, language=language,
@@ -165,14 +168,14 @@ def register_relevant_worker(app, light_search_fn, filter_ctx=None):
             result["l2_5_stats"], result["_l2_5_trace"] = chain_stats, chain_trace
         return result
 
-    async def _filter_source(src_entry, keywords, seed, country, language, filters, l2, l3_model, l3_effort, cross_seed=None):
+    async def _filter_source(src_entry, keywords, seed, country, language, filters, l2, l3_model, l3_effort, cross_seed=None, planner_gate=False):
         """При падении всей цепочки исключением (не сбой L2.5/L3 — те ловятся внутри цепочки)
         ключи источника уходят в GREY с пометкой filter_error, чтобы не пропадать из результата."""
         async with filter_lock:
             src_entry["filter_start"] = time.time()
             try:
                 res = await asyncio.to_thread(_filter_sync, keywords, seed, country, language,
-                                              filters, l2, l3_model, l3_effort, cross_seed)
+                                              filters, l2, l3_model, l3_effort, cross_seed, planner_gate)
             except Exception as e:
                 logger.error(f"[RELEVANT] filter error for '{seed}': {e}")
                 src_entry["filter_error"] = str(e)
@@ -264,11 +267,11 @@ def register_relevant_worker(app, light_search_fn, filter_ctx=None):
                     e["sources"].append(src)
             return fresh
 
-        def start_filter(entry, fresh, src_seed, cross_seed=None):
+        def start_filter(entry, fresh, src_seed, cross_seed=None, planner_gate=False):
             if do_filter and fresh:
                 entry["to_filter"] = len(fresh)
                 task = asyncio.create_task(_filter_source(entry, fresh, src_seed, country, language,
-                                                          filters, l2, l3_model, l3_effort, cross_seed))
+                                                          filters, l2, l3_model, l3_effort, cross_seed, planner_gate))
                 filter_tasks.append((entry, task))
             else:
                 entry["to_filter"] = len(fresh) if do_filter else 0
@@ -322,7 +325,8 @@ def register_relevant_worker(app, light_search_fn, filter_ctx=None):
                          "new": len(fresh), "wall": round(time.time() - t0, 2),
                          "suffix": 0, "prefix": 0, "infix": 0}
                 sources.append(entry)
-                start_filter(entry, fresh, seed_used)
+                # start_filter(entry, fresh, seed_used)   # до 0.8
+                start_filter(entry, fresh, seed_used, planner_gate=True)
             stages["planner_ideas"] = round(time.time() - t0, 2)
 
         merged = sorted(container.values(), key=lambda e: e["keyword"].lower())
