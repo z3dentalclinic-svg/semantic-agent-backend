@@ -885,6 +885,15 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     # считался бы чужим городом и резал даже сам сид ("2+ города").
     seed_cities: List[str] = []
     for word, word_norm in zip(seed_words, seed_words_normalized):
+        # FIX 2026-11-28 (Andrew «да»): первичный разбор слова — топоним? Если нет (слово в первую очередь
+        # нарицательное: «зубов» = зуб, мн. ч. род. п.; Geox нет, есть только Surn «Зубов»), городом сида
+        # оно считается только при населении > 50k — тот же порог, что ниже стоит для латиницы.
+        # Без этого сид «имплантация зубов» давал seed_city='зубов' (мелкое место в базе), весь сид
+        # считался гео-сидом и фильтр резал 1 152 ключа из 1 867 с причиной «в ключе нет гео сида»,
+        # включая «зубная имплантация» и «имплантация зубов киев».
+        # Крупные города с нарицательным первичным разбором проходят: Львов (лев), Киров, Ковров, Борисов.
+        # Откат: GEO_SEED_FIX_OFF=1.
+        _primary_is_toponym = True
         # Geox guard: пропускаем только явно нарицательные слова
         # Разрешаем: Geox (топоним), Surn (фамилия=может быть город: Львов, Киров),
         # Abbr (аббревиатура), UNKN (неизвестное — возможно транслит)
@@ -892,6 +901,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             parses = _morph_geox.parse(word)
             if parses:
                 pos = parses[0].tag.POS
+                _primary_is_toponym = 'Geox' in str(parses[0].tag)
                 # Пропускаем явно нарицательные функциональные слова
                 if pos in ('VERB', 'INFN', 'ADVB', 'PREP', 'CONJ', 'PRCL', 'INTJ'):
                     continue
@@ -921,6 +931,12 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 # порог проходят. Кириллица — без изменений (её фильтрует
                 # морф-гард выше).
                 if check.isascii() and _batch_pop.get(check, 0) <= 50000:
+                    continue
+                # FIX 2026-11-28: кириллическое слово с нарицательным первичным разбором — только крупный город
+                if (not check.isascii() and not _primary_is_toponym
+                        and os.environ.get("GEO_SEED_FIX_OFF", "").strip() != "1"
+                        and max(_batch_pop.get(check, 0) or 0, _batch_pop.get(word, 0) or 0) <= 50000):
+                    logger.info(f"[GEO_WHITE_LIST] seed word '{check}' — нарицательное, место мелкое → не seed_city")
                     continue
                 if check not in seed_cities:
                     seed_cities.append(check)
