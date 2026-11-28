@@ -41,7 +41,8 @@ logger = logging.getLogger(__name__)
 # WORKER_BUILD = "relevant_worker 0.5 (+ input sanitizer; + /api/relevant-gen batch test)"
 # WORKER_BUILD = "relevant_worker 0.6 (+ single-call multi-seed clustering after filters)"
 # WORKER_BUILD = "relevant_worker 0.7 (+ Google planner ideas as a source, filtered with the original seed; planner metrics for VALID)"
-WORKER_BUILD = "relevant_worker 0.8 (planner source: seedless action gate after L1.5)"
+# WORKER_BUILD = "relevant_worker 0.8 (planner source: seedless action gate after L1.5)"
+WORKER_BUILD = "relevant_worker 0.9 (seedless action gate after L1.5 for all sources)"
 # Перекрёстный L2.5: VALID варианта прошёл цепочку со СВОИМ сидом, но исходного сида не видел —
 # «доставка букетов из конфет» валиден для сида «доставка букетов» и мусор для «доставка цветов».
 # Поэтому VALID каждого варианта дополнительно гонится через тот же L2.5 с ИСХОДНЫМ сидом.
@@ -135,7 +136,8 @@ def register_relevant_worker(app, light_search_fn, filter_ctx=None):
                                      language=language, enabled_filters=filters,
                                      l2_config=l2_config, l2_5_config=l2_5_config, l3_config=l3_config,
                                      # 0.8: источник-планировщик → шаг «действие сида» после L1.5 по всем его ключам
-                                     **({"seedless_gate_keys": set(k for k in keywords if isinstance(k, str))} if planner_gate else {}))
+                                     # **({"seedless_gate_keys": set(k for k in keywords if isinstance(k, str))} if planner_gate else {}))   # 0.8
+                                     seedless_gate_keys="all")   # 0.9: шаг для всех источников (сид, варианты, планировщик)
         if cross_seed and apply_l2_5_filter and result.get("keywords"):
             t0 = time.time()
             cfg = L2_5Config(region=country, language=language,
