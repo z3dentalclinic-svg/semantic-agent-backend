@@ -95,11 +95,27 @@ class BatchPostFilter:
 
         
         base_index = {k.lower().strip(): v for k, v in (all_cities_global or {}).items()}
+        # FIX 2026-11-28 #B: имя → {страна: население крупнейшего места с этим именем} (заполняет
+        # _build_filtered_geo_index). Нужно, чтобы свой крупный город не проигрывал чужому тёзке.
+        self._name_country_pop: Dict[str, Dict[str, int]] = {}
         geo_index = self._build_filtered_geo_index()
-        
-        for k, v in geo_index.items():
-            if k not in base_index:
-                base_index[k] = v
+
+        # FIX 2026-11-28 #A (Andrew: «делай как считаешь лучше, потом тест на 5 сидах»).
+        # Раньше приоритет был у старой базы (210 950 имён, спор имён между странами решён случайно —
+        # порядком записей geonames), а индекс «по населению» только дополнял её. Для 210 833 общих имён
+        # population-aware логика v8.0 не работала: «умань» (UA, 81 525) → MX, «алексеевка» (UA, 100 500) → RU,
+        # «красноармейск», «котовск», «покров» → чужая страна; страна расходилась у 2 486 имён.
+        # Теперь: если имя есть в индексе «по населению» — берём его ответ; старая база даёт только
+        # имена, которых в индексе нет. Откат: BPF_MERGE_OLD=1.
+        # for k, v in geo_index.items():                 # до FIX #A
+        #     if k not in base_index:
+        #         base_index[k] = v
+        if os.environ.get("BPF_MERGE_OLD", "").strip() == "1":
+            for k, v in geo_index.items():
+                if k not in base_index:
+                    base_index[k] = v
+        else:
+            base_index.update(geo_index)
         
         self.all_cities_global = base_index
         
@@ -281,6 +297,14 @@ class BatchPostFilter:
                 if not key:
                     return
                 existing_pop = index_pop.get(key, 0)
+                # FIX #B: население крупнейшего места с этим именем в каждой стране. Пишем только имена,
+                # встреченные в 2+ странах (~18 тыс. из 717 тыс.) — чтобы не держать лишнюю память.
+                _prev_country = filtered_index.get(key)
+                _ncp = self._name_country_pop.get(key)
+                if _ncp is None and _prev_country is not None and _prev_country != country:
+                    _ncp = self._name_country_pop[key] = {_prev_country: existing_pop}
+                if _ncp is not None and pop > _ncp.get(country, -1):
+                    _ncp[country] = pop
                 if key not in filtered_index or existing_pop < pop:
                     filtered_index[key] = country
                     index_pop[key] = pop
@@ -375,12 +399,24 @@ class BatchPostFilter:
         if found_country and found_country == target:
             self._request_cache[cache_key] = True
             return True
+        # FIX 2026-11-28 #B: в целевой стране есть КРУПНЫЙ город с этим именем (>= 50k — тот же порог
+        # «крупный город», что уже стоит в seed_cities и в disambiguation мелких городов), а чужой тёзка
+        # ещё крупнее: «александрия» (UA, 76 097) против Александрии (EG, 5,2 млн). Для парсинга по
+        # целевой стране это свой город. Сёла-тёзки (Воронеж/UA 6,5k, Брест/UA 2k) порог не проходят —
+        # «воронеж», «брест», «могилев» режутся как раньше. Откат: BPF_FIX_OFF=1.
+        _own_big = (os.environ.get("BPF_FIX_OFF", "").strip() != "1")
+        if _own_big and self._name_country_pop.get(word_lower, {}).get(target, 0) >= 50000:
+            self._request_cache[cache_key] = True
+            return True
 
         # Лемма: сначала из готового batch-словаря, иначе через _lemma_cache
         lemma = self._lemmas_map.get(word_lower) or self._get_lemma(word_lower, 'ru')
         if lemma and lemma != word_lower:
             found_country = self.all_cities_global.get(lemma)
             if found_country and found_country == target:
+                self._request_cache[cache_key] = True
+                return True
+            if _own_big and self._name_country_pop.get(lemma, {}).get(target, 0) >= 50000:
                 self._request_cache[cache_key] = True
                 return True
 
@@ -1071,8 +1107,18 @@ class BatchPostFilter:
                     # FIX #1: свой район важнее чужого города. «печерск» в districts.json — район Киева (ua),
                     # но в базе городов есть село Печерск (RU, 4 000) → резался как «город в RU».
                     # Раньше эта проверка работала только при keyword_has_target_city.
-                    if country.lower() in (self.districts.get(item), self.districts.get(item_normalized),
-                                           self.districts.get(item.replace('ё', 'е'))):
+                    # ПОПРАВКА к FIX #1 (тот же день): только если чужой город МЕЛКИЙ (< 50k). В districts.json
+                    # среди украинских записей есть микрорайоны-тёзки крупных чужих городов («кострома» —
+                    # Кременчуг, «барселона» — Черновцы) и мусорные записи (хозяин — Шахты/Краснодар/Брест
+                    # со страной ua). Без условия «доставка цветов кострома / барселона» проходили фильтр.
+                    # if country.lower() in (self.districts.get(item), self.districts.get(item_normalized),
+                    #                        self.districts.get(item.replace('ё', 'е'))):
+                    #     continue
+                    _foreign_pop = max(self.population_cache.get(item, 0) or 0,
+                                       self.population_cache.get(item_normalized, 0) or 0)
+                    if _foreign_pop < 50000 and country.lower() in (
+                            self.districts.get(item), self.districts.get(item_normalized),
+                            self.districts.get(item.replace('ё', 'е'))):
                         continue
                 
                 # Лемма нашего города? "лев" ← "львов" (UA)
