@@ -1216,7 +1216,8 @@ def _seedless_intent_pass(result: dict, seed: str, country: str, language: str) 
 def apply_filters_traced(result: dict, seed: str, country: str, 
                           method: str, language: str = "ru", deduplicate: bool = False,
                           enabled_filters: str = "pre,geo,bpf", l2_config = None, l2_5_config = None, l3_config = None,
-                          seedless_gate_keys = None) -> dict:
+                          seedless_gate_keys = "all") -> dict:
+    # sag_0.2: по умолчанию "all" — шаг для всех ключей без слов сида (до этого None и набор ключей планировщика).
     # seedless_gate_keys (sag_0.1): ключи, к которым применяется шаг «действие сида» после L1.5
     # (filters/seedless_action_gate.py). Сейчас — идеи планировщика Google, которых нет у парсера. None → шага нет.
     """
@@ -1803,7 +1804,8 @@ async def apply_filters_endpoint(req: ApplyFiltersRequest):
         l2_5_config=l2_5_config,
         l3_config=l3_config,
         # sag_0.1: шаг «действие сида» — только идеи планировщика, которых нет у парсера
-        seedless_gate_keys=(set(kp.get("added") or []) if kp else None),
+        # seedless_gate_keys=(set(kp.get("added") or []) if kp else None),   # sag_0.1: только планировщик
+        seedless_gate_keys="all",                                              # sag_0.2: все ключи
     )
 
     if kp:   # kp_0.1: источники ключей, сводка по срезам, замер прошедших ключей
