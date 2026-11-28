@@ -33,6 +33,7 @@ from filters import (
     L3Config,          # ← конфигурация L3
     group_valid_keywords,  # ← группировка VALID по детекторным сигналам
 )
+from filters.seedless_action_gate import apply_seedless_action_gate  # sag_0.1: шаг «действие сида» после L1.5
 from filters.geo_garbage_filter import _GEO_POPULATION_CACHE  # population cache для BPF
 from geo import generate_geo_blacklist_full
 from config import USER_AGENTS, WHITELIST_TOKENS, MANUAL_RARE_CITIES, FORBIDDEN_GEO
@@ -1214,7 +1215,10 @@ def _seedless_intent_pass(result: dict, seed: str, country: str, language: str) 
 
 def apply_filters_traced(result: dict, seed: str, country: str, 
                           method: str, language: str = "ru", deduplicate: bool = False,
-                          enabled_filters: str = "pre,geo,bpf", l2_config = None, l2_5_config = None, l3_config = None) -> dict:
+                          enabled_filters: str = "pre,geo,bpf", l2_config = None, l2_5_config = None, l3_config = None,
+                          seedless_gate_keys = None) -> dict:
+    # seedless_gate_keys (sag_0.1): ключи, к которым применяется шаг «действие сида» после L1.5
+    # (filters/seedless_action_gate.py). Сейчас — идеи планировщика Google, которых нет у парсера. None → шага нет.
     """
     Применяет цепочку фильтров с трассировкой.
     Порядок: pre_filter → geo_garbage → BPF → deduplicate → L0 → L2 → L3
@@ -1441,6 +1445,16 @@ def apply_filters_traced(result: dict, seed: str, country: str,
         _l1_5_stage_data = None
         _l1_5_blocked_map = None
     
+    # sag_0.1: шаг «действие сида» — сразу после L1.5 v2, до L2/L3. Только ключи из seedless_gate_keys.
+    _seedless_gate_blocked_map = {}
+    if seedless_gate_keys and run_l15_v2 and result.get("keywords_grey"):
+        try:
+            _t0 = time.time()
+            _seedless_gate_blocked_map = apply_seedless_action_gate(result, seedless_gate_keys)
+            _timings["seedless_action_gate"] = round(time.time() - _t0, 4)
+        except Exception as e:
+            logger.error(f"[SEEDLESS GATE] error: {e}")
+
     # L2 СЕМАНТИЧЕСКИЙ КЛАССИФИКАТОР
     if run_l2 and result.get("keywords_grey"):
         parser.tracer.before_filter("l2_filter", result.get("keywords_grey", []))
@@ -1625,8 +1639,10 @@ def apply_filters_traced(result: dict, seed: str, country: str,
         )
     
     # L2.5, второй заход: ключи без слов сида, поднятые L3 в VALID (см. _seedless_intent_pass)
+    # ВЫКЛЮЧЕН 2026-11-28 (sag_0.1): на живом прогоне срезал 0 из 32 — промпт перекрёстного фильтра
+    # для этой задачи мягкий. Заменён шагом «действие сида» после L1.5. Вернуть: убрать «False and».
     _seedless_blocked_map = {}
-    if run_l25 and run_l3:
+    if False and run_l25 and run_l3:
         try:
             _t0 = time.time()
             _seedless_blocked_map = _seedless_intent_pass(result, seed, country, language)
@@ -1703,6 +1719,10 @@ def apply_filters_traced(result: dict, seed: str, country: str,
                 stages.append(_l2_5_stage_data)
         if _l2_5_blocked_map:
             result["_trace"].setdefault("blocked_keywords", {}).update(_l2_5_blocked_map)
+
+    # sag_0.1: срезанные шагом «действие сида» — в таблицу заблокированных
+    if _seedless_gate_blocked_map and isinstance(result.get("_trace"), dict):
+        result["_trace"].setdefault("blocked_keywords", {}).update(_seedless_gate_blocked_map)
 
     # L2.5, второй заход: срезанные — в таблицу заблокированных (вне зависимости от стадии L2.5 выше)
     if _seedless_blocked_map and isinstance(result.get("_trace"), dict):
@@ -1782,6 +1802,8 @@ async def apply_filters_endpoint(req: ApplyFiltersRequest):
         l2_config=l2_config,
         l2_5_config=l2_5_config,
         l3_config=l3_config,
+        # sag_0.1: шаг «действие сида» — только идеи планировщика, которых нет у парсера
+        seedless_gate_keys=(set(kp.get("added") or []) if kp else None),
     )
 
     if kp:   # kp_0.1: источники ключей, сводка по срезам, замер прошедших ключей
