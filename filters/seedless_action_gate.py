@@ -20,8 +20,9 @@ seedless_action_gate.py — sag_0.1 (2026-11-28, Andrew «да»): шаг сра
 Реализация. Своих порогов, слов и вызовов моделей нет: читается готовая отметка L1.5
 (_l1_5_diag[].act.method). L1.5 не меняется.
 
-Область. Пока только ключи из gate_keys — идеи планировщика Google, которых нет у парсера
-(решение Andrew: сначала планировщик, после тестов — все ключи). gate_keys=None → шаг не работает.
+Область. sag_0.1: только ключи из gate_keys — идеи планировщика Google, которых нет у парсера.
+sag_0.2 (2026-11-28, Andrew: «можно подключить ко всему пайплайну»): gate_keys="all" → все ключи
+без слов сида, любой источник. gate_keys=None → шаг не работает; множество → только эти ключи.
 
 Откат: переменная окружения SEEDLESS_GATE_OFF=1 или не передавать gate_keys.
 """
@@ -31,7 +32,8 @@ from typing import Any, Dict, Iterable, Optional
 
 logger = logging.getLogger(__name__)
 
-BUILD = "sag_0.1"
+# BUILD = "sag_0.1"
+BUILD = "sag_0.2"
 # Способы L1.5, которыми действие сида доказано точно:
 #   substring / lemma   — само слово действия в ключе
 #   ruwordnet           — словарный синоним (RuWordNet)
@@ -64,8 +66,14 @@ def apply_seedless_action_gate(result: Dict[str, Any], gate_keys: Optional[Itera
     Ключ без записи в _l0_trace/_l1_5_diag не трогается."""
     if os.environ.get("SEEDLESS_GATE_OFF", "").strip() == "1" or not gate_keys:
         return {}
-    gate = {_norm(k) for k in gate_keys if isinstance(k, str)}
     grey = result.get("keywords_grey") or []
+    # gate = {_norm(k) for k in gate_keys if isinstance(k, str)}        # sag_0.1: только переданные ключи
+    if isinstance(gate_keys, str):
+        if gate_keys != "all":
+            return {}
+        gate = {_kw(i) for i in grey}                                   # sag_0.2: все ключи
+    else:
+        gate = {_norm(k) for k in gate_keys if isinstance(k, str)}
     if not gate or not grey:
         return {}
 
@@ -99,7 +107,7 @@ def apply_seedless_action_gate(result: Dict[str, Any], gate_keys: Optional[Itera
         result["keywords_grey"] = kept
         if "keywords_grey_count" in result:
             result["keywords_grey_count"] = len(kept)
-    result["seedless_gate_stats"] = {"build": BUILD, "scope": len(gate), "checked": sum(1 for i in grey if _kw(i) in gate and _kw(i) in seedless),
+    result["seedless_gate_stats"] = {"build": BUILD, "scope": ("all" if gate_keys == "all" else len(gate)), "checked": sum(1 for i in grey if _kw(i) in gate and _kw(i) in seedless),
                                      "cut": len(blocked)}
     logger.info(f"[SEEDLESS GATE] scope={len(gate)} cut={len(blocked)} grey: {len(grey)} → {len(kept)}")
     return blocked
