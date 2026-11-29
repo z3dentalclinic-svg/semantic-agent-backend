@@ -243,6 +243,15 @@ def _seed_location(result: Dict[str, Any], seed: str) -> str:
     cities = result.get("_geo_seed_cities") or []
     if cities:
         return " ".join(str(c) for c in cities)
+    # FIX 2026-11-29 (Andrew «да»): geo_garbage отработал (ключ "_geo_seed_cities" есть в result) и решил,
+    # что города в сиде нет → верим ему, своим признаком город не ищем. Раньше при пустом списке шёл
+    # собственный поиск по _has_geo_parse (Geox ИЛИ Surn): «зубов» (фамилия Зубов) становился локацией
+    # сида «имплантация зубов», фильтр проверял 1 737 хвостов «в городе Зубов» и резал 206 ключей,
+    # включая «имплантация зубов харьков / кривой рог / ивано франковск» ($0.12 и 66 с на прогон).
+    # Собственный поиск остаётся только когда geo_garbage не запускался (ключа в result нет).
+    # Откат: GEO_SEED_FIX_OFF=1.
+    if "_geo_seed_cities" in result and os.environ.get("GEO_SEED_FIX_OFF", "").strip() != "1":
+        return ""
     try:
         from .geo_garbage_filter import _has_geo_parse
     except ImportError:
