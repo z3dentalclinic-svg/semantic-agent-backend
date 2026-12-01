@@ -3,6 +3,7 @@
 # (динамическая int8-квантизация считает масштаб по всему батчу). Ничего не меняет.
 set -uo pipefail
 cat > /tmp/e5det.py <<'PY'
+import sys; sys.path.insert(0, "/opt/fgs/app")
 import numpy as np
 from filters import e5_model as E
 m = E.get_e5_model()
