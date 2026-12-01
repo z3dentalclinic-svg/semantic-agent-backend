@@ -1,0 +1,62 @@
+# Обслуживание сервера: запускает на сервере скрипт из папки ops/ с правами root.
+# Запуск: Actions → Server task → Run workflow → имя скрипта (например ops/check.sh).
+# Использует те же секреты SSH_HOST, SSH_USER, SSH_KEY, SSH_KNOWN_HOSTS, что и деплой.
+
+name: Server task
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: "Скрипт из папки ops/ (например ops/check.sh)"
+        required: true
+        default: "ops/check.sh"
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Проверить имя скрипта
+        env:
+          SCRIPT: ${{ github.event.inputs.script }}
+        run: |
+          if ! printf '%s' "$SCRIPT" | grep -Eq '^ops/[A-Za-z0-9_-]+\.sh$'; then
+            echo "Допустимы только скрипты вида ops/имя.sh: $SCRIPT"; exit 1
+          fi
+
+      - name: Проверить, подключён ли сервер
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          if [ -z "$SSH_HOST" ]; then
+            echo "SSH_HOST не задан — сервер ещё не подключён."; exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - name: Настроить SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Выполнить на сервере
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SCRIPT: ${{ github.event.inputs.script }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'sudo -n bash -s' < "$SCRIPT"
