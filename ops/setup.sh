@@ -18,7 +18,7 @@ REPO_URL="https://github.com/z3dentalclinic-svg/semantic-agent-backend.git"
 FGS_HOME=/opt/fgs
 APP_DIR=$FGS_HOME/app
 VENV=$FGS_HOME/venv
-PY_VERSION=3.11.9            # как runtime.txt на Render
+PY_VERSION=3.12.16           # фактическая версия на Render (runtime.txt Render не применял)
 SERVICE=fgs-backend
 
 step() { echo; echo "== $* =="; }
@@ -41,6 +41,9 @@ id fgs >/dev/null 2>&1 || useradd --system --home-dir $FGS_HOME/home --create-ho
 install -d -o fgs -g fgs $FGS_HOME/home /var/data
 install -d -m 755 $FGS_HOME
 [ -f $FGS_HOME/.env ] || install -m 600 /dev/null $FGS_HOME/.env
+# настройки сервера (не секреты), деплой их не трогает
+[ -f $FGS_HOME/server.env ] || printf '%s\n' '# Настройки сервера (не секреты). Деплой их не трогает — он пишет только /opt/fgs/.env.' \
+  'FASTEMBED_CACHE_PATH=/var/data/fastembed_cache' > $FGS_HOME/server.env
 
 step "код"
 if [ ! -d $APP_DIR/.git ]; then
@@ -77,6 +80,7 @@ User=fgs
 Group=fgs
 WorkingDirectory=$APP_DIR
 Environment=HOME=$FGS_HOME/home
+EnvironmentFile=-$FGS_HOME/server.env
 EnvironmentFile=-$FGS_HOME/.env
 ExecStart=$VENV/bin/uvicorn main:app --host 127.0.0.1 --port 8000 --timeout-keep-alive 75
 Restart=always
