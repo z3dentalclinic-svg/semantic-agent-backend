@@ -5,10 +5,10 @@
 #   3) сравниваются вердикты по каждому ключу: VALID / GREY / TRASH.
 # Только детерминированные слои (без LLM, без планировщика): pre, geo, bpf, l0, l15v2, l2
 # (+ шаг «действие сида»). geo_exist выключен флагом nogeoexist — он LLM.
-# Сырьё и ответы сохраняются в /opt/fgs/backup/chain-compare-<время>/.
+# Сырьё и ответы сохраняются в /opt/fgs/home/chain-compare-<время>/.
 # Запуск: Actions → Server task → ops/chain_compare.sh (на VPS от root).
 set -uo pipefail
-OUT=/opt/fgs/backup/chain-compare-$(date -u +%Y%m%d-%H%M)
+OUT=/opt/fgs/home/chain-compare-$(date -u +%Y%m%d-%H%M)   # папка fgs: /opt/fgs/backup для него закрыт
 install -d -o fgs -g fgs -m 700 "$OUT"
 
 cat > /tmp/chain_compare.py <<'PY'
