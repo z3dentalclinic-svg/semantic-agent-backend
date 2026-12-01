@@ -8,7 +8,7 @@ set -euo pipefail
 FGS_HOME=/opt/fgs
 VENV=$FGS_HOME/venv
 SERVICE=fgs-backend
-BK=$(ls -d $FGS_HOME/backup/render-* | sort | tail -1)
+BK=$(ls -d $FGS_HOME/backup/render-20* | sort | tail -1)   # только датированные папки (render-info — не бэкап)
 PKGS=$BK/packages.txt
 PY_VERSION=$(sed -n 's/^python=Python //p' "$BK/runtime.txt")
 export UV_PYTHON_INSTALL_DIR=$FGS_HOME/python
