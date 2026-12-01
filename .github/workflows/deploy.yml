@@ -1,0 +1,103 @@
+# Деплой бэкенда на собственный сервер.
+#
+# Как запустить:
+#   1) кнопка "Run workflow" в разделе Actions (можно указать коммит или ветку);
+#   2) push в ветку `deploy` — выкладывается коммит, на который указывает ветка.
+# Ветка main деплой НЕ запускает: обычные правки на сервер сами не уходят.
+#
+# Секреты репозитория (Settings → Secrets and variables → Actions):
+#   ENV_FILE         все переменные окружения сервиса, строки ИМЯ=значение (как на Render)
+#   SSH_HOST         адрес сервера (IP или api.fgstools.io)
+#   SSH_USER         пользователь для деплоя на сервере
+#   SSH_KEY          приватный SSH-ключ этого пользователя
+#   SSH_KNOWN_HOSTS  отпечаток сервера (вывод ssh-keyscan) — защита от подмены сервера
+# Пока SSH_HOST не задан, workflow ничего не делает и завершается успешно.
+
+name: Deploy backend
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Коммит или ветка для выкладки (пусто = текущий коммит ветки)"
+        required: false
+        default: ""
+  push:
+    branches: [deploy]
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Определить коммит
+        id: target
+        env:
+          INPUT_REF: ${{ github.event.inputs.ref }}
+        run: |
+          REF="${INPUT_REF:-$GITHUB_SHA}"
+          if ! printf '%s' "$REF" | grep -Eq '^[A-Za-z0-9._/-]+$'; then
+            echo "Недопустимое имя коммита или ветки: $REF"; exit 1
+          fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+          echo "Выкладываем: $REF"
+
+      - name: Проверить, подключён ли сервер
+        id: gate
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          if [ -z "$SSH_HOST" ]; then
+            echo "SSH_HOST не задан — сервер ещё не подключён, деплой пропущен."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Взять код выкладываемой версии
+        if: steps.gate.outputs.ready == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.target.outputs.ref }}
+
+      - name: Настроить SSH
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Обновить переменные окружения на сервере
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          ENV_FILE: ${{ secrets.ENV_FILE }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          if [ -z "$ENV_FILE" ]; then
+            echo "ENV_FILE пуст — переменные на сервере не трогаем."; exit 0
+          fi
+          printf '%s\n' "$ENV_FILE" | ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+            'umask 077 && cat > /opt/fgs/.env.new && mv /opt/fgs/.env.new /opt/fgs/.env'
+          echo "Переменные обновлены (значения в лог не выводятся)."
+
+      - name: Выложить и перезапустить
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          TARGET: ${{ steps.target.outputs.ref }}
+        run: |
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" "bash -s -- $TARGET" < deploy.sh
