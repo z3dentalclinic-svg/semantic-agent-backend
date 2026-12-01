@@ -32,7 +32,8 @@ def errors(o, path=""):
     out = []
     if isinstance(o, dict):
         for k, v in o.items():
-            if isinstance(k, str) and ("error" in k.lower()) and v not in (None, "", [], {}, 0, False):
+            empty = v in (None, "", [], {}, 0, False) or (isinstance(v, list) and all(x in (None, "", 0) for x in v))
+            if isinstance(k, str) and ("error" in k.lower()) and not empty:
                 out.append(f"{path}/{k}: {json.dumps(v, ensure_ascii=False)[:200]}")
             out += errors(v, f"{path}/{k}")
     elif isinstance(o, list):
@@ -105,5 +106,5 @@ systemd-run --quiet --wait --pipe --collect -p User=fgs -p EnvironmentFile=/opt/
 rc=$?
 rm -f /tmp/smoke.py
 echo; echo "== журнал сервиса за прогон: ошибки =="
-journalctl -u fgs-backend --since "-25 min" --no-pager | grep -iE 'traceback|error|exception' | grep -v 'error_count\|errors=0\|"error": null' | tail -40 || true
+journalctl -u fgs-backend --since "-25 min" --no-pager | grep -iE 'traceback|error|exception' | grep -viE 'error_count|errors=0|"error": null|ERROR: 0|error=0|_error: 0' | tail -40 || true
 exit $rc
