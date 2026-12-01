@@ -12,7 +12,8 @@ install -d -m 700 /opt/fgs/backup "$OUT"
 R() { ssh -i "$KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$RENDER_SSH" "$@"; }
 
 echo "== связь с Render =="
-if ! R 'echo connected; hostname; id; uname -srm'; then
+# </dev/null обязательно: сам скрипт приходит на stdin (bash -s), ssh иначе съест его остаток
+if ! R 'echo connected; hostname; id; uname -srm' </dev/null; then
   echo "НЕТ СВЯЗИ: ключ не добавлен в Render или адрес неверный"; exit 1
 fi
 ssh-keygen -F ssh.virginia.render.com -l 2>/dev/null | tail -1
