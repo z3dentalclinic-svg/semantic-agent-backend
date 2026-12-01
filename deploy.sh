@@ -56,7 +56,11 @@ restart_and_check() {
   log "сервис ответил через ${waited} с"
 }
 
+# Сервис работает от пользователя fgs и пишет служебные файлы в папку кода.
+fix_owner() { if id fgs >/dev/null 2>&1; then chown -R fgs:fgs "$APP_DIR"; fi; }
+
 git checkout --quiet --force --detach "$NEW"
+fix_owner
 
 if [ "$REQ_CHANGED" = yes ] || [ ! -x "$VENV/bin/python" ]; then
   log "ставлю зависимости (requirements.txt изменился или venv нет)"
@@ -72,6 +76,7 @@ fi
 log "ОШИБКА: $NEW не ответил за ${HEALTH_TIMEOUT} с — возвращаю $PREV"
 sudo journalctl -u "$SERVICE" -n 80 --no-pager || true
 git checkout --quiet --force --detach "$PREV"
+fix_owner
 if [ "$REQ_CHANGED" = yes ]; then install_requirements || true; fi
 if restart_and_check; then
   echo "$PREV" > "$FGS_HOME/DEPLOYED"

@@ -90,7 +90,7 @@ jobs:
             echo "ENV_FILE пуст — переменные на сервере не трогаем."; exit 0
           fi
           printf '%s\n' "$ENV_FILE" | ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
-            'umask 077 && cat > /opt/fgs/.env.new && mv /opt/fgs/.env.new /opt/fgs/.env'
+            'sudo -n bash -c "umask 077 && cat > /opt/fgs/.env.new && mv /opt/fgs/.env.new /opt/fgs/.env"'
           echo "Переменные обновлены (значения в лог не выводятся)."
 
       - name: Выложить и перезапустить
@@ -100,4 +100,4 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           TARGET: ${{ steps.target.outputs.ref }}
         run: |
-          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" "bash -s -- $TARGET" < deploy.sh
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" "sudo -n bash -s -- $TARGET" < deploy.sh
