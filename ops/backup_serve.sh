@@ -12,10 +12,14 @@ SNIPPET=/etc/nginx/snippets/fgs-dl.conf
 HTPASSWD=/etc/nginx/fgs-dl.htpasswd
 SITE=/etc/nginx/sites-available/fgs-api
 
-rm -rf "$DL_DIR"; mkdir -p "$DL_DIR"
-echo "архивирую $BK ($(du -sh "$BK" | cut -f1)) → $NAME"
-tar -C /opt/fgs/backup -cf - "$(basename "$BK")" | gzip -1 > "$DL_DIR/$NAME"
-gzip -t "$DL_DIR/$NAME" && echo "архив цел (gzip -t)"
+if [ -f "$DL_DIR/$NAME" ] && gzip -t "$DL_DIR/$NAME" 2>/dev/null; then
+  echo "архив уже собран и цел: $DL_DIR/$NAME — не пересобираю"
+else
+  rm -rf "$DL_DIR"; mkdir -p "$DL_DIR"
+  echo "архивирую $BK ($(du -sh "$BK" | cut -f1)) → $NAME"
+  tar -C /opt/fgs/backup -cf - "$(basename "$BK")" | gzip -1 > "$DL_DIR/$NAME"
+  gzip -t "$DL_DIR/$NAME" && echo "архив цел (gzip -t)"
+fi
 SIZE=$(stat -c %s "$DL_DIR/$NAME")
 SHA=$(sha256sum "$DL_DIR/$NAME" | cut -d' ' -f1)
 chown -R root:www-data "$DL_DIR"; chmod 750 "$DL_DIR"; chmod 640 "$DL_DIR/$NAME"
@@ -30,7 +34,8 @@ location /backup/ {
     auth_basic "FGS backup";
     auth_basic_user_file $HTPASSWD;
     default_type application/octet-stream;
-    add_header Content-Disposition "attachment" always;
+    # без "always": иначе пометка «скачать» попадает и на ответ 401, и браузер не показывает окно пароля
+    add_header Content-Disposition "attachment";
 }
 CONF
 if ! grep -q "include $SNIPPET;" "$SITE"; then
@@ -46,6 +51,10 @@ systemd-run --quiet --unit=fgs-dl-expire --on-active=24h /bin/bash -c "rm -rf $D
 
 URL="https://api.fgstools.io/backup/$NAME"
 echo "проверка без пароля: HTTP $(curl -s -o /dev/null -w '%{http_code}' "$URL") (ожидается 401)"
+echo "заголовки ответа 401 (не должно быть Content-Disposition, иначе браузер не спросит пароль):"
+curl -sI "$URL" | grep -iE '^HTTP|www-authenticate|content-disposition|content-type'
+echo "журнал nginx по /backup/ (последние запросы):"
+grep ' /backup/' /var/log/nginx/access.log | tail -5 | awk '{print $1, $4, $6, $7, $9, $10}' || true
 echo "ссылка: $URL"
 echo "размер: $SIZE байт ($((SIZE / 1048576)) МБ)"
 echo "sha256: $SHA"
