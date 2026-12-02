@@ -973,7 +973,8 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 async function run(){
   const seeds = document.getElementById('seeds').value.split('\n').map(s=>s.trim()).filter(Boolean);
   if(!seeds.length){alert('Введи сиды');return}
-  const base = 'https://semantic-agent-backend.onrender.com';
+  // const base = 'https://semantic-agent-backend.onrender.com';   // до 02.12.2026 (Render)
+  const base = 'https://api.fgstools.io';
   const btn = document.getElementById('run');
   btn.disabled = true; btn.textContent = 'Работаю...';
   document.getElementById('out').innerHTML = '';

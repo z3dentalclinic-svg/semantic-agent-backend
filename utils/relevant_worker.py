@@ -552,7 +552,8 @@ HTML_PAGE = r"""<!DOCTYPE html>
 
 <script>
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-var base = 'https://semantic-agent-backend.onrender.com';
+// var base = 'https://semantic-agent-backend.onrender.com';   // до 02.12.2026 (Render)
+var base = 'https://api.fgstools.io';
 
 async function run(){
   var seed = document.getElementById('seed').value.trim();
