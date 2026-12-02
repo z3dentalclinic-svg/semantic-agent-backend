@@ -80,12 +80,30 @@ print(f"зависимости = requirements.lock ({len(want)} пакетов)"
 PYEOF
 }
 
+# restart_and_check() {
+#   sudo systemctl restart "$SERVICE"
+#   local waited=0
+#   until curl -fs -o /dev/null "$HEALTH_URL"; do
+#     sleep 5
+#     waited=$((waited + 5))
+#     if [ "$waited" -ge "$HEALTH_TIMEOUT" ]; then return 1; fi
+#   done
+#   log "сервис ответил через ${waited} с"
+# }
+# Быстрое обнаружение падения: если процесс упал при запуске, systemd перезапускает его сам
+# (Restart=always) и увеличивает счётчик NRestarts — тогда не ждём HEALTH_TIMEOUT, а сразу откатываем.
 restart_and_check() {
   sudo systemctl restart "$SERVICE"
-  local waited=0
+  local base now waited=0
+  base=$(systemctl show "$SERVICE" -p NRestarts --value 2>/dev/null || echo 0)
   until curl -fs -o /dev/null "$HEALTH_URL"; do
     sleep 5
     waited=$((waited + 5))
+    now=$(systemctl show "$SERVICE" -p NRestarts --value 2>/dev/null || echo 0)
+    if [ "${now:-0}" -gt "${base:-0}" ] || systemctl is-failed --quiet "$SERVICE"; then
+      log "сервис упал при запуске через ~${waited} с (автоперезапусков: $(( ${now:-0} - ${base:-0} ))) — не жду, откатываю"
+      return 1
+    fi
     if [ "$waited" -ge "$HEALTH_TIMEOUT" ]; then return 1; fi
   done
   log "сервис ответил через ${waited} с"
