@@ -1,3 +1,4 @@
+DEPLOY_TEST_FAST = (  # намеренная синтаксическая ошибка — проверка быстрого отката
 """
 FGS Parser API - Semantic keyword research with geo-filtering1
 """
