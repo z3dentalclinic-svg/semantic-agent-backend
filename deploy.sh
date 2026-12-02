@@ -8,7 +8,7 @@
 #
 # Что делает:
 #   1) забирает из GitHub код нужного коммита;
-#   2) ставит зависимости, только если изменился requirements.txt (или venv ещё нет);
+#   2) ставит зависимости из requirements.lock, только если изменился он или requirements.txt (или venv ещё нет);
 #   3) перезапускает сервис и ждёт, пока он ответит на "/";
 #   4) если не ответил за отведённое время — возвращает предыдущую версию.
 # Журнал выкладок: /opt/fgs/deploy.log, текущая версия: /opt/fgs/DEPLOYED.
@@ -37,12 +37,47 @@ fi
 
 log "deploy $PREV -> $NEW (запрошено: $TARGET)"
 
-if git diff --quiet "$PREV" "$NEW" -- requirements.txt; then REQ_CHANGED=no; else REQ_CHANGED=yes; fi
+# if git diff --quiet "$PREV" "$NEW" -- requirements.txt; then REQ_CHANGED=no; else REQ_CHANGED=yes; fi
+# Зависимости сервера — requirements.lock (точные версии); requirements.txt остаётся для Render.
+TXT_CHANGED=yes; git diff --quiet "$PREV" "$NEW" -- requirements.txt && TXT_CHANGED=no
+LOCK_CHANGED=yes; git diff --quiet "$PREV" "$NEW" -- requirements.lock && LOCK_CHANGED=no
+if [ "$TXT_CHANGED" = yes ] && [ "$LOCK_CHANGED" = no ] && git cat-file -e "$NEW:requirements.lock" 2>/dev/null; then
+  log "СТОП: requirements.txt изменился, а requirements.lock нет — впиши новые пакеты с точной версией в requirements.lock"
+  exit 1
+fi
+if [ "$TXT_CHANGED" = yes ] || [ "$LOCK_CHANGED" = yes ]; then REQ_CHANGED=yes; else REQ_CHANGED=no; fi
 
+# install_requirements() {
+#   [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
+#   "$VENV/bin/pip" install --quiet --upgrade pip
+#   "$VENV/bin/pip" install --quiet -r requirements.txt
+# }
 install_requirements() {
   [ -x "$VENV/bin/python" ] || python3 -m venv "$VENV"
-  "$VENV/bin/pip" install --quiet --upgrade pip
-  "$VENV/bin/pip" install --quiet -r requirements.txt
+  if [ ! -f requirements.lock ]; then          # старые коммиты без lock (откат на них)
+    "$VENV/bin/pip" install --quiet -r requirements.txt || return 1
+    return 0
+  fi
+  # pip не обновляем: его версия не влияет на код, а новая может вести себя иначе
+  # || return 1 на каждом шаге: функция вызывается внутри if, где set -e не действует
+  "$VENV/bin/pip" install --quiet --no-deps -r requirements.lock || return 1
+  "$VENV/bin/pip" check || return 1
+  # сверка: каждый пакет из lock стоит ровно той версии
+  "$VENV/bin/python" - <<'PYEOF'
+import importlib.metadata as m, re, sys
+norm = lambda n: re.sub(r"[-_.]+", "-", n).lower()
+have = {norm(d.name): d.version for d in m.distributions()}
+want = {}
+for line in open("requirements.lock", encoding="utf-8"):
+    line = line.split("#")[0].strip()
+    if "==" in line:
+        n, v = line.split("==", 1); want[norm(n)] = v.strip()
+bad = [f"{n}: нужно {v}, стоит {have.get(n)}" for n, v in want.items() if have.get(n) != v]
+extra = sorted(set(have) - set(want) - {"pip"})
+if extra: print("лишние пакеты (не в lock, не мешают):", ", ".join(extra))
+if bad: print("НЕ СОВПАДАЕТ С requirements.lock:\n  " + "\n  ".join(bad)); sys.exit(1)
+print(f"зависимости = requirements.lock ({len(want)} пакетов)")
+PYEOF
 }
 
 restart_and_check() {
@@ -63,8 +98,14 @@ git checkout --quiet --force --detach "$NEW"
 fix_owner
 
 if [ "$REQ_CHANGED" = yes ] || [ ! -x "$VENV/bin/python" ]; then
-  log "ставлю зависимости (requirements.txt изменился или venv нет)"
-  install_requirements
+  log "ставлю зависимости (requirements.txt/.lock изменились или venv нет)"
+  if ! install_requirements; then
+    log "ОШИБКА установки зависимостей — возвращаю код и зависимости $PREV (сервис не перезапускался)"
+    git checkout --quiet --force --detach "$PREV"
+    fix_owner
+    install_requirements || log "ВНИМАНИЕ: зависимости $PREV тоже не встали — нужна ручная проверка"
+    exit 1
+  fi
 fi
 
 if restart_and_check; then

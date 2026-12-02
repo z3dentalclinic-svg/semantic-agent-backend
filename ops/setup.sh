@@ -64,8 +64,15 @@ if [ ! -x $VENV/bin/python ]; then
   uv venv --seed --python $PY_VERSION $VENV
 fi
 $VENV/bin/python --version
-$VENV/bin/pip install --quiet --upgrade pip
-$VENV/bin/pip install --quiet -r $APP_DIR/requirements.txt
+# $VENV/bin/pip install --quiet --upgrade pip   (pip не обновляем — версии фиксирует requirements.lock)
+# $VENV/bin/pip install --quiet -r $APP_DIR/requirements.txt
+# точные версии (requirements.lock); без lock — как раньше, по requirements.txt
+if [ -f $APP_DIR/requirements.lock ]; then
+  $VENV/bin/pip install --quiet --no-deps -r $APP_DIR/requirements.lock
+  $VENV/bin/pip check
+else
+  $VENV/bin/pip install --quiet -r $APP_DIR/requirements.txt
+fi
 echo "зависимости стоят"
 
 step "systemd-сервис $SERVICE"

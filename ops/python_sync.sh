@@ -9,7 +9,9 @@ FGS_HOME=/opt/fgs
 VENV=$FGS_HOME/venv
 SERVICE=fgs-backend
 BK=$(ls -d $FGS_HOME/backup/render-20* | sort | tail -1)   # только датированные папки (render-info — не бэкап)
-PKGS=$BK/packages.txt
+# PKGS=$BK/packages.txt
+# после появления requirements.lock эталон — он (там setuptools 81.0.0 для Natasha); список Render — только если lock нет
+PKGS=$FGS_HOME/app/requirements.lock; [ -f "$PKGS" ] || PKGS=$BK/packages.txt
 PY_VERSION=$(sed -n 's/^python=Python //p' "$BK/runtime.txt")
 export UV_PYTHON_INSTALL_DIR=$FGS_HOME/python
 log() { echo "[$(date -u '+%T')] $*"; }
@@ -29,7 +31,7 @@ if ! uv python install "$PY_VERSION"; then
 fi
 
 # pip ставится самим venv; остальное — строго версии с Render, без подбора зависимостей
-grep -viE '^(pip)==' "$PKGS" > /tmp/render-reqs.txt
+grep -vE '^\s*(#|$)' "$PKGS" | grep -viE '^(pip)==' > /tmp/render-reqs.txt
 
 log "новое окружение"
 systemctl stop $SERVICE
@@ -49,7 +51,7 @@ $VENV/bin/pip check
 log "сверка: установленные пакеты против Render"
 $VENV/bin/python -c 'import importlib.metadata as m; print("\n".join(sorted(f"{d.name}=={d.version}" for d in m.distributions())))' > /tmp/vps-pkgs.txt
 # сравниваем без учёта регистра и -/_ в именах
-norm() { tr 'A-Z_' 'a-z-' < "$1" | grep -viE '^(pip|setuptools|wheel|packaging)==' | sort; }
+norm() { grep -vE '^\s*(#|$)' "$1" | tr 'A-Z_' 'a-z-' | grep -viE '^(pip|setuptools|wheel|packaging)==' | sort; }
 if diff <(norm "$PKGS") <(norm /tmp/vps-pkgs.txt); then
   echo "СОВПАДАЕТ: все пакеты и версии как на Render"
 else
