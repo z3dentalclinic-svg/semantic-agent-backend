@@ -1,0 +1,53 @@
+# Выгрузка бэкапа Render с сервера наружу: ops/backup_export.sh отдаёт поток, зашифрованный age
+# открытым ключом (закрытого ключа в репозитории нет). Результат — артефакт этого запуска на 1 день.
+# Репозиторий публичный: без шифрования бэкап (базы пользователей) сюда класть нельзя.
+# Запуск: Actions → Backup export → Run workflow.
+
+name: Backup export
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-backend
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Настроить SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Забрать зашифрованный бэкап
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          mkdir -p out
+          ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o ServerAliveInterval=30 "$SSH_USER@$SSH_HOST" 'sudo -n bash -s' \
+            < ops/backup_export.sh > out/render-backup.tar.gz.age
+          ls -la out
+          sha256sum out/render-backup.tar.gz.age
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: render-backup-encrypted
+          path: out/render-backup.tar.gz.age
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
