@@ -10,7 +10,7 @@
 #   1) забирает из GitHub код нужного коммита;
 #   2) ставит зависимости из requirements.lock, только если изменился он или requirements.txt (или venv ещё нет);
 #   3) перезапускает сервис и ждёт, пока он ответит на "/";
-#   4) если не ответил за отведённое время — возвращает предыдущую версию.
+#   4) если упал при запуске (сразу) или не ответил за отведённое время — возвращает предыдущую версию.
 # Журнал выкладок: /opt/fgs/deploy.log, текущая версия: /opt/fgs/DEPLOYED.
 
 set -euo pipefail
@@ -132,7 +132,7 @@ if restart_and_check; then
   exit 0
 fi
 
-log "ОШИБКА: $NEW не ответил за ${HEALTH_TIMEOUT} с — возвращаю $PREV"
+log "ОШИБКА: $NEW не поднялся (упал при запуске или не ответил за ${HEALTH_TIMEOUT} с) — возвращаю $PREV"
 sudo journalctl -u "$SERVICE" -n 80 --no-pager || true
 git checkout --quiet --force --detach "$PREV"
 fix_owner
