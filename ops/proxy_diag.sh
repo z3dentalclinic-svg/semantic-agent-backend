@@ -6,7 +6,13 @@ cat > /tmp/pdiag.py <<'PY'
 import os, json, time, urllib.request, urllib.error, collections
 from urllib.parse import urlsplit
 U = "https://suggestqueries.google.com/complete/search?client=chrome&hl=ru&q=%D1%80%D0%B5%D0%BC%D0%BE%D0%BD%D1%82"
-pool = [p.strip() for p in os.environ.get("PROXY_POOL", "").split(",") if p.strip()]
+# pool = [p.strip() for p in os.environ.get("PROXY_POOL", "").split(",") if p.strip()]
+# v2: проверяем рабочий пул — как его собирает сам сервис (PROXY_POOL + свежий список по PROXY_LIST_URL)
+import sys; sys.path.insert(0, "/opt/fgs/app")
+from utils.proxy_pool import ProxyPool
+pool = ProxyPool.get_all_proxies()
+_st = ProxyPool.status()
+print(f"пул: источник={_st.get('source')}, ссылка провайдера задана={_st.get('list_url_set')}, обновление={_st.get('refresh')}")
 items = [(f"P{i}", p) for i, p in enumerate(pool)]
 if os.environ.get("GOOGLE_PROXY_URL"): items.append(("GOOGLE_PROXY_URL", os.environ["GOOGLE_PROXY_URL"]))
 def test(p):
@@ -51,3 +57,6 @@ PY
 chmod 644 /tmp/pdiag.py
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p EnvironmentFile=/opt/fgs/.env /opt/fgs/venv/bin/python /tmp/pdiag.py
 rm -f /tmp/pdiag.py
+echo "== рабочий сервис: состояние пула (без адресов) =="
+KEY=$(grep -m1 '^ACCESS_OWNER_KEY=' /opt/fgs/.env | cut -d= -f2-)
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:8000/debug/proxy-status | /opt/fgs/venv/bin/python -c 'import json,sys; d=json.load(sys.stdin); print({k: d.get(k) for k in ("status","version","total_proxies","total_batches","source","list_url_set","refresh")})'
