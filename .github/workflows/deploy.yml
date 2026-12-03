@@ -83,15 +83,22 @@ jobs:
         if: steps.gate.outputs.ready == 'true'
         env:
           ENV_FILE: ${{ secrets.ENV_FILE }}
+          # отдельные секреты, которые дописываются к ENV_FILE (чтобы не переписывать его целиком)
+          PROXY_LIST_URL: ${{ secrets.PROXY_LIST_URL }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           if [ -z "$ENV_FILE" ]; then
             echo "ENV_FILE пуст — переменные на сервере не трогаем."; exit 0
           fi
-          printf '%s\n' "$ENV_FILE" | ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+          # printf '%s\n' "$ENV_FILE" | ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
+          #   'sudo -n bash -c "umask 077 && cat > /opt/fgs/.env.new && mv /opt/fgs/.env.new /opt/fgs/.env"'
+          {
+            printf '%s\n' "$ENV_FILE"
+            if [ -n "$PROXY_LIST_URL" ]; then printf 'PROXY_LIST_URL=%s\n' "$PROXY_LIST_URL"; fi
+          } | ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" \
             'sudo -n bash -c "umask 077 && cat > /opt/fgs/.env.new && mv /opt/fgs/.env.new /opt/fgs/.env"'
-          echo "Переменные обновлены (значения в лог не выводятся)."
+          echo "Переменные обновлены (значения в лог не выводятся). PROXY_LIST_URL: $([ -n "$PROXY_LIST_URL" ] && echo задан || echo нет)"
 
       - name: Выложить и перезапустить
         if: steps.gate.outputs.ready == 'true'
