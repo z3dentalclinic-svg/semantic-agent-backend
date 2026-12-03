@@ -1,5 +1,5 @@
 """
-Proxy Pool Manager v2.0 — жёсткая 2-batch архитектура для бета-теста.
+Proxy Pool Manager v2.1 — жёсткая 2-batch архитектура для бета-теста (+ актуальный список с провайдера).
 
 Конфигурация: 50 IP всего → 2 батча по 25 IP.
 Карусель батчей: при ротации текущий батч уходит в конец, следующий становится активным.
@@ -21,6 +21,14 @@ Proxy Pool Manager v2.0 — жёсткая 2-batch архитектура для
   25
 
 При 2 одновременных пользователях → 2 × 25 = 50 IP без конфликтов.
+
+Источник списка (v2.1, 2026-12-03):
+  PROXY_POOL      — список из окружения (как раньше), задаёт порядок и роли.
+  PROXY_LIST_URL  — необязательная ссылка на скачивание актуального списка у провайдера
+                    (Webshare: Proxy List → Download, формат строк ip:port:user:pass).
+                    При старте и раз в сутки список скачивается: адреса, которых у провайдера
+                    больше нет (он их заменил), подменяются новыми НА ТЕХ ЖЕ позициях — роли не сдвигаются.
+                    Ссылка не скачалась → работаем на PROXY_POOL как раньше. Учётные данные в лог не пишутся.
 
 API:
   ProxyPool.get("suffix_boevoy_chrome")  → round-robin IP из своих 4 слотов
@@ -62,6 +70,69 @@ LEGACY_ALIASES = {
     "prefix_nonpa":    "prefix_research",
 }
 
+# ─── v2.1: актуальный список с провайдера (PROXY_LIST_URL) ───
+PROXY_LIST_URL_ENV = "PROXY_LIST_URL"
+REFRESH_INTERVAL = 24 * 3600     # раз в сутки
+FETCH_TIMEOUT = 15
+
+
+def _hostport(proxy_url: str) -> str:
+    from urllib.parse import urlsplit
+    u = urlsplit(proxy_url if "://" in proxy_url else "http://" + proxy_url)
+    return f"{u.hostname}:{u.port}"
+
+
+def _fetch_provider_list(url: str) -> list:
+    """Скачивает список прокси. Строки ip:port:user:pass (Webshare), ip:port или готовые URL."""
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "fgs-proxy-pool/2.1"})
+    with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as r:
+        text = r.read().decode("utf-8", "replace")
+    out = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "://" in line:
+            out.append(line)
+            continue
+        parts = line.split(":")
+        if len(parts) >= 4:
+            ip, port, user, pw = parts[0], parts[1], parts[2], ":".join(parts[3:])
+            out.append(f"http://{user}:{pw}@{ip}:{port}")
+        elif len(parts) == 2:
+            out.append(f"http://{parts[0]}:{parts[1]}")
+    return out
+
+
+def _merge_keep_positions(current: list, fresh: list) -> tuple:
+    """Позиции (а значит роли) сохраняются: адрес, который есть у провайдера, остаётся на месте
+    (берётся свежая строка — вдруг сменились логин/пароль); адрес, которого у провайдера нет,
+    заменяется следующим неиспользованным из свежего списка. Лишние свежие добавляются только
+    целыми батчами по BATCH_SIZE, чтобы не появлялся неполный батч с пустыми ролями."""
+    if not current:
+        n = (len(fresh) // BATCH_SIZE) * BATCH_SIZE or len(fresh)
+        return list(fresh[:n]), 0
+    fresh_by_hp = {_hostport(f): f for f in fresh}
+    used, out = set(), []
+    for p in current:
+        k = _hostport(p)
+        if k in fresh_by_hp and k not in used:
+            out.append(fresh_by_hp[k]); used.add(k)
+        else:
+            out.append(None)
+    spare = [f for f in fresh if _hostport(f) not in used]
+    replaced = 0
+    for i, v in enumerate(out):
+        if v is None:
+            if spare:
+                out[i] = spare.pop(0); replaced += 1
+            else:
+                out[i] = current[i]          # замены нет — оставляем как было
+    extra = (len(spare) // BATCH_SIZE) * BATCH_SIZE
+    out.extend(spare[:extra])
+    return out, replaced
+
 
 class ProxyPool:
     _lock = threading.Lock()
@@ -71,14 +142,75 @@ class ProxyPool:
     _last_rotation: float = 0            # время последней ротации
     _role_counters: dict = {}            # role → round-robin counter внутри роли
     _initialized: bool = False
+    # v2.1: состояние обновления с провайдера (без адресов и паролей)
+    _source: str = "env"
+    _last_refresh: float = 0
+    _refreshing: bool = False
+    _refresh_info: dict = {}
 
     MIN_ROTATION_INTERVAL: float = 7.0  # минимум между ротациями
+
+    @classmethod
+    def _rebuild_batches(cls):
+        cls._batches = [
+            cls._proxies[i:i + BATCH_SIZE]
+            for i in range(0, len(cls._proxies), BATCH_SIZE)
+        ]
+        if cls._batches:
+            cls._current_batch %= len(cls._batches)
+        else:
+            cls._current_batch = 0
+
+    @classmethod
+    def _apply_provider_list(cls) -> None:
+        """Скачивает актуальный список (вызывать БЕЗ удержания _lock) и подставляет его под замком."""
+        url = os.getenv(PROXY_LIST_URL_ENV, "").strip()
+        if not url:
+            return
+        info = {"at": time.time()}
+        try:
+            fresh = _fetch_provider_list(url)
+            if not fresh:
+                raise ValueError("пустой список")
+            with cls._lock:
+                merged, replaced = _merge_keep_positions(cls._proxies, fresh)
+                cls._proxies = merged
+                cls._rebuild_batches()
+                cls._source = "provider_url"
+                info.update(ok=True, fresh=len(fresh), total=len(merged), replaced=replaced)
+            logger.info(f"[ProxyPool v2.1] список с провайдера: {len(fresh)} адресов, "
+                        f"заменено на тех же позициях: {replaced}, в пуле: {len(merged)}")
+        except Exception as e:  # noqa: BLE001 — сеть/формат: остаёмся на прежнем списке
+            info.update(ok=False, error=type(e).__name__)
+            logger.warning(f"[ProxyPool v2.1] список с провайдера не получен ({type(e).__name__}) — работаем на прежнем")
+        finally:
+            cls._last_refresh = time.time()
+            cls._refreshing = False
+            cls._refresh_info = info
+
+    @classmethod
+    def _maybe_refresh_async(cls) -> None:
+        """Раз в REFRESH_INTERVAL обновляет список в фоне (вызывается под _lock — сам ничего не ждёт)."""
+        if cls._refreshing or not os.getenv(PROXY_LIST_URL_ENV, "").strip():
+            return
+        if time.time() - cls._last_refresh < REFRESH_INTERVAL:
+            return
+        cls._refreshing = True
+        threading.Thread(target=cls._apply_provider_list, name="proxy-list-refresh", daemon=True).start()
 
     @classmethod
     def _init(cls):
         if cls._initialized:
             return
         raw = os.getenv("PROXY_POOL", "")
+        if not raw and os.getenv(PROXY_LIST_URL_ENV, "").strip():
+            # PROXY_POOL пуст, но есть ссылка провайдера — список придёт при первом обновлении
+            cls._proxies = []
+            cls._batches = []
+            for role in ROLE_SLOTS:
+                cls._role_counters[role] = 0
+            cls._initialized = True
+            return
         if not raw:
             logger.warning("[ProxyPool v2] PROXY_POOL не задан — прокси отключены")
             cls._proxies = []
@@ -107,6 +239,20 @@ class ProxyPool:
         cls._initialized = True
 
     @classmethod
+    def _ensure_ready(cls):
+        """Первый вызов: список из окружения + разовое скачивание с провайдера (синхронно, до 15 с).
+        Дальше — фоновое обновление раз в сутки."""
+        if not cls._initialized:
+            with cls._lock:
+                cls._init()
+            if os.getenv(PROXY_LIST_URL_ENV, "").strip() and cls._last_refresh == 0 and not cls._refreshing:
+                cls._refreshing = True
+                cls._apply_provider_list()
+        else:
+            with cls._lock:
+                cls._maybe_refresh_async()
+
+    @classmethod
     def get(cls, role: str) -> str | None:
         """
         Возвращает proxy URL для указанной роли из текущего активного батча.
@@ -115,6 +261,7 @@ class ProxyPool:
         Принимает как новые роли (suffix_boevoy_chrome и т.п.), так и старые
         алиасы для совместимости (suffix, infix_chrome и т.п.).
         """
+        cls._ensure_ready()
         with cls._lock:
             cls._init()
             if not cls._batches:
@@ -148,6 +295,7 @@ class ProxyPool:
     @classmethod
     def get_all_proxies(cls) -> list:
         """Возвращает копию всего списка IP (без привязки к батчам)."""
+        cls._ensure_ready()
         with cls._lock:
             cls._init()
             return list(cls._proxies)
@@ -161,6 +309,7 @@ class ProxyPool:
         В новой архитектуре V2 предпочтительно использовать ProxyPool.get("infix_research")
         и ProxyPool.get("prefix_research") вместо этого метода.
         """
+        cls._ensure_ready()
         with cls._lock:
             cls._init()
             if not cls._proxies:
@@ -185,6 +334,7 @@ class ProxyPool:
         Защита MIN_ROTATION_INTERVAL предотвращает тройной вызов
         при параллельном запуске suffix+prefix+infix.
         """
+        cls._ensure_ready()
         with cls._lock:
             cls._init()
             if not cls._batches:
@@ -212,6 +362,7 @@ class ProxyPool:
     @classmethod
     def status(cls) -> dict:
         """Возвращает текущее состояние пула для диагностики."""
+        cls._ensure_ready()
         with cls._lock:
             cls._init()
             if not cls._batches:
@@ -237,4 +388,9 @@ class ProxyPool:
                 "current_batch_size": len(batch),
                 "roles": role_view,
                 "last_rotation": cls._last_rotation,
+                # v2.1
+                "source": cls._source,
+                "list_url_set": bool(os.getenv(PROXY_LIST_URL_ENV, "").strip()),
+                "last_refresh": cls._last_refresh,
+                "refresh": cls._refresh_info,
             }

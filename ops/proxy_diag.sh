@@ -23,7 +23,11 @@ def test(p):
         return type(e).__name__ + ":" + s[:40], time.time() - t
 res = {}
 for n, p in items:
-    u = urlsplit(p); host = u.hostname or "?"
+    u = urlsplit(p)
+    # лог Actions публичный: вместо адреса — отпечаток; провайдерский хост (не IP) печатаем как есть
+    import hashlib, re as _re
+    host = u.hostname or "?"
+    if _re.match(r"^\d+\.\d+\.\d+\.\d+$", host): host = "ip#" + hashlib.sha256(f"{u.hostname}:{u.port}".encode()).hexdigest()[:10]
     r1, t1 = test(p)
     r2 = r1
     if r1 != "OK": time.sleep(2); r2, _ = test(p)
@@ -31,8 +35,11 @@ for n, p in items:
 by = collections.defaultdict(lambda: collections.Counter())
 for n, (h, sch, auth, r1, r2, t) in res.items():
     by[(h, sch, "логин/пароль" if auth else "без логина")][("OK" if r2 == "OK" or r1 == "OK" else r2)] += 1
-print("== по провайдерам/хостам ==")
-for k, c in sorted(by.items()): print(" ", k, dict(c))
+print("== итог по типу адреса ==")
+agg = collections.Counter()
+for (h, sch, au), c in by.items():
+    for st, n in c.items(): agg[("IP" if h.startswith("ip#") else h, st)] += n
+for k, n in sorted(agg.items()): print(" ", k, n)
 print("== не работают (номер: хост, ошибка 1-я / повтор) ==")
 for n, (h, sch, auth, r1, r2, t) in res.items():
     if r1 != "OK" and r2 != "OK": print(f"  {n}: {h} | {r1} / {r2}")
