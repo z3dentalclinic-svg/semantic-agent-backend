@@ -87,6 +87,10 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
      chrome-omni идёт с gs_ri=chrome-ext-ansg (так его отправляет Chrome на компьютере),
      gws-wiz — с xssi=t.
  31. parse(): include_extra_agents, extra_agents.
+ v0.8 (05.12.2026, решение Andrew после первого прогона):
+ 32. Агент chrome-phone в EXTRA_AGENTS: профиль телефона (client=chrome + MOBILE_PHONE_PARAMS +
+     User-Agent Android) идёт по всей карте прохода, как safari и остальные. Блок «человеческая
+     сессия» и мобильный блок не тронуты.
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -149,7 +153,8 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.4"
 # PARSER_BUILD = "suffix_parser_en_0.5"
 # PARSER_BUILD = "suffix_parser_en_0.6"
-PARSER_BUILD = "suffix_parser_en_0.7"
+# PARSER_BUILD = "suffix_parser_en_0.7"
+PARSER_BUILD = "suffix_parser_en_0.8"
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -337,7 +342,9 @@ _UA_POOLS = {"chrome": USER_AGENTS_CHROME, "firefox": USER_AGENTS_FF, "android":
              "safari": USER_AGENTS_SAFARI, "opera": USER_AGENTS_OPERA}
 
 # Значения client=, которые идут по всей карте наравне с chrome и firefox
-EXTRA_AGENTS = ("safari", "opera", "chrome-omni", "gws-wiz")
+# EXTRA_AGENTS = ("safari", "opera", "chrome-omni", "gws-wiz")
+# v0.8: + chrome-phone — профиль телефона на всей карте (решение Andrew 05.12.2026)
+EXTRA_AGENTS = ("safari", "opera", "chrome-omni", "gws-wiz", "chrome-phone")
 # Параметры, которые агент отправляет всегда
 EXTRA_AGENT_PARAMS = {
     "chrome-omni": {"gs_ri": "chrome-ext-ansg"},   # адресная строка Chrome на компьютере (Chromium, template_url.cc)
@@ -377,6 +384,13 @@ MOBILE_PAUSE_SEC = (0.4, 1.0)
 MOBILE_GEO_POINTS = {"dublin": (53.3498, -6.2603), "cork": (51.8985, -8.4756)}
 # Что отправляет омнибокс Chrome на телефоне (Chromium, components/search_engines/template_url.cc)
 MOBILE_PHONE_PARAMS = {"gs_ri": "chrome-mobile-ext-ansg", "gs_rn": "42", "xssi": "t", "oit": "4"}
+
+# v0.8 — агент chrome-phone: тот же профиль, что вариант phone мобильного блока, но на всей карте.
+# В запросе уходит client=chrome + параметры омнибокса телефона + User-Agent Android;
+# в трейсе, статистике и на стенде агент называется chrome-phone.
+EXTRA_AGENT_PARAMS["chrome-phone"] = dict(MOBILE_PHONE_PARAMS)
+# метка агента -> (значение client= в запросе, семейство User-Agent)
+EXTRA_AGENT_WIRE = {"chrome-phone": ("chrome", "android")}
 
 # Роль прокси для блоков «человеческая сессия» и «мобильный»: IP, которые суффиксный
 # прогон сам не использует, — чтобы на них не было параллельного потока запросов карты.
@@ -1573,7 +1587,10 @@ class SuffixParserEN:
 
             async def _do_fetch():
                 t0 = time.time()
-                results, _st, _http = await self.fetch_suggestions_ex(sq.query, country, language, client, gc, cp, uule=_uule, extra_params=_extra)
+                # results, _st, _http = await self.fetch_suggestions_ex(sq.query, country, language, client, gc, cp, uule=_uule, extra_params=_extra)
+                # v0.8: метка агента (gc) и то, что уходит в запросе, могут различаться (chrome-phone)
+                _wire_client, _wire_ua = EXTRA_AGENT_WIRE.get(gc, (gc, None))
+                results, _st, _http = await self.fetch_suggestions_ex(sq.query, country, language, client, _wire_client, cp, uule=_uule, extra_params=_extra, ua_family=_wire_ua)
                 elapsed = (time.time() - t0) * 1000
                 # _record_results(sq, results, elapsed, agent=gc, client=client, status=_st, http_status=_http)
                 _deferred = defer_fail and (_st == "rate_limit" or _st.startswith("error:"))

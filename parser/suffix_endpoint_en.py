@@ -82,7 +82,8 @@ from parser.suffix_generator_en import GENERATOR_BUILD
 
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.1"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.2"
-ENDPOINT_BUILD = "suffix_endpoint_en_0.3"
+# ENDPOINT_BUILD = "suffix_endpoint_en_0.3"
+ENDPOINT_BUILD = "suffix_endpoint_en_0.4"
 
 # файлы прогона, которые можно скачать: имя в запросе → имя файла
 RUN_FILES = {
@@ -145,7 +146,8 @@ def _write_jsonl_gz(path: str, rows) -> int:
 # v0.2 — отчёт по агентам
 UNIQUE_KEY_EXAMPLES = 5         # сколько примеров запросов хранить у каждого уникального ключа
 UNIQUE_KEY_STRUCTS = 12         # сколько структур перечислять у каждого уникального ключа
-AGENT_TAB_ORDER = ("chrome", "firefox", "safari", "opera", "chrome-omni", "gws-wiz")
+# AGENT_TAB_ORDER = ("chrome", "firefox", "safari", "opera", "chrome-omni", "gws-wiz")
+AGENT_TAB_ORDER = ("chrome", "firefox", "safari", "opera", "chrome-omni", "gws-wiz", "chrome-phone")   # v0.4
 
 
 def _trace_ref(t: dict) -> dict:
@@ -605,7 +607,7 @@ def register_suffix_en_endpoint(app: FastAPI):
         include_experiments: bool = Query(True, description="X_PQ, X_ZP, X_YEAR, X_JOIN и биграммы"),
         include_human: bool = Query(True, description="Блок «человеческая сессия»"),
         include_mobile: bool = Query(True, description="Блок «мобильный»"),
-        include_extra_agents: bool = Query(True, description="Агенты safari, opera, chrome-omni, gws-wiz на всей карте"),
+        include_extra_agents: bool = Query(True, description="Агенты safari, opera, chrome-omni, gws-wiz, chrome-phone на всей карте"),
         extra_agents: str = Query(None, description="Свой список доп. агентов через запятую вместо стандартного"),
     ):
         """Запускает прогон в фоне и сразу отвечает. Состояние — /api/suffix-map-en/status."""

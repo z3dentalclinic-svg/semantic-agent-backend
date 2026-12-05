@@ -177,7 +177,7 @@
         <button class="g-btn on" data-p="include_experiments" onclick="tg(this)">pq / год / биграммы</button>
         <button class="g-btn on" data-p="include_human" onclick="tg(this)">Человеческая сессия</button>
         <button class="g-btn on" data-p="include_mobile" onclick="tg(this)">Мобильный</button>
-        <button class="g-btn on" data-p="include_extra_agents" onclick="tg(this)">Safari / Opera / omni / gws-wiz</button>
+        <button class="g-btn on" data-p="include_extra_agents" onclick="tg(this)">Safari / Opera / omni / gws-wiz / phone</button>
         <span style="font-size:10px;color:#bbb;margin-left:4px;">полный прогон ≈ 180 тыс. запросов, все адреса пула заняты</span>
     </div>
 </div>
@@ -224,7 +224,7 @@ if (SERVED) API.prod = location.origin;
 const BASE = '/api/suffix-map-en';
 const POLL_MS = 5000;
 const TOKEN_KEY = 'sa_access_token';          // тот же ключ, что в autopilot / app
-const AGENT_COLORS = { chrome:'#2563eb', firefox:'#ea580c', safari:'#0d9488', opera:'#dc2626', 'chrome-omni':'#7c3aed', 'gws-wiz':'#16a34a', youtube:'#be123c', 'gws-wiz-serp':'#65a30d' };
+const AGENT_COLORS = { chrome:'#2563eb', firefox:'#ea580c', safari:'#0d9488', opera:'#dc2626', 'chrome-omni':'#7c3aed', 'gws-wiz':'#16a34a', 'chrome-phone':'#0891b2', youtube:'#be123c', 'gws-wiz-serp':'#65a30d' };
 const STAGE_NAMES = { prepare:'подготовка', blocks:'блоки: человеческая сессия и мобильный', chrome:'chrome', firefox:'firefox', firefox_bigrams:'firefox: биграммы', safari:'safari', opera:'opera', 'chrome-omni':'chrome-omni', 'gws-wiz':'gws-wiz', finalize:'подсчёт статистики', saving:'запись файлов' };
 
 let apiMode = 'prod', S = null, runId = null, pollTimer = null, localStart = 0;
