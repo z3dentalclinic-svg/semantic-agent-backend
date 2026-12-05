@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Suffix Parser EN v0.1</title>
+    <title>Suffix Parser EN v0.2</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; min-height: 100vh; padding: 16px; color: #222; }
@@ -137,7 +137,7 @@
 
 <div class="header">
     <div>
-        <h1>⬆️ Suffix Parser EN <span class="v-badge">v0.1</span></h1>
+        <h1>⬆️ Suffix Parser EN <span class="v-badge">v0.2</span></h1>
         <div style="font-size:11px;color:#888;margin-top:2px;">Сид: <b id="seedDisplay">—</b> <span id="runDisplay" class="mono" style="margin-left:8px;color:#aaa;"></span></div>
     </div>
     <div style="display:flex;gap:6px;">
@@ -217,6 +217,10 @@
 // Адреса API зашиты в код: страница открывается с диска.
 // const API = { local:'http://127.0.0.1:8000', prod:'https://semantic-agent-backend.onrender.com' };   // Render удалён 03.12.2026
 const API = { local:'http://127.0.0.1:8000', prod:'https://api.fgstools.io' };
+// v0.2: страница открыта с самого сервера (https://…/suffix-en) — API тот же адрес, вход по cookie владельца
+// (/access/owner-login). С диска всё как раньше: адреса выше и ключ в заголовке.
+const SERVED = location.protocol === 'http:' || location.protocol === 'https:';
+if (SERVED) API.prod = location.origin;
 const BASE = '/api/suffix-map-en';
 const POLL_MS = 5000;
 const TOKEN_KEY = 'sa_access_token';          // тот же ключ, что в autopilot / app
@@ -259,6 +263,7 @@ async function api(path, params, raw){
     for (let attempt = 0; attempt < 2; attempt++){
         const key = getKey();
         const res = await fetch(url, { headers: key ? { 'Authorization': 'Bearer ' + key } : {} });
+        if (res.status === 401 && SERVED && !key) throw new Error('нет входа владельца — откройте ' + location.origin + '/access/owner-login и обновите страницу');
         if (res.status === 401 && attempt === 0){ if (!askKey(false)) throw new Error('нужен ключ доступа'); continue; }
         if (raw) return res;
         let data = null;
@@ -770,7 +775,8 @@ async function downloadRunFile(name){
 // ───────── старт страницы ─────────
 (function init(){
     const q = new URLSearchParams(location.search);
-    setMode(q.get('local') ? 'local' : 'prod');
+    setMode(q.get('local') && !SERVED ? 'local' : 'prod');
+    if (SERVED) $('btnLocal').classList.add('hidden');
     $('seed').addEventListener('keypress', e => { if (e.key === 'Enter') runParser(); });
     $('runIdInput').addEventListener('keypress', e => { if (e.key === 'Enter') openRun(); });
     let last = ''; try { last = localStorage.getItem('suffix_en_run') || ''; } catch(e){}

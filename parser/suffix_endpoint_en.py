@@ -1,5 +1,5 @@
 """
-Suffix Map EN endpoint v0.2 — запуск английского суффикс-парсера (suffix_parser_en.py).
+Suffix Map EN endpoint v0.3 — запуск английского суффикс-парсера (suffix_parser_en.py).
 
 Подключение в main.py (рядом с register_suffix_endpoint; русский /api/suffix-map не затрагивается):
     from parser.suffix_endpoint_en import register_suffix_en_endpoint
@@ -22,6 +22,15 @@ Suffix Map EN endpoint v0.2 — запуск английского суффик
                                            structure, status, q (текст в запросе / лейбле / подсказках),
                                            kw (точный ключ в ответе), offset, limit. Трейс целиком в браузер
                                            не грузится — в нём сотни тысяч записей.
+
+v0.3 — стенд с сервера и короткая сводка:
+  GET /suffix-en                           страница стенда (static/suffix_en.html) с самого сервера. Нужна, чтобы
+                                           стенд открывался по обычному адресу https://…/suffix-en: страницу с диска
+                                           (file://) управляемый браузер открыть не может. Вход — как у остальных
+                                           страниц сервера: /access/owner-login (cookie владельца).
+  GET /api/suffix-map-en/digest?run_id=…   короткая сводка прогона (десятки килобайт вместо мегабайт): агенты,
+                                           порядок «по одному», пересечения, лучшие структуры, минимальные наборы
+                                           по типам, блоки, здоровье прогона, доля ключей без слов сида.
 
 v0.2 — отчёт по агентам (agents_report в ответе status=done), считается по трейсу при сохранении:
   requests             сколько запросов агент отправил
@@ -72,7 +81,8 @@ from parser.suffix_parser_en import SuffixParserEN, PARSER_BUILD
 from parser.suffix_generator_en import GENERATOR_BUILD
 
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.1"
-ENDPOINT_BUILD = "suffix_endpoint_en_0.2"
+# ENDPOINT_BUILD = "suffix_endpoint_en_0.2"
+ENDPOINT_BUILD = "suffix_endpoint_en_0.3"
 
 # файлы прогона, которые можно скачать: имя в запросе → имя файла
 RUN_FILES = {
@@ -306,6 +316,154 @@ def _trace_query(path: str, agent: Optional[str], suffix_type: Optional[str], st
             if matched > offset and len(rows) < limit:
                 rows.append(t)
     return {"scanned": scanned, "matched": matched, "offset": offset, "limit": limit, "rows": rows}
+
+
+# v0.3 — короткая сводка
+DIGEST_TOP_STRUCTURES = 60      # строк в таблицах лучших структур
+DIGEST_AGENT_STRUCTURES = 25    # структур на агента
+DIGEST_SAMPLE_KEYS = 20         # примеров ключей в каждом списке
+
+
+def _has_seed_words(keyword: str, seed_tokens: list) -> bool:
+    toks = set(str(keyword).lower().split())
+    return all(t in toks for t in seed_tokens)
+
+
+def _build_digest(S: dict) -> dict:
+    """Короткая сводка из полной (ответа status=done). Только счёт и вырезки — ничего нового не запрашивает."""
+    kws = S.get("keywords") or []
+    total = len(kws)
+    seed_tokens = str(S.get("seed", "")).lower().split()
+    rep = S.get("agents_report") or []
+    agents = [a["agent"] for a in rep]
+
+    sets = {a: set() for a in agents}
+    no_seed_total, no_seed_by_agent, no_seed_unique = 0, {a: 0 for a in agents}, {a: 0 for a in agents}
+    no_seed_samples = []
+    for k in kws:
+        ags = k.get("agents") or []
+        for a in ags:
+            if a in sets:
+                sets[a].add(k["keyword"])
+        if not _has_seed_words(k["keyword"], seed_tokens):
+            no_seed_total += 1
+            for a in ags:
+                if a in no_seed_by_agent:
+                    no_seed_by_agent[a] += 1
+            if len(ags) == 1 and ags[0] in no_seed_unique:
+                no_seed_unique[ags[0]] += 1
+            if len(no_seed_samples) < DIGEST_SAMPLE_KEYS:
+                no_seed_samples.append(k["keyword"])
+
+    # порядок «по одному»: каждый раз агент, добавляющий больше всего ещё не собранных ключей
+    req = {a["agent"]: a["requests"] for a in rep}
+    got, left, greedy, cum_req = set(), set(agents), [], 0
+    while left:
+        # при равенстве — меньше запросов, затем порядок вкладок
+        best = max(left, key=lambda a: (len(sets[a] - got), -req.get(a, 0), -agents.index(a)))
+        adds = len(sets[best] - got)
+        got |= sets[best]
+        left.discard(best)
+        cum_req += req.get(best, 0)
+        greedy.append({"agent": best, "adds": adds, "cum_keys": len(got),
+                       "cum_pct": round(len(got) * 100.0 / total, 2) if total else 0.0, "cum_requests": cum_req})
+
+    overlap = {a: {b: (round(len(sets[a] & sets[b]) * 100.0 / len(sets[a]), 1) if sets[a] else None)
+                   for b in agents if b != a} for a in agents}
+
+    agents_out = []
+    for a in rep:
+        min_by_type: dict = {}
+        for m in a.get("min_set") or []:
+            min_by_type[m.get("type")] = min_by_type.get(m.get("type"), 0) + 1
+        uniq_by_type: dict = {}
+        for srow in a.get("by_structure") or []:
+            uniq_by_type[srow["type"]] = uniq_by_type.get(srow["type"], 0) + srow["min_set_requests"]
+        agents_out.append({
+            "agent": a["agent"], "requests": a["requests"], "ok": a.get("ok"), "empty": a.get("empty"),
+            "rate_limit": a.get("rate_limit"), "failed": a.get("failed"),
+            "keys": a["keys"], "coverage_pct": a["coverage_pct"],
+            "unique": a["unique"], "unique_pct": a["unique_pct"],
+            "unique_without_seed_words": no_seed_unique.get(a["agent"], 0),
+            "keys_without_seed_words": no_seed_by_agent.get(a["agent"], 0),
+            "productive_requests": a["productive_requests"], "min_requests": a["min_requests"],
+            "structures_with_unique": a.get("structures_with_unique"), "structures_total": a.get("structures_total"),
+            "min_set_by_type": dict(sorted(min_by_type.items(), key=lambda x: -x[1])),
+            "top_structures": [{k: srow[k] for k in ("type", "structure", "requests", "productive_requests",
+                                                     "unique_keys", "min_set_requests")}
+                               for srow in (a.get("by_structure") or [])[:DIGEST_AGENT_STRUCTURES]],
+            "sample_unique_keys": [u["keyword"] for u in (a.get("unique_keys") or [])[:DIGEST_SAMPLE_KEYS]],
+        })
+
+    sbs = S.get("summary_by_structure") or []
+    cols = ("type", "structure", "agent", "requests", "ok", "empty", "keywords", "exclusive",
+            "exclusive_any_agent", "new_per_request")
+    top_excl = sorted(sbs, key=lambda r: (-r.get("exclusive_any_agent", 0), -r.get("keywords", 0)))[:DIGEST_TOP_STRUCTURES]
+    top_npr = sorted((r for r in sbs if r.get("requests", 0) >= 10 and r.get("exclusive_any_agent", 0) > 0),
+                     key=lambda r: (-r.get("new_per_request", 0), -r.get("exclusive_any_agent", 0)))[:DIGEST_TOP_STRUCTURES]
+    by_type_agent: dict = {}
+    for r in S.get("summary_by_family") or []:
+        row = by_type_agent.setdefault(f"{r.get('type')}|{r.get('agent')}",
+                                       {"requests": 0, "ok": 0, "empty": 0, "exclusive_any_agent_sum": 0})
+        row["requests"] += r.get("requests", 0)
+        row["ok"] += r.get("ok", 0)
+        row["empty"] += r.get("empty", 0)
+        row["exclusive_any_agent_sum"] += r.get("exclusive_any_agent", 0)
+
+    def _cut(lst):
+        lst = list(lst or [])
+        return {"n": len(lst), "sample": lst[:DIGEST_SAMPLE_KEYS]}
+
+    exp = S.get("experiments") or {}
+    blocks: dict = {}
+    H = exp.get("human")
+    if isinstance(H, dict) and "vs_control" in H:
+        c = H["vs_control"]
+        blocks["human"] = {
+            "status": H.get("status"), "stopped": H.get("stopped"), "statuses": H.get("statuses"),
+            "control_statuses": H.get("control_statuses"), "noise": len(H.get("noise") or []),
+            "noise_skipped": H.get("noise_skipped"), "session_open": H.get("session_open"),
+            "identical": c.get("identical"), "same_set": c.get("same_set"), "different": c.get("different"),
+            "not_comparable": c.get("not_comparable"),
+            "new_vs_control": _cut(c.get("new_keys")), "lost_vs_control": _cut(c.get("lost_keys")),
+            "new_vs_map": _cut(H.get("new_vs_map")),
+        }
+    M = exp.get("mobile")
+    if isinstance(M, dict) and M.get("variants"):
+        blocks["mobile"] = [{
+            "id": v.get("id"), "status": v.get("status"), "stopped": v.get("stopped"), "statuses": v.get("statuses"),
+            "keys": len({k for r in (v.get("requests") or []) for k in (r.get("results") or [])}),
+            "search_request": v.get("search_request"),
+            "new_vs_control": _cut((v.get("vs_control") or {}).get("new_keys")) if v.get("vs_control") else None,
+            "new_vs_phone": _cut((v.get("vs_phone") or {}).get("new_keys")) if v.get("vs_phone") else None,
+            "new_vs_map": _cut(v.get("new_vs_map")),
+        } for v in M["variants"]]
+
+    h = S.get("health") or {}
+    return {
+        "method": "suffix-map-en-digest", "run_id": S.get("run_id"), "seed": S.get("seed"),
+        "params": S.get("params"), "builds": S.get("builds"),
+        "started_at": S.get("started_at"), "finished_at": S.get("finished_at"), "time_ms": S.get("time_ms"),
+        "total_keys": total, "counts": S.get("counts"),
+        "keys_without_seed_words": {"n": no_seed_total, "pct": round(no_seed_total * 100.0 / total, 2) if total else 0.0,
+                                    "sample": no_seed_samples},
+        "health": {k: h.get(k) for k in ("sent", "ok", "empty", "rate_limit", "failed", "rate_limit_share", "by_status",
+                                         "bigram", "trends_seen", "run_mode", "sequential",
+                                         "simple_sweep_skipped_as_duplicate")},
+        "agents": agents_out,
+        "greedy_order": greedy,
+        "overlap_pct": overlap,
+        "summary_by_type": S.get("summary_by_type"),
+        "by_type_agent": by_type_agent,
+        "top_structures_by_exclusive": [{k: r.get(k) for k in cols} for r in top_excl],
+        "top_structures_by_new_per_request": [{k: r.get(k) for k in cols} for r in top_npr],
+        "blocks": blocks,
+    }
+
+
+def _load_summary(run_dir: str) -> dict:
+    with gzip.open(os.path.join(run_dir, RUN_FILES["summary"]), "rt", encoding="utf-8") as f:
+        return json.load(f)
 
 
 def _build_summary(run_id: str, meta: dict, result) -> dict:
@@ -557,6 +715,39 @@ def register_suffix_en_endpoint(app: FastAPI):
         except Exception as e:  # noqa: BLE001
             return JSONResponse({"method": "suffix-map-en", "status": "error", "run_id": rid,
                                  "error": f"summary не прочитан: {type(e).__name__}"}, status_code=500)
+
+    @app.get("/suffix-en")
+    async def suffix_map_en_page():
+        """Стенд suffix_en.html с самого сервера (вход — cookie владельца, как у остальных страниц)."""
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "suffix_en.html")
+        if not os.path.isfile(path):
+            return JSONResponse({"method": "suffix-map-en", "status": "not_found", "note": "static/suffix_en.html"},
+                                status_code=404)
+        return FileResponse(path, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/suffix-map-en/digest")
+    async def suffix_map_en_digest(
+        run_id: str = Query(None, description="Идентификатор прогона; не указан — последний"),
+    ):
+        """Короткая сводка завершённого прогона."""
+        rid = run_id or _latest_run_id()
+        run_dir = _run_path(rid) if rid else None
+        if run_dir is None:
+            return JSONResponse({"method": "suffix-map-en", "status": "error", "error": "bad run_id"}, status_code=400)
+        st = _runs.get(rid)
+        if st is not None and st["status"] == "running":
+            return {"method": "suffix-map-en-digest", "status": "running", "run_id": rid}
+        try:
+            if st is not None and st.get("summary") is not None:
+                summary = st["summary"]
+            else:
+                summary = await asyncio.to_thread(_load_summary, run_dir)
+            return await asyncio.to_thread(_build_digest, summary)
+        except FileNotFoundError:
+            return JSONResponse({"method": "suffix-map-en", "status": "not_found", "run_id": rid}, status_code=404)
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"method": "suffix-map-en", "status": "error", "run_id": rid,
+                                 "error": f"{type(e).__name__}: {e}"}, status_code=500)
 
     @app.get("/api/suffix-map-en/trace")
     async def suffix_map_en_trace(
