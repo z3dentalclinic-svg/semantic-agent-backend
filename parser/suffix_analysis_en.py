@@ -391,3 +391,230 @@ def load_analysis(run_dir: str) -> Optional[dict]:
             return json.load(f)
     except Exception:
         return None
+
+
+# ══════════════════════════════════════════════════════════════════════
+# v0.2 — шаги 6 и 7: карта по всем сидам и проверка урезанной карты
+#
+#   Шаг 6. Карты сидов складываются: в общую карту порога входят все запросы, которые вошли
+#          в карту этого порога хотя бы у одного сида («сложенная» карта). Затем из неё убирается
+#          то, без чего порог всё ещё выполняется на КАЖДОМ сиде («оптимизированная» карта).
+#   Шаг 7. Прогон урезанной карты сравнивается с полным прогоном того же сида.
+# ══════════════════════════════════════════════════════════════════════
+COMBINE_BUILD = "suffix_analysis_en_0.2"
+
+
+def _run_keys_by_request(run_dir: str, wanted: Optional[set] = None):
+    """Трейс прогона → ({ключ запроса карты: множество номеров ключей}, всего ключей, отправленные запросы).
+    wanted — если задан, множества ключей хранятся только для этих запросов (экономия памяти)."""
+    key_index: Dict[str, int] = {}
+    by_req: Dict[tuple, set] = {}
+    sent: set = set()
+    for t in _iter_trace(os.path.join(run_dir, "trace.jsonl.gz")):
+        rid = _req_id(t)
+        sent.add(rid)
+        res = t.get("results") or []
+        if t.get("status") != "ok" or not res:
+            continue
+        keep = wanted is None or rid in wanted
+        for kw in res:
+            k = _norm(kw)
+            if not k:
+                continue
+            j = key_index.get(k)
+            if j is None:
+                j = len(key_index)
+                key_index[k] = j
+            if keep:
+                by_req.setdefault(rid, set()).add(j)
+    return by_req, len(key_index), sent
+
+
+def _joint_select(cands: List[tuple], seed_req: List[Dict[tuple, set]], needs: List[int]) -> List[tuple]:
+    """Из запросов-кандидатов выбирает набор, который держит порог на каждом сиде, и убирает лишнее."""
+    n = len(seed_req)
+    covered = [set() for _ in range(n)]
+    empty: set = set()
+
+    def gain(rid) -> int:
+        g = 0
+        for s in range(n):
+            if len(covered[s]) < needs[s]:
+                g += len(seed_req[s].get(rid, empty) - covered[s])
+        return g
+
+    heap = [(-sum(len(seed_req[s].get(rid, empty)) for s in range(n)), i) for i, rid in enumerate(cands)]
+    heapq.heapify(heap)
+    chosen: List[int] = []
+    while heap and any(len(covered[s]) < needs[s] for s in range(n)):
+        neg, i = heapq.heappop(heap)
+        g = gain(cands[i])
+        if g == 0:
+            continue
+        if heap and g < -heap[0][0]:
+            heapq.heappush(heap, (-g, i))
+            continue
+        for s in range(n):
+            covered[s] |= seed_req[s].get(cands[i], empty)
+        chosen.append(i)
+    # удаление лишнего: с конца, пока порог держится на каждом сиде
+    counts = [dict() for _ in range(n)]
+    for i in chosen:
+        for s in range(n):
+            for k in seed_req[s].get(cands[i], empty):
+                counts[s][k] = counts[s].get(k, 0) + 1
+    cov = [len(c) for c in counts]
+    keep = set(chosen)
+    for i in reversed(chosen):
+        lose = [sum(1 for k in seed_req[s].get(cands[i], empty) if counts[s][k] == 1) for s in range(n)]
+        if all(cov[s] - lose[s] >= min(needs[s], cov[s]) for s in range(n)):
+            keep.discard(i)
+            for s in range(n):
+                cov[s] -= lose[s]
+                for k in seed_req[s].get(cands[i], empty):
+                    counts[s][k] -= 1
+                    if counts[s][k] == 0:
+                        del counts[s][k]
+    return [cands[i] for i in chosen if i in keep]
+
+
+def _map_view(req_ids: List[tuple], prefixes: Optional[dict] = None) -> dict:
+    """Запросы карты → агент → структуры → лейблы."""
+    by_agent: Dict[str, Dict[tuple, List[str]]] = {}
+    for agent, stype, structure, cp, label in req_ids:
+        by_agent.setdefault(agent, {}).setdefault((stype, structure, cp), []).append(label)
+    out = {}
+    for agent, structs in by_agent.items():
+        rows = [{"type": k[0], "structure": k[1], "cp": k[2], "labels": sorted(v), "requests": len(v)}
+                for k, v in structs.items()]
+        rows.sort(key=lambda r: (-r["requests"], r["type"], r["structure"], r["cp"]))
+        out[agent] = {"requests": sum(r["requests"] for r in rows), "structures": len(rows), "rows": rows}
+    return out
+
+
+def combine_runs(runs: List[dict], out_path: Optional[str] = None) -> dict:
+    """
+    runs: [{"seed", "run_id", "run_dir"}] — полные прогоны сидов (у каждого есть анализ).
+    → общая карта по порогам: сложенная (union) и оптимизированная (joint), покрытие на каждом сиде.
+    """
+    t0 = time.time()
+    per_seed_maps = []
+    for r in runs:
+        A = analyze_run(r["run_dir"], r.get("run_id", ""), r.get("seed", ""))
+        per_seed_maps.append({str(T): [tuple(x) for x in A["maps"][str(T)]["requests"]] for T in THRESHOLDS})
+    union = {str(T): sorted(set().union(*[set(m[str(T)]) for m in per_seed_maps])) for T in THRESHOLDS}
+    wanted = set().union(*[set(v) for v in union.values()]) if union else set()
+
+    seed_req, n_keys, seed_sent = [], [], []
+    for r in runs:
+        by_req, nk, sent = _run_keys_by_request(r["run_dir"], wanted)
+        seed_req.append(by_req)
+        n_keys.append(nk)
+        seed_sent.append(sent)
+
+    def evaluate(req_ids: List[tuple]) -> dict:
+        ids = set(req_ids)
+        rows = {}
+        for s, r in enumerate(runs):
+            cov = set()
+            for rid in ids:
+                ks = seed_req[s].get(rid)
+                if ks:
+                    cov |= ks
+            rows[r["seed"]] = {"keys": n_keys[s], "covered": len(cov),
+                               "coverage_pct": round(100.0 * len(cov) / max(n_keys[s], 1), 2),
+                               "requests_in_seed_map": sum(1 for rid in ids if rid in seed_sent[s])}
+        return rows
+
+    out = {"build": COMBINE_BUILD, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+           "runs": [{"seed": r["seed"], "run_id": r.get("run_id")} for r in runs],
+           "thresholds": {}, "maps": {"union": {}, "joint": {}}}
+    for T in THRESHOLDS:
+        key = str(T)
+        needs = [int(math.ceil(n * T / 100.0)) for n in n_keys]
+        joint = _joint_select(union[key], seed_req, needs)
+        ev_u, ev_j = evaluate(union[key]), evaluate(joint)
+        vu, vj = _map_view(union[key]), _map_view(joint)
+        out["thresholds"][key] = {
+            "per_seed_own_map_requests": {r["seed"]: len(per_seed_maps[s][key]) for s, r in enumerate(runs)},
+            "union": {"requests": len(union[key]), "by_agent": {a: v["requests"] for a, v in vu.items()},
+                      "min_coverage_pct": min((v["coverage_pct"] for v in ev_u.values()), default=None),
+                      "per_seed": ev_u},
+            "joint": {"requests": len(joint), "by_agent": {a: v["requests"] for a, v in vj.items()},
+                      "structures": sum(v["structures"] for v in vj.values()),
+                      "min_coverage_pct": min((v["coverage_pct"] for v in ev_j.values()), default=None),
+                      "per_seed": ev_j},
+        }
+        out["maps"]["union"][key] = [list(x) for x in union[key]]
+        out["maps"]["joint"][key] = [list(x) for x in joint]
+        out.setdefault("views", {})[key] = vj
+    out["combine_seconds"] = round(time.time() - t0, 1)
+    if out_path:
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        tmp = out_path + ".tmp"
+        with gzip.open(tmp, "wt", encoding="utf-8", compresslevel=5) as f:
+            json.dump(out, f, ensure_ascii=False)
+        os.replace(tmp, out_path)
+    return out
+
+
+def combine_summary(C: dict) -> dict:
+    """Короткая сводка общей карты."""
+    th = {}
+    for T, v in (C.get("thresholds") or {}).items():
+        top = []
+        for agent, av in ((C.get("views") or {}).get(T) or {}).items():
+            for r in av["rows"]:
+                top.append([agent, r["type"], r["structure"], r["cp"], r["requests"]])
+        top.sort(key=lambda r: -r[4])
+        th[T] = {
+            "union": {k: v["union"][k] for k in ("requests", "by_agent", "min_coverage_pct")},
+            "joint": {k: v["joint"][k] for k in ("requests", "by_agent", "structures", "min_coverage_pct")},
+            "joint_per_seed": {s: [x["coverage_pct"], x["requests_in_seed_map"]] for s, x in v["joint"]["per_seed"].items()},
+            "own_map_requests": v["per_seed_own_map_requests"],
+            "top_structures": top[:SUMMARY_TOP_STRUCTS],
+        }
+    return {"build": C.get("build"), "created_at": C.get("created_at"), "runs": C.get("runs"),
+            "combine_seconds": C.get("combine_seconds"), "thresholds": th}
+
+
+def load_map(path: str) -> Optional[dict]:
+    try:
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def compare_runs(full_dir: str, reduced_dir: str, threshold: Optional[int] = None) -> dict:
+    """Шаг 7: что дал прогон урезанной карты относительно полного прогона того же сида."""
+    full_keys: set = set()
+    red_keys: set = set()
+    n_req = n_ok = 0
+    for t in _iter_trace(os.path.join(full_dir, "trace.jsonl.gz")):
+        if t.get("status") == "ok":
+            for kw in t.get("results") or []:
+                k = _norm(kw)
+                if k:
+                    full_keys.add(k)
+    statuses: Dict[str, int] = {}
+    for t in _iter_trace(os.path.join(reduced_dir, "trace.jsonl.gz")):
+        n_req += 1
+        st = t.get("status") or ""
+        statuses[st] = statuses.get(st, 0) + 1
+        if st == "ok":
+            n_ok += 1
+            for kw in t.get("results") or []:
+                k = _norm(kw)
+                if k:
+                    red_keys.add(k)
+    common = len(full_keys & red_keys)
+    pct = round(100.0 * common / max(len(full_keys), 1), 2)
+    out = {"requests": n_req, "requests_ok": n_ok, "statuses": dict(sorted(statuses.items())),
+           "keys_full_run": len(full_keys), "keys_reduced_run": len(red_keys),
+           "keys_in_both": common, "coverage_of_full_pct": pct,
+           "keys_new_vs_full": len(red_keys - full_keys)}
+    if threshold is not None:
+        out["threshold"] = threshold
+        out["reached"] = pct >= threshold
+    return out

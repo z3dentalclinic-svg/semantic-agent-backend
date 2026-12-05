@@ -100,6 +100,10 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
      после блокировки. probe_seed(): даёт ли сид подсказки вообще.
  36. parse(exclude_ips=[метки]): адреса, которые проверка пула показала заблокированными, в прогон
      не берутся (записываются в dead_ips с этапом "excluded").
+ v0.10 (06.12.2026, шаг 7 ночного задания: прогон урезанной карты):
+ 37. parse(only_requests=[…]): отправляются только запросы из набора. Запрос задаётся так же, как в
+     анализе связок: (агент, тип, структура, позиция курсора, лейбл). Биграммы в этом режиме берутся
+     прямо из набора, а не из ответов простого перебора.
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -164,7 +168,8 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.6"
 # PARSER_BUILD = "suffix_parser_en_0.7"
 # PARSER_BUILD = "suffix_parser_en_0.8"
-PARSER_BUILD = "suffix_parser_en_0.9"
+# PARSER_BUILD = "suffix_parser_en_0.9"
+PARSER_BUILD = "suffix_parser_en_0.10"
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -1356,7 +1361,8 @@ class SuffixParserEN:
                     progress: Optional[dict] = None,
                     stage_pause: Optional[tuple] = None,
                     abort_fail_share: Optional[float] = None,
-                    exclude_ips: Optional[list] = None) -> SuffixParseResult:
+                    exclude_ips: Optional[list] = None,
+                    only_requests: Optional[list] = None) -> SuffixParseResult:
         """
         Main parse method.
 
@@ -2515,13 +2521,44 @@ class SuffixParserEN:
             # await run_stage("firefox", _base_agent_plan("firefox"), "firefox")
             _chr_plan = _base_agent_plan("chrome")
             _ff_plan = _base_agent_plan("firefox")
-            _progress_state["planned"] = len(_chr_plan) + len(_ff_plan) + len(_extra_plan) * len(_extra_agents)
+            # v0.10: урезанная карта — только запросы из набора only_requests
+            _only = {tuple(x) for x in only_requests} if only_requests else None
+
+            def _in_map(agent: str, sq) -> bool:
+                if _only is None:
+                    return True
+                _a = getattr(sq, "client_override", None) or agent
+                _ct = _cp_tag(sq.query, sq.cp_override, _seed_lower)
+                _fam, _st = _structure_keys(sq, _ct)
+                return (_a, sq.suffix_type, _st, _ct, sq.suffix_label or "") in _only
+
+            _extra_plans = {_ag: _extra_plan for _ag in _extra_agents}
+            if _only is not None:
+                _chr_plan = [sq for sq in _chr_plan if _in_map("chrome", sq)]
+                _ff_plan = [sq for sq in _ff_plan if _in_map("firefox", sq)]
+                _extra_plans = {_ag: [sq for sq in _extra_plan if _in_map(_ag, sq)] for _ag in _extra_agents}
+            # _progress_state["planned"] = len(_chr_plan) + len(_ff_plan) + len(_extra_plan) * len(_extra_agents)
+            _progress_state["planned"] = len(_chr_plan) + len(_ff_plan) + sum(len(v) for v in _extra_plans.values())
             await run_stage("chrome", _chr_plan, "chrome")
             await run_stage("firefox", _ff_plan, "firefox")
             if include_experiments and include_base:
-                await run_stage("firefox", _bigram_plan(), "firefox_bigrams")
+                # await run_stage("firefox", _bigram_plan(), "firefox_bigrams")
+                if _only is None:
+                    _bg_plan = _bigram_plan()
+                else:
+                    _bg_plan = [sq for sq in (
+                        SuffixQuery(query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
+                                    suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
+                                    cp_override=-1, variant="bigram", agents=("firefox",))
+                        for x in ALPHABET for y in ALPHABET) if _in_map("firefox", sq)]
+                    _bigram_info.update(requests=len(_bg_plan), from_map=True)
+                await run_stage("firefox", _bg_plan, "firefox_bigrams")
             for _ag in _extra_agents:
-                await run_stage(_ag, _extra_plan, _ag)
+                # await run_stage(_ag, _extra_plan, _ag)
+                await run_stage(_ag, _extra_plans[_ag], _ag)
+            if _only is not None:
+                _seq_info["only_requests"] = {"given": len(_only), "sent_plan": _progress_state["planned"]
+                                              + (_bigram_info.get("requests") or 0)}
             _seq_info["retried"] = _retries[0]
             _seq_info["fails_final"] = _fail_final[0]          # v0.9
             _seq_info["aborted"] = dict(_abort) if _abort else None

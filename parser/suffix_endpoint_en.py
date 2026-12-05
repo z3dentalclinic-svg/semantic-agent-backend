@@ -85,7 +85,8 @@ from parser import suffix_analysis_en as AN          # v0.5: связки и п�
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.2"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.3"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.4"
-ENDPOINT_BUILD = "suffix_endpoint_en_0.5"
+# ENDPOINT_BUILD = "suffix_endpoint_en_0.5"
+ENDPOINT_BUILD = "suffix_endpoint_en_0.6"
 
 # файлы прогона, которые можно скачать: имя в запросе → имя файла
 RUN_FILES = {
@@ -658,7 +659,12 @@ async def _launch_run(seed_clean: str, country: str, language: str, city: Option
         "include_experiments": True, "include_human": True, "include_mobile": True,
         "include_extra_agents": True, "extra_agents": None,
     }
-    params.update({k: (list(v) if isinstance(v, tuple) else v) for k, v in extra_parse.items()})
+    # params.update({k: (list(v) if isinstance(v, tuple) else v) for k, v in extra_parse.items()})
+    # v0.6: сам набор запросов урезанной карты в meta не пишется — только его размер
+    params.update({k: (list(v) if isinstance(v, tuple) else v) for k, v in extra_parse.items()
+                   if k != "only_requests"})
+    if extra_parse.get("only_requests") is not None:
+        params["only_requests_n"] = len(extra_parse["only_requests"])
     if note:
         params["batch"] = note
     run_id = _make_run_id(seed_clean)
@@ -715,90 +721,156 @@ async def _batch_wait_pool(state: dict, item: dict) -> bool:
         await asyncio.sleep(BATCH_PROBE_EVERY_SEC)
 
 
+# v0.6: очередь разбита на части — один сид, фаза 1 (полные прогоны и анализ),
+#       фаза 2 (общая карта и проверка урезанных карт). Прежняя версия — ниже, закомментирована.
+async def _batch_run_item(state: dict, item: dict, extra_parse: dict, check_seed: bool) -> Optional[str]:
+    """
+    Один прогон очереди: дождаться чистого пула → прогон → сбоев не больше порога → run_id.
+    Сбоев больше — задержка увеличивается и прогон повторяется.
+    None: сид пропущен (item["status"] == "skipped_empty") либо очередь остановлена
+    (тогда state["status"] уже не "running").
+    """
+    while True:
+        item["status"] = "waiting_pool"
+        _batch_save(state)
+        if not await _batch_wait_pool(state, item):
+            item["status"] = "stopped"
+            state["status"] = "stopped_by_request" if _batch["stop"] else "stopped_pool_blocked"
+            return None
+        if check_seed and "seed_probe" not in item:
+            try:
+                sp = await get_suffix_parser_en().probe_seed(item["seed"], state["country"], state["language"])
+            except Exception as e:  # noqa: BLE001
+                sp = {"suggestions": None, "answered": False, "alive": True, "error": type(e).__name__}
+            item["seed_probe"] = {k: sp.get(k) for k in ("suggestions", "answered", "alive", "error")}
+            if sp.get("answered") and not sp.get("alive"):
+                item["status"] = "skipped_empty"
+                _batch_save(state)
+                return None
+        level = state["pace_level"]
+        pace = BATCH_PACE_LADDER[level]
+        item["status"] = "running"
+        parse_extra = dict(extra_parse)
+        parse_extra.update({"stage_pause": tuple(pace), "abort_fail_share": BATCH_MAX_FAIL_SHARE,
+                            "exclude_ips": list(item.get("exclude_ips") or [])})
+        run_id = await _launch_run(
+            item["seed"], state["country"], state["language"], state.get("city"), parse_extra,
+            note={"batch_id": state["batch_id"], "pace": list(pace), "threshold": item.get("threshold")})
+        att = {"run_id": run_id, "pace": list(pace), "started_at": _now_iso(),
+               "excluded_ips": list(item.get("exclude_ips") or []),
+               "pool_wait_sec": item.get("pool_wait_sec", 0)}
+        item["attempts"].append(att)
+        _batch_save(state)
+        task = _current["task"]
+        if task is not None:
+            await asyncio.gather(task, return_exceptions=True)
+        st = _runs.get(run_id) or {}
+        att["finished_at"] = _now_iso()
+        summ = st.get("summary")
+        if st.get("status") != "done" or not summ:
+            att["result"] = "error"
+            att["error"] = st.get("error")
+            fail_ok = False
+        else:
+            c = summ["counts"]
+            total = c["total_queries"]
+            fails = total - c["successful_queries"] - c["empty_queries"]
+            seq = (summ.get("health") or {}).get("sequential") or {}
+            att.update(total_queries=total, fails=fails,
+                       fail_pct=round(100.0 * fails / max(total, 1), 2),
+                       keys=summ["total"], minutes=round(summ["time_ms"] / 60000.0, 1),
+                       aborted=seq.get("aborted"), by_status=(summ.get("health") or {}).get("by_status"),
+                       dead_ips=len(seq.get("dead_ips") or {}))
+            fail_ok = (not seq.get("aborted")) and fails <= BATCH_MAX_FAIL_SHARE * max(total, 1)
+            att["result"] = "ok" if fail_ok else "too_many_fails"
+        _batch_save(state)
+        if fail_ok:
+            return run_id
+        # сбоев больше порога: увеличить задержку и прогнать заново
+        if level + 1 >= len(BATCH_PACE_LADDER):
+            item["status"] = "failed"
+            state["status"] = "stopped_failed_seed"
+            return None
+        state["pace_level"] = level + 1
+        _batch_save(state)
+
+
+async def _batch_phase2(state: dict) -> None:
+    """Шаги 6 и 7: общая карта по всем пройденным сидам и проверка урезанных карт 90 / 80 / 70 %."""
+    refs = [{"seed": it["seed"], "run_id": it["run_id"], "run_dir": _run_path(it["run_id"])}
+            for it in state["items"] if it["status"] == "done" and it.get("run_id")]
+    if not refs:
+        return
+    state["phase"] = "combine"
+    state["current"] = "combine"
+    _batch_save(state)
+    map_path = _map_path(state["batch_id"])
+    C = await asyncio.to_thread(AN.combine_runs, refs, map_path)
+    state["map_id"] = state["batch_id"]
+    state["combine"] = AN.combine_summary(C)
+    state["phase"] = "verify"
+    state["verify"] = [{"threshold": T, "seed": r["seed"], "ref_run_id": r["run_id"], "status": "pending",
+                        "attempts": []} for T in AN.THRESHOLDS for r in refs]
+    _batch_save(state)
+    for v in state["verify"]:
+        if _batch["stop"]:
+            state["status"] = "stopped_by_request"
+            return
+        state["current"] = f"{v['seed']} @ {v['threshold']}%"
+        only = C["maps"]["joint"][str(v["threshold"])]
+        run_id = await _batch_run_item(
+            state, v, {"only_requests": only, "include_human": False, "include_mobile": False}, False)
+        if run_id is None:
+            if state["status"] != "running":
+                return
+            continue
+        v["status"] = "comparing"
+        _batch_save(state)
+        try:
+            v["result"] = await asyncio.to_thread(AN.compare_runs, _run_path(v["ref_run_id"]),
+                                                  _run_path(run_id), v["threshold"])
+            v["run_id"] = run_id
+            v["status"] = "done"
+        except Exception as e:  # noqa: BLE001
+            v["run_id"] = run_id
+            v["status"] = "done_compare_error"
+            v["error"] = f"{type(e).__name__}: {e}"
+        _batch_save(state)
+
+
 async def _batch_execute(state: dict) -> None:
     try:
+        state["phase"] = "runs"
         for item in state["items"]:
             if _batch["stop"]:
                 break
-            if item["status"] in ("done", "skipped_empty"):
+            if item["status"] in ("done", "skipped_empty", "done_analysis_error"):
                 continue
             state["current"] = item["seed"]
-            while True:
-                item["status"] = "waiting_pool"
-                _batch_save(state)
-                if not await _batch_wait_pool(state, item):
-                    item["status"] = "stopped"
-                    state["status"] = "stopped_by_request" if _batch["stop"] else "stopped_pool_blocked"
+            run_id = await _batch_run_item(state, item, {}, True)
+            if run_id is None:
+                if state["status"] != "running":
                     return
-                # сид вообще даёт подсказки?
-                if "seed_probe" not in item:
-                    try:
-                        sp = await get_suffix_parser_en().probe_seed(item["seed"], state["country"], state["language"])
-                    except Exception as e:  # noqa: BLE001
-                        sp = {"suggestions": None, "answered": False, "alive": True, "error": type(e).__name__}
-                    item["seed_probe"] = {k: sp.get(k) for k in ("suggestions", "answered", "alive", "error")}
-                    if sp.get("answered") and not sp.get("alive"):
-                        item["status"] = "skipped_empty"
-                        _batch_save(state)
-                        break
-                level = state["pace_level"]
-                pace = BATCH_PACE_LADDER[level]
-                item["status"] = "running"
-                run_id = await _launch_run(
-                    item["seed"], state["country"], state["language"], state.get("city"),
-                    {"stage_pause": tuple(pace), "abort_fail_share": BATCH_MAX_FAIL_SHARE,
-                     "exclude_ips": list(item.get("exclude_ips") or [])},
-                    note={"batch_id": state["batch_id"], "pace": list(pace)})
-                att = {"run_id": run_id, "pace": list(pace), "started_at": _now_iso(),
-                       "excluded_ips": list(item.get("exclude_ips") or []),
-                       "pool_wait_sec": item.get("pool_wait_sec", 0)}
-                item["attempts"].append(att)
-                _batch_save(state)
-                task = _current["task"]
-                if task is not None:
-                    await asyncio.gather(task, return_exceptions=True)
-                st = _runs.get(run_id) or {}
-                att["finished_at"] = _now_iso()
-                summ = st.get("summary")
-                if st.get("status") != "done" or not summ:
-                    att["result"] = "error"
-                    att["error"] = st.get("error")
-                    fail_ok = False
-                else:
-                    c = summ["counts"]
-                    total = c["total_queries"]
-                    fails = total - c["successful_queries"] - c["empty_queries"]
-                    seq = (summ.get("health") or {}).get("sequential") or {}
-                    att.update(total_queries=total, fails=fails,
-                               fail_pct=round(100.0 * fails / max(total, 1), 2),
-                               keys=summ["total"], minutes=round(summ["time_ms"] / 60000.0, 1),
-                               aborted=seq.get("aborted"), by_status=(summ.get("health") or {}).get("by_status"),
-                               dead_ips=len(seq.get("dead_ips") or {}))
-                    fail_ok = (not seq.get("aborted")) and fails <= BATCH_MAX_FAIL_SHARE * max(total, 1)
-                    att["result"] = "ok" if fail_ok else "too_many_fails"
-                _batch_save(state)
-                if fail_ok:
-                    item["status"] = "analysis"
-                    _batch_save(state)
-                    try:
-                        A = await asyncio.to_thread(AN.analyze_run, _run_path(run_id), run_id, item["seed"], True)
-                        item["analysis"] = AN.summarize(A)
-                        item["run_id"] = run_id
-                        item["status"] = "done"
-                    except Exception as e:  # noqa: BLE001
-                        item["run_id"] = run_id
-                        item["status"] = "done_analysis_error"
-                        item["analysis_error"] = f"{type(e).__name__}: {e}"
-                    _batch_save(state)
-                    break
-                # сбоев больше порога: увеличить задержку и прогнать сид заново
-                if level + 1 >= len(BATCH_PACE_LADDER):
-                    item["status"] = "failed"
-                    state["status"] = "stopped_failed_seed"
-                    return
-                state["pace_level"] = level + 1
-                _batch_save(state)
-        state["status"] = "stopped_by_request" if _batch["stop"] else "done"
+                continue
+            item["status"] = "analysis"
+            _batch_save(state)
+            try:
+                A = await asyncio.to_thread(AN.analyze_run, _run_path(run_id), run_id, item["seed"], True)
+                item["analysis"] = AN.summarize(A)
+                item["run_id"] = run_id
+                item["status"] = "done"
+            except Exception as e:  # noqa: BLE001
+                item["run_id"] = run_id
+                item["status"] = "done_analysis_error"
+                item["analysis_error"] = f"{type(e).__name__}: {e}"
+            _batch_save(state)
+        if _batch["stop"]:
+            state["status"] = "stopped_by_request"
+            return
+        if state.get("auto_verify"):
+            await _batch_phase2(state)
+        if state["status"] == "running":
+            state["status"] = "done"
     except Exception as e:  # noqa: BLE001
         state["status"] = "error"
         state["error"] = f"{type(e).__name__}: {e}"
@@ -810,9 +882,112 @@ async def _batch_execute(state: dict) -> None:
         _batch["task"] = None
 
 
+def _map_path(map_id: str) -> str:
+    return os.path.join(_runs_dir(), "_maps", f"{map_id}.json.gz")
+
+
+# ── прежняя версия _batch_execute (v0.5) ──
+# async def _batch_execute(state: dict) -> None:
+#     try:
+#         for item in state["items"]:
+#             if _batch["stop"]:
+#                 break
+#             if item["status"] in ("done", "skipped_empty"):
+#                 continue
+#             state["current"] = item["seed"]
+#             while True:
+#                 item["status"] = "waiting_pool"
+#                 _batch_save(state)
+#                 if not await _batch_wait_pool(state, item):
+#                     item["status"] = "stopped"
+#                     state["status"] = "stopped_by_request" if _batch["stop"] else "stopped_pool_blocked"
+#                     return
+#                 # сид вообще даёт подсказки?
+#                 if "seed_probe" not in item:
+#                     try:
+#                         sp = await get_suffix_parser_en().probe_seed(item["seed"], state["country"], state["language"])
+#                     except Exception as e:  # noqa: BLE001
+#                         sp = {"suggestions": None, "answered": False, "alive": True, "error": type(e).__name__}
+#                     item["seed_probe"] = {k: sp.get(k) for k in ("suggestions", "answered", "alive", "error")}
+#                     if sp.get("answered") and not sp.get("alive"):
+#                         item["status"] = "skipped_empty"
+#                         _batch_save(state)
+#                         break
+#                 level = state["pace_level"]
+#                 pace = BATCH_PACE_LADDER[level]
+#                 item["status"] = "running"
+#                 run_id = await _launch_run(
+#                     item["seed"], state["country"], state["language"], state.get("city"),
+#                     {"stage_pause": tuple(pace), "abort_fail_share": BATCH_MAX_FAIL_SHARE,
+#                      "exclude_ips": list(item.get("exclude_ips") or [])},
+#                     note={"batch_id": state["batch_id"], "pace": list(pace)})
+#                 att = {"run_id": run_id, "pace": list(pace), "started_at": _now_iso(),
+#                        "excluded_ips": list(item.get("exclude_ips") or []),
+#                        "pool_wait_sec": item.get("pool_wait_sec", 0)}
+#                 item["attempts"].append(att)
+#                 _batch_save(state)
+#                 task = _current["task"]
+#                 if task is not None:
+#                     await asyncio.gather(task, return_exceptions=True)
+#                 st = _runs.get(run_id) or {}
+#                 att["finished_at"] = _now_iso()
+#                 summ = st.get("summary")
+#                 if st.get("status") != "done" or not summ:
+#                     att["result"] = "error"
+#                     att["error"] = st.get("error")
+#                     fail_ok = False
+#                 else:
+#                     c = summ["counts"]
+#                     total = c["total_queries"]
+#                     fails = total - c["successful_queries"] - c["empty_queries"]
+#                     seq = (summ.get("health") or {}).get("sequential") or {}
+#                     att.update(total_queries=total, fails=fails,
+#                                fail_pct=round(100.0 * fails / max(total, 1), 2),
+#                                keys=summ["total"], minutes=round(summ["time_ms"] / 60000.0, 1),
+#                                aborted=seq.get("aborted"), by_status=(summ.get("health") or {}).get("by_status"),
+#                                dead_ips=len(seq.get("dead_ips") or {}))
+#                     fail_ok = (not seq.get("aborted")) and fails <= BATCH_MAX_FAIL_SHARE * max(total, 1)
+#                     att["result"] = "ok" if fail_ok else "too_many_fails"
+#                 _batch_save(state)
+#                 if fail_ok:
+#                     item["status"] = "analysis"
+#                     _batch_save(state)
+#                     try:
+#                         A = await asyncio.to_thread(AN.analyze_run, _run_path(run_id), run_id, item["seed"], True)
+#                         item["analysis"] = AN.summarize(A)
+#                         item["run_id"] = run_id
+#                         item["status"] = "done"
+#                     except Exception as e:  # noqa: BLE001
+#                         item["run_id"] = run_id
+#                         item["status"] = "done_analysis_error"
+#                         item["analysis_error"] = f"{type(e).__name__}: {e}"
+#                     _batch_save(state)
+#                     break
+#                 # сбоев больше порога: увеличить задержку и прогнать сид заново
+#                 if level + 1 >= len(BATCH_PACE_LADDER):
+#                     item["status"] = "failed"
+#                     state["status"] = "stopped_failed_seed"
+#                     return
+#                 state["pace_level"] = level + 1
+#                 _batch_save(state)
+#         state["status"] = "stopped_by_request" if _batch["stop"] else "done"
+#     except Exception as e:  # noqa: BLE001
+#         state["status"] = "error"
+#         state["error"] = f"{type(e).__name__}: {e}"
+#         state["traceback"] = traceback.format_exc()[-1500:]
+#     finally:
+#         state["current"] = None
+#         state["finished_at"] = _now_iso()
+#         _batch_save(state)
+#         _batch["task"] = None
+#
+#
+
+
 def _batch_view(state: dict, full: bool) -> dict:
     out = {k: state.get(k) for k in ("method", "batch_id", "status", "started_at", "finished_at", "current",
-                                     "pace_level", "last_probe", "error", "builds")}
+                                     "pace_level", "last_probe", "error", "builds",
+                                     "phase", "auto_verify", "map_id", "prior")}
     out["pace"] = BATCH_PACE_LADDER[min(state.get("pace_level", 0), len(BATCH_PACE_LADDER) - 1)]
     items = []
     for it in state["items"]:
@@ -831,6 +1006,25 @@ def _batch_view(state: dict, full: bool) -> dict:
     out["items"] = items
     out["done"] = sum(1 for it in state["items"] if it["status"] == "done")
     out["total"] = len(state["items"])
+    # v0.6: общая карта и проверка урезанных карт
+    if state.get("combine"):
+        if full:
+            out["combine"] = state["combine"]
+        else:
+            out["combine"] = {T: {"union": v["union"]["requests"], "joint": v["joint"]["requests"],
+                                  "joint_min_coverage_pct": v["joint"]["min_coverage_pct"]}
+                              for T, v in state["combine"]["thresholds"].items()}
+    if state.get("verify"):
+        out["verify"] = [{"threshold": v["threshold"], "seed": v["seed"], "status": v["status"],
+                          "run_id": v.get("run_id"),
+                          "requests": (v.get("result") or {}).get("requests"),
+                          "coverage_of_full_pct": (v.get("result") or {}).get("coverage_of_full_pct"),
+                          "reached": (v.get("result") or {}).get("reached"),
+                          "keys_new_vs_full": (v.get("result") or {}).get("keys_new_vs_full"),
+                          "attempts": ([{k: a.get(k) for k in ("pace", "result", "fail_pct", "minutes")}
+                                        for a in v.get("attempts") or []] if full else len(v.get("attempts") or []))}
+                         for v in state["verify"]]
+        out["verify_done"] = sum(1 for v in state["verify"] if v["status"] == "done")
     return out
 
 
@@ -1043,6 +1237,8 @@ def register_suffix_en_endpoint(app: FastAPI):
         seeds: str = Query(..., description="Сиды через вертикальную черту: a|b|c"),
         country: str = Query("ie"), language: str = Query("en"), city: str = Query(None),
         pace_level: int = Query(0, description="С какой ступени задержки начинать: 0, 1, 2"),
+        auto_verify: int = Query(0, description="1 = после всех сидов собрать общую карту и прогнать её варианты 90 / 80 / 70 %"),
+        prior: str = Query(None, description="batch_id прежней очереди: её пройденные сиды берутся готовыми"),
     ):
         """Запускает очередь прогонов в фоне. Состояние — /api/suffix-map-en/batch/status."""
         if _batch["task"] is not None:
@@ -1067,13 +1263,33 @@ def register_suffix_en_endpoint(app: FastAPI):
                       "pool_max_blocked": BATCH_POOL_MAX_BLOCKED, "probe_every_sec": BATCH_PROBE_EVERY_SEC,
                       "pool_wait_max_sec": BATCH_POOL_WAIT_MAX_SEC},
             "items": [{"seed": x, "status": "pending", "attempts": []} for x in lst],
+            "auto_verify": bool(auto_verify), "prior": prior, "phase": "runs",
         }
+        # v0.6: сиды, уже пройденные в прежней очереди, повторно не гоняются
+        if prior:
+            try:
+                with open(_batch_path(re.sub(r"[^0-9-]", "", prior)), encoding="utf-8") as f:
+                    old = json.load(f)
+                done_old = {it["seed"].lower(): it for it in old.get("items", [])
+                            if it.get("status") == "done" and it.get("run_id")
+                            and os.path.isdir(_run_path(it["run_id"]) or "")}
+                for i, it in enumerate(state["items"]):
+                    if it["seed"].lower() in done_old:
+                        state["items"][i] = dict(done_old[it["seed"].lower()])
+                        state["items"][i]["from_batch"] = old.get("batch_id")
+                if pace_level == 0:
+                    state["pace_level"] = max(0, min(int(old.get("pace_level", 0)), len(BATCH_PACE_LADDER) - 1))
+            except Exception as e:  # noqa: BLE001
+                return JSONResponse({"method": "suffix-map-en-batch", "status": "error",
+                                     "error": f"прежняя очередь не прочитана: {type(e).__name__}"}, status_code=400)
         _batch["state"] = state
         _batch["stop"] = False
         _batch_save(state)
         _batch["task"] = asyncio.create_task(_batch_execute(state))
         return {"method": "suffix-map-en-batch", "status": "running", "batch_id": state["batch_id"],
-                "seeds": lst, "pace": BATCH_PACE_LADDER[level], "rules": state["rules"]}
+                "seeds": lst, "pace": BATCH_PACE_LADDER[state["pace_level"]], "rules": state["rules"],
+                "auto_verify": state["auto_verify"],
+                "carried_done": [it["seed"] for it in state["items"] if it["status"] == "done"]}
 
     @app.get("/api/suffix-map-en/batch/status")
     async def suffix_map_en_batch_status(full: int = Query(0, description="1 = со сводками анализа по каждому сиду")):
@@ -1136,6 +1352,30 @@ def register_suffix_en_endpoint(app: FastAPI):
             m = A.get("maps") or {}
             return {"run_id": rid, "seed": A.get("seed"), "maps": ({threshold: m.get(threshold)} if threshold else m)}
         return AN.summarize(A)
+
+    @app.get("/api/suffix-map-en/map")
+    async def suffix_map_en_map(
+        map_id: str = Query(..., description="Идентификатор общей карты (= batch_id очереди)"),
+        part: str = Query("summary", description="summary | view | requests | file"),
+        threshold: str = Query("90"), variant: str = Query("joint", description="joint | union"),
+        agent: str = Query(None, description="для part=view: один агент"),
+    ):
+        """Общая карта по всем сидам (шаг 6)."""
+        path = _map_path(re.sub(r"[^0-9-]", "", map_id or ""))
+        if not os.path.isfile(path):
+            return JSONResponse({"method": "suffix-map-en-map", "status": "not_found"}, status_code=404)
+        if part == "file":
+            return FileResponse(path, media_type="application/gzip", filename=f"map-{map_id}.json.gz")
+        C = await asyncio.to_thread(AN.load_map, path)
+        if C is None:
+            return JSONResponse({"method": "suffix-map-en-map", "status": "error"}, status_code=500)
+        if part == "requests":
+            return {"map_id": map_id, "variant": variant, "threshold": threshold,
+                    "requests": ((C.get("maps") or {}).get(variant) or {}).get(threshold)}
+        if part == "view":
+            v = (C.get("views") or {}).get(threshold) or {}
+            return {"map_id": map_id, "threshold": threshold, "view": ({agent: v.get(agent)} if agent else v)}
+        return AN.combine_summary(C)
 
     @app.get("/api/suffix-map-en/probe")
     async def suffix_map_en_probe(country: str = Query("ie"), language: str = Query("en")):
