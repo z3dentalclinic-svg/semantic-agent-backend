@@ -111,6 +111,14 @@ async def proxy_status():
 # ═══ SUFFIX MAP PARSER v1.0 ═══
 register_suffix_endpoint(app)
 
+# ═══ SUFFIX MAP EN (исследовательский английский суффикс-парсер): /api/suffix-map-en, /status, /trace, /file ═══
+# Подключается отдельно от русского /api/suffix-map. Сбой импорта не должен ронять сервис — только сообщение в лог.
+try:
+    from parser.suffix_endpoint_en import register_suffix_en_endpoint
+    register_suffix_en_endpoint(app)
+except Exception as _suffix_en_err:  # noqa: BLE001
+    print(f"[suffix-map-en] не подключён: {_suffix_en_err!r}")
+
 # ═══ PREFIX MAP PARSER v1.0 ═══
 register_prefix_endpoint(app)
 
