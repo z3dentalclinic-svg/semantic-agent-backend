@@ -79,11 +79,13 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from parser.suffix_parser_en import SuffixParserEN, PARSER_BUILD
 from parser.suffix_generator_en import GENERATOR_BUILD
+from parser import suffix_analysis_en as AN          # v0.5: связки и покрытие по прогону
 
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.1"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.2"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.3"
-ENDPOINT_BUILD = "suffix_endpoint_en_0.4"
+# ENDPOINT_BUILD = "suffix_endpoint_en_0.4"
+ENDPOINT_BUILD = "suffix_endpoint_en_0.5"
 
 # файлы прогона, которые можно скачать: имя в запросе → имя файла
 RUN_FILES = {
@@ -592,6 +594,246 @@ async def _execute(run_id: str, run_dir: str, meta: dict, parse_kwargs: dict) ->
             _runs.pop(rid, None)
 
 
+
+# ══════════════════════════════════════════════════════════════════════
+# v0.5 — очередь прогонов (ночное задание Andrew, 05.12.2026)
+#   Сиды идут по порядку. Перед каждым прогоном проверяется пул; после прогона считаются сбои.
+#   Сбоев больше 3 % — задержка увеличивается, сид идёт заново. Прогон без сбоев — сразу анализ
+#   связок (suffix_analysis_en). Сид не прошёл на самой большой задержке — очередь останавливается.
+# ══════════════════════════════════════════════════════════════════════
+BATCH_PACE_LADDER = [(0.35, 0.40), (0.55, 0.60), (0.80, 0.85)]   # пауза перед запросом, сек
+BATCH_MAX_FAIL_SHARE = 0.03          # сбоев не более 3 %
+BATCH_PROBE_EVERY_SEC = 300          # как часто проверять пул, пока он заблокирован
+BATCH_POOL_WAIT_MAX_SEC = 3 * 3600   # дольше не ждём — очередь останавливается
+BATCH_POOL_MAX_BLOCKED = 0           # сколько заблокированных адресов допускается перед стартом
+# адрес может остаться заблокированным надолго: после часа ожидания прогон идёт без таких адресов,
+# если их не больше пяти
+BATCH_POOL_STUCK_AFTER_SEC = 3600
+BATCH_POOL_STUCK_MAX = 5
+BATCH_MAX_SEEDS = 40
+
+_batch: dict = {"state": None, "task": None, "stop": False}
+
+
+def _now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def _batch_path(batch_id: str) -> str:
+    return os.path.join(_runs_dir(), f"_batch-{batch_id}.json")
+
+
+def _batch_save(state: dict) -> None:
+    try:
+        tmp = _batch_path(state["batch_id"]) + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(state, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, _batch_path(state["batch_id"]))
+    except Exception:
+        pass
+
+
+def _batch_latest_from_disk() -> Optional[dict]:
+    try:
+        names = sorted(n for n in os.listdir(_runs_dir()) if n.startswith("_batch-") and n.endswith(".json"))
+        if not names:
+            return None
+        with open(os.path.join(_runs_dir(), names[-1]), encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _run_is_active() -> bool:
+    rid = _current["run_id"]
+    return bool(rid and _runs.get(rid, {}).get("status") == "running")
+
+
+async def _launch_run(seed_clean: str, country: str, language: str, city: Optional[str],
+                      extra_parse: dict, note: Optional[dict] = None) -> str:
+    """Полная карта со всеми блоками и агентами — как запуск со стенда; плюс параметры темпа."""
+    params = {
+        "country": country, "language": language, "city": city,
+        "include_base": True, "include_triggers": True, "include_morph": True,
+        "include_experiments": True, "include_human": True, "include_mobile": True,
+        "include_extra_agents": True, "extra_agents": None,
+    }
+    params.update({k: (list(v) if isinstance(v, tuple) else v) for k, v in extra_parse.items()})
+    if note:
+        params["batch"] = note
+    run_id = _make_run_id(seed_clean)
+    while run_id in _runs or os.path.exists(os.path.join(_runs_dir(), run_id)):
+        await asyncio.sleep(1.0)
+        run_id = _make_run_id(seed_clean)
+    run_dir = os.path.join(_runs_dir(), run_id)
+    os.makedirs(run_dir, exist_ok=True)
+    meta = {"run_id": run_id, "seed": seed_clean, "params": params, "status": "running",
+            "started_at": _now_iso(),
+            "builds": {"endpoint": ENDPOINT_BUILD, "parser": PARSER_BUILD, "generator": GENERATOR_BUILD}}
+    _write_meta(run_dir, meta)
+    parse_kwargs = dict(seed=seed_clean, country=country, language=language, city=city, **extra_parse)
+    _runs[run_id] = {"status": "running", "phase": "parsing", "meta": meta, "progress": {},
+                     "started_ts": time.time(), "summary": None, "error": None}
+    _current["run_id"] = run_id
+    _current["task"] = asyncio.create_task(_execute(run_id, run_dir, meta, parse_kwargs))
+    return run_id
+
+
+async def _batch_wait_pool(state: dict, item: dict) -> bool:
+    """Ждёт, пока пул отойдёт после блокировки. False — не дождались или очередь остановили."""
+    t0 = time.time()
+    probes = item.setdefault("pool_probes", [])
+    n_probe = 0
+    item["exclude_ips"] = []
+    while True:
+        if _batch["stop"]:
+            return False
+        while _run_is_active():                    # прогон, запущенный вручную, — переждать
+            await asyncio.sleep(15)
+        try:
+            pr = await get_suffix_parser_en().probe_pool(state["country"], state["language"])
+        except Exception as e:  # noqa: BLE001
+            pr = {"ips": 0, "blocked": [], "errors": {"probe": f"{type(e).__name__}"}, "ok": 0, "statuses": {}}
+        row = {"at": _now_iso(), "ips": pr["ips"], "blocked": len(pr["blocked"]), "errors": len(pr["errors"]),
+               "ok": pr["ok"], "statuses": pr["statuses"]}
+        probes.append(row)
+        del probes[:-40]
+        state["last_probe"] = row
+        _batch_save(state)
+        n_probe += 1
+        waited = (n_probe - 1) * BATCH_PROBE_EVERY_SEC          # сколько уже ждали (по числу проверок)
+        if pr["ok"] > 0 and len(pr["blocked"]) <= BATCH_POOL_MAX_BLOCKED:
+            item["pool_wait_sec"] = item.get("pool_wait_sec", 0) + waited
+            return True
+        if pr["ok"] > 0 and waited >= BATCH_POOL_STUCK_AFTER_SEC and len(pr["blocked"]) <= BATCH_POOL_STUCK_MAX:
+            item["pool_wait_sec"] = item.get("pool_wait_sec", 0) + waited
+            item["exclude_ips"] = list(pr["blocked"])
+            return True
+        if waited >= BATCH_POOL_WAIT_MAX_SEC:
+            item["pool_wait_sec"] = item.get("pool_wait_sec", 0) + waited
+            return False
+        await asyncio.sleep(BATCH_PROBE_EVERY_SEC)
+
+
+async def _batch_execute(state: dict) -> None:
+    try:
+        for item in state["items"]:
+            if _batch["stop"]:
+                break
+            if item["status"] in ("done", "skipped_empty"):
+                continue
+            state["current"] = item["seed"]
+            while True:
+                item["status"] = "waiting_pool"
+                _batch_save(state)
+                if not await _batch_wait_pool(state, item):
+                    item["status"] = "stopped"
+                    state["status"] = "stopped_by_request" if _batch["stop"] else "stopped_pool_blocked"
+                    return
+                # сид вообще даёт подсказки?
+                if "seed_probe" not in item:
+                    try:
+                        sp = await get_suffix_parser_en().probe_seed(item["seed"], state["country"], state["language"])
+                    except Exception as e:  # noqa: BLE001
+                        sp = {"suggestions": None, "answered": False, "alive": True, "error": type(e).__name__}
+                    item["seed_probe"] = {k: sp.get(k) for k in ("suggestions", "answered", "alive", "error")}
+                    if sp.get("answered") and not sp.get("alive"):
+                        item["status"] = "skipped_empty"
+                        _batch_save(state)
+                        break
+                level = state["pace_level"]
+                pace = BATCH_PACE_LADDER[level]
+                item["status"] = "running"
+                run_id = await _launch_run(
+                    item["seed"], state["country"], state["language"], state.get("city"),
+                    {"stage_pause": tuple(pace), "abort_fail_share": BATCH_MAX_FAIL_SHARE,
+                     "exclude_ips": list(item.get("exclude_ips") or [])},
+                    note={"batch_id": state["batch_id"], "pace": list(pace)})
+                att = {"run_id": run_id, "pace": list(pace), "started_at": _now_iso(),
+                       "excluded_ips": list(item.get("exclude_ips") or []),
+                       "pool_wait_sec": item.get("pool_wait_sec", 0)}
+                item["attempts"].append(att)
+                _batch_save(state)
+                task = _current["task"]
+                if task is not None:
+                    await asyncio.gather(task, return_exceptions=True)
+                st = _runs.get(run_id) or {}
+                att["finished_at"] = _now_iso()
+                summ = st.get("summary")
+                if st.get("status") != "done" or not summ:
+                    att["result"] = "error"
+                    att["error"] = st.get("error")
+                    fail_ok = False
+                else:
+                    c = summ["counts"]
+                    total = c["total_queries"]
+                    fails = total - c["successful_queries"] - c["empty_queries"]
+                    seq = (summ.get("health") or {}).get("sequential") or {}
+                    att.update(total_queries=total, fails=fails,
+                               fail_pct=round(100.0 * fails / max(total, 1), 2),
+                               keys=summ["total"], minutes=round(summ["time_ms"] / 60000.0, 1),
+                               aborted=seq.get("aborted"), by_status=(summ.get("health") or {}).get("by_status"),
+                               dead_ips=len(seq.get("dead_ips") or {}))
+                    fail_ok = (not seq.get("aborted")) and fails <= BATCH_MAX_FAIL_SHARE * max(total, 1)
+                    att["result"] = "ok" if fail_ok else "too_many_fails"
+                _batch_save(state)
+                if fail_ok:
+                    item["status"] = "analysis"
+                    _batch_save(state)
+                    try:
+                        A = await asyncio.to_thread(AN.analyze_run, _run_path(run_id), run_id, item["seed"], True)
+                        item["analysis"] = AN.summarize(A)
+                        item["run_id"] = run_id
+                        item["status"] = "done"
+                    except Exception as e:  # noqa: BLE001
+                        item["run_id"] = run_id
+                        item["status"] = "done_analysis_error"
+                        item["analysis_error"] = f"{type(e).__name__}: {e}"
+                    _batch_save(state)
+                    break
+                # сбоев больше порога: увеличить задержку и прогнать сид заново
+                if level + 1 >= len(BATCH_PACE_LADDER):
+                    item["status"] = "failed"
+                    state["status"] = "stopped_failed_seed"
+                    return
+                state["pace_level"] = level + 1
+                _batch_save(state)
+        state["status"] = "stopped_by_request" if _batch["stop"] else "done"
+    except Exception as e:  # noqa: BLE001
+        state["status"] = "error"
+        state["error"] = f"{type(e).__name__}: {e}"
+        state["traceback"] = traceback.format_exc()[-1500:]
+    finally:
+        state["current"] = None
+        state["finished_at"] = _now_iso()
+        _batch_save(state)
+        _batch["task"] = None
+
+
+def _batch_view(state: dict, full: bool) -> dict:
+    out = {k: state.get(k) for k in ("method", "batch_id", "status", "started_at", "finished_at", "current",
+                                     "pace_level", "last_probe", "error", "builds")}
+    out["pace"] = BATCH_PACE_LADDER[min(state.get("pace_level", 0), len(BATCH_PACE_LADDER) - 1)]
+    items = []
+    for it in state["items"]:
+        row = {"seed": it["seed"], "status": it["status"], "run_id": it.get("run_id"),
+               "attempts": it.get("attempts"), "seed_probe": it.get("seed_probe"),
+               "pool_wait_sec": it.get("pool_wait_sec")}
+        if full:
+            row["analysis"] = it.get("analysis")
+            row["analysis_error"] = it.get("analysis_error")
+        else:
+            a = it.get("analysis")
+            if a:
+                row["keys"] = a["step2"]["keys_deduplicated"]
+                row["map"] = {T: a["step5"][T]["requests"] for T in ("100", "90", "80", "70")}
+        items.append(row)
+    out["items"] = items
+    out["done"] = sum(1 for it in state["items"] if it["status"] == "done")
+    out["total"] = len(state["items"])
+    return out
+
+
 def register_suffix_en_endpoint(app: FastAPI):
     """Register /api/suffix-map-en (+ /status, /file) on the FastAPI app"""
 
@@ -792,3 +1034,115 @@ def register_suffix_en_endpoint(app: FastAPI):
             return JSONResponse({"method": "suffix-map-en", "status": "not_found", "run_id": run_id, "name": name},
                                 status_code=404)
         return FileResponse(path, media_type="application/gzip", filename=f"{run_id}.{fname}")
+
+
+    # ── v0.5: очередь прогонов, анализ связок, проверка пула ──────────────
+
+    @app.get("/api/suffix-map-en/batch")
+    async def suffix_map_en_batch(
+        seeds: str = Query(..., description="Сиды через вертикальную черту: a|b|c"),
+        country: str = Query("ie"), language: str = Query("en"), city: str = Query(None),
+        pace_level: int = Query(0, description="С какой ступени задержки начинать: 0, 1, 2"),
+    ):
+        """Запускает очередь прогонов в фоне. Состояние — /api/suffix-map-en/batch/status."""
+        if _batch["task"] is not None:
+            return {"method": "suffix-map-en-batch", "status": "busy", "batch_id": _batch["state"]["batch_id"],
+                    "note": "очередь уже идёт; новая не запущена"}
+        lst = []
+        for x in (seeds or "").split("|"):
+            x = " ".join(x.split())
+            if x and x.lower() not in [y.lower() for y in lst]:
+                lst.append(x)
+        if not lst or len(lst) > BATCH_MAX_SEEDS:
+            return JSONResponse({"method": "suffix-map-en-batch", "status": "error",
+                                 "error": f"нужно от 1 до {BATCH_MAX_SEEDS} сидов"}, status_code=400)
+        level = max(0, min(int(pace_level), len(BATCH_PACE_LADDER) - 1))
+        state = {
+            "method": "suffix-map-en-batch", "batch_id": time.strftime("%Y%m%d-%H%M%S", time.gmtime()),
+            "status": "running", "started_at": _now_iso(), "finished_at": None, "current": None,
+            "country": country, "language": language, "city": city, "pace_level": level, "last_probe": None,
+            "builds": {"endpoint": ENDPOINT_BUILD, "parser": PARSER_BUILD, "generator": GENERATOR_BUILD,
+                       "analysis": AN.ANALYSIS_BUILD},
+            "rules": {"max_fail_share": BATCH_MAX_FAIL_SHARE, "pace_ladder": BATCH_PACE_LADDER,
+                      "pool_max_blocked": BATCH_POOL_MAX_BLOCKED, "probe_every_sec": BATCH_PROBE_EVERY_SEC,
+                      "pool_wait_max_sec": BATCH_POOL_WAIT_MAX_SEC},
+            "items": [{"seed": x, "status": "pending", "attempts": []} for x in lst],
+        }
+        _batch["state"] = state
+        _batch["stop"] = False
+        _batch_save(state)
+        _batch["task"] = asyncio.create_task(_batch_execute(state))
+        return {"method": "suffix-map-en-batch", "status": "running", "batch_id": state["batch_id"],
+                "seeds": lst, "pace": BATCH_PACE_LADDER[level], "rules": state["rules"]}
+
+    @app.get("/api/suffix-map-en/batch/status")
+    async def suffix_map_en_batch_status(full: int = Query(0, description="1 = со сводками анализа по каждому сиду")):
+        state = _batch["state"]
+        if state is None:
+            state = await asyncio.to_thread(_batch_latest_from_disk)
+            if state is None:
+                return JSONResponse({"method": "suffix-map-en-batch", "status": "not_found"}, status_code=404)
+            if state.get("status") == "running":
+                state = dict(state)
+                state["status"] = "interrupted"          # сервер перезапускался: очередь не идёт
+        view = _batch_view(state, bool(full))
+        rid = _current["run_id"]
+        if _run_is_active():
+            fn = _runs[rid]["progress"].get("snapshot")
+            try:
+                snap = fn() if fn else None
+            except Exception:
+                snap = None
+            view["run"] = {"run_id": rid, "seed": _runs[rid]["meta"]["seed"],
+                           "elapsed_s": round(time.time() - _runs[rid]["started_ts"], 1), "progress": snap}
+        return view
+
+    @app.get("/api/suffix-map-en/batch/stop")
+    async def suffix_map_en_batch_stop():
+        """Останавливает очередь после текущего прогона (идущий прогон не обрывается)."""
+        if _batch["task"] is None:
+            return {"method": "suffix-map-en-batch", "status": "not_running"}
+        _batch["stop"] = True
+        return {"method": "suffix-map-en-batch", "status": "stopping", "batch_id": _batch["state"]["batch_id"]}
+
+    @app.get("/api/suffix-map-en/analysis")
+    async def suffix_map_en_analysis(
+        run_id: str = Query(None, description="Идентификатор прогона; не указан — последний"),
+        part: str = Query("summary", description="summary | step3 | maps | full"),
+        agent: str = Query(None, description="для part=step3: один агент"),
+        threshold: str = Query(None, description="для part=maps: 90 | 80 | 70"),
+        force: int = Query(0, description="1 = пересчитать, даже если файл анализа уже есть"),
+    ):
+        rid = run_id or _latest_run_id()
+        run_dir = _run_path(rid) if rid else None
+        if run_dir is None or not os.path.isfile(os.path.join(run_dir, RUN_FILES["trace"])):
+            return JSONResponse({"method": "suffix-map-en-analysis", "status": "not_found", "run_id": rid},
+                                status_code=404)
+        if _runs.get(rid, {}).get("status") == "running":
+            return JSONResponse({"method": "suffix-map-en-analysis", "status": "running", "run_id": rid},
+                                status_code=409)
+        meta = _read_meta(run_dir) or {}
+        try:
+            A = await asyncio.to_thread(AN.analyze_run, run_dir, rid, meta.get("seed", ""), bool(force))
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"method": "suffix-map-en-analysis", "status": "error", "run_id": rid,
+                                 "error": f"{type(e).__name__}: {e}"}, status_code=500)
+        if part == "full":
+            return A
+        if part == "step3":
+            s3 = A.get("step3") or {}
+            return {"run_id": rid, "seed": A.get("seed"), "step3": ({agent: s3.get(agent)} if agent else s3)}
+        if part == "maps":
+            m = A.get("maps") or {}
+            return {"run_id": rid, "seed": A.get("seed"), "maps": ({threshold: m.get(threshold)} if threshold else m)}
+        return AN.summarize(A)
+
+    @app.get("/api/suffix-map-en/probe")
+    async def suffix_map_en_probe(country: str = Query("ie"), language: str = Query("en")):
+        """Проверка пула: сколько адресов сейчас отвечают 403. По два запроса с адреса."""
+        if _run_is_active():
+            return JSONResponse({"method": "suffix-map-en-probe", "status": "busy",
+                                 "note": "идёт прогон; проверка не запускается"}, status_code=409)
+        pr = await get_suffix_parser_en().probe_pool(country, language)
+        pr.update(method="suffix-map-en-probe", at=_now_iso())
+        return pr

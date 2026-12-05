@@ -91,6 +91,15 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
  32. Агент chrome-phone в EXTRA_AGENTS: профиль телефона (client=chrome + MOBILE_PHONE_PARAMS +
      User-Agent Android) идёт по всей карте прохода, как safari и остальные. Блок «человеческая
      сессия» и мобильный блок не тронуты.
+ v0.9 (05.12.2026, ночное задание Andrew: сбоев не более 3 %):
+ 33. Пауза перед запросом 0,35–0,40 с вместо 0,15 (STAGE_PAUSE_SEC — диапазон); parse(stage_pause=…).
+     Причина: во втором прогоне Google отвечал 403 адресу после 2,8–4,2 тыс. его запросов.
+ 34. parse(abort_fail_share=…): прогон останавливается, когда итоговых сбоев (всё, кроме ok и empty)
+     больше этой доли от плана; неотправленные запросы пишутся со статусом error:aborted.
+ 35. probe_pool(): по одному запросу gws-wiz и chrome-phone с каждого адреса пула — отошёл ли пул
+     после блокировки. probe_seed(): даёт ли сид подсказки вообще.
+ 36. parse(exclude_ips=[метки]): адреса, которые проверка пула показала заблокированными, в прогон
+     не берутся (записываются в dead_ips с этапом "excluded").
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -154,7 +163,8 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.5"
 # PARSER_BUILD = "suffix_parser_en_0.6"
 # PARSER_BUILD = "suffix_parser_en_0.7"
-PARSER_BUILD = "suffix_parser_en_0.8"
+# PARSER_BUILD = "suffix_parser_en_0.8"
+PARSER_BUILD = "suffix_parser_en_0.9"
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -400,7 +410,10 @@ EXPERIMENT_PROXY_ROLE = "infix_research"
 # v0.6 — агенты по очереди на всех IP пула
 SEQUENTIAL_AGENTS = True          # False — раскладка v0.5: роли прокси, все агенты одновременно
 STAGE_PER_IP_CONCURRENCY = 2      # одновременных запросов на один IP
-STAGE_PAUSE_SEC = 0.15            # пауза перед каждым запросом
+# STAGE_PAUSE_SEC = 0.15            # пауза перед каждым запросом
+STAGE_PAUSE_SEC = (0.35, 0.40)    # v0.9: пауза перед каждым запросом, случайная в диапазоне (решение Andrew)
+FAIL_OK_STATUSES = ("ok", "empty")   # v0.9: всё остальное — сбой
+PROBE_QUERY = "weather"              # v0.9: запрос проверки пула
 STAGE_MAX_FAILS_IN_ROW = 5        # столько 429 / ошибок сети подряд — и адрес выводится из прогона
 STAGE_MAX_RETRIES = 2             # сколько раз запрос с 429 / ошибкой сети отправляется заново с другого адреса
 
@@ -1249,6 +1262,83 @@ class SuffixParserEN:
             for v in mobile.get("variants", []):
                 v["new_vs_map"] = _new(v["requests"])
 
+    # ── v0.9: проверки перед прогоном ─────────────────────────────────────
+
+    async def probe_pool(self, country: str = DEFAULT_COUNTRY, language: str = DEFAULT_LANGUAGE) -> dict:
+        """
+        Отошёл ли пул после блокировки: с каждого адреса по одному запросу клиентами gws-wiz и
+        chrome-phone (на них блокировка была видна во втором прогоне). Адрес считается заблокированным,
+        если хотя бы один из двух ответов — 403.
+        → {"ips", "blocked": [метки], "errors": {метка: статус}, "ok": N, "statuses": {...}}
+        """
+        proxies: list = []
+        if ProxyPool and hasattr(ProxyPool, "get_all_proxies"):
+            proxies = list(dict.fromkeys(ProxyPool.get_all_proxies()))
+        if not proxies:
+            proxies = [os.getenv("GOOGLE_PROXY_URL") or None]
+        labels = {p: f"ip{i + 1:02d}" for i, p in enumerate(proxies)}
+
+        async def one(p):
+            out = []
+            try:
+                async with httpx.AsyncClient(proxy=p) as c:
+                    _r, st1, _h = await self.fetch_suggestions_ex(
+                        PROBE_QUERY, country, language, c, "gws-wiz", -1,
+                        extra_params=dict(EXTRA_AGENT_PARAMS.get("gws-wiz") or {}))
+                    out.append(st1)
+                    await asyncio.sleep(0.3)
+                    _r, st2, _h = await self.fetch_suggestions_ex(
+                        PROBE_QUERY, country, language, c, "chrome", len(PROBE_QUERY),
+                        extra_params=dict(MOBILE_PHONE_PARAMS), ua_family="android")
+                    out.append(st2)
+            except Exception as e:  # noqa: BLE001
+                out.append(f"error:{type(e).__name__}")
+            return labels[p], out
+
+        rows = await asyncio.gather(*[one(p) for p in proxies])
+        blocked, errors, ok, statuses = [], {}, 0, {}
+        for label, sts in rows:
+            for st in sts:
+                statuses[st] = statuses.get(st, 0) + 1
+            if any(st == "http_403" for st in sts):
+                blocked.append(label)
+            elif any(st not in FAIL_OK_STATUSES for st in sts):
+                errors[label] = next(st for st in sts if st not in FAIL_OK_STATUSES)
+            else:
+                ok += 1
+        return {"ips": len(proxies), "blocked": sorted(blocked), "errors": errors, "ok": ok,
+                "statuses": dict(sorted(statuses.items()))}
+
+    async def probe_seed(self, seed: str, country: str = DEFAULT_COUNTRY, language: str = DEFAULT_LANGUAGE) -> dict:
+        """Даёт ли сид подсказки: «сид» и «сид␣» клиентами firefox и chrome с одного адреса пула."""
+        seed_lower = " ".join((seed or "").lower().split())
+        proxies: list = []
+        if ProxyPool and hasattr(ProxyPool, "get_all_proxies"):
+            proxies = list(dict.fromkeys(ProxyPool.get_all_proxies()))
+        if not proxies:
+            proxies = [os.getenv("GOOGLE_PROXY_URL") or None]
+        rows, total = [], 0
+        for p in proxies[:3]:                     # до трёх адресов, если первый не отвечает
+            rows, total, bad = [], 0, 0
+            try:
+                async with httpx.AsyncClient(proxy=p) as c:
+                    for q in (seed_lower, seed_lower + " "):
+                        for gc in ("firefox", "chrome"):
+                            res, st, _h = await self.fetch_suggestions_ex(q, country, language, c, gc,
+                                                                          -1 if gc == "firefox" else len(q))
+                            n = len([r for r in (res or []) if r.strip().lower() != seed_lower])
+                            rows.append({"query": q, "client": gc, "status": st, "suggestions": n})
+                            total += n
+                            bad += 0 if st in FAIL_OK_STATUSES else 1
+                            await asyncio.sleep(0.3)
+            except Exception as e:  # noqa: BLE001
+                rows.append({"status": f"error:{type(e).__name__}"})
+                bad = 4
+            if bad < 4:
+                break
+        answered = any(r.get("status") in FAIL_OK_STATUSES for r in rows)
+        return {"seed": seed_lower, "suggestions": total, "answered": answered, "alive": total > 0, "requests": rows}
+
     async def parse(self, seed: str, country: str = DEFAULT_COUNTRY, language: str = DEFAULT_LANGUAGE,
                     parallel_limit: int = 5, include_numbers: bool = False,
                     echelon: int = 0, google_client: str = "firefox",
@@ -1263,7 +1353,10 @@ class SuffixParserEN:
                     include_mobile: bool = True,
                     include_extra_agents: bool = True,
                     extra_agents: Optional[tuple] = None,
-                    progress: Optional[dict] = None) -> SuffixParseResult:
+                    progress: Optional[dict] = None,
+                    stage_pause: Optional[tuple] = None,
+                    abort_fail_share: Optional[float] = None,
+                    exclude_ips: Optional[list] = None) -> SuffixParseResult:
         """
         Main parse method.
 
@@ -1378,6 +1471,12 @@ class SuffixParserEN:
         # v0.7: снимок идущего прогона (для эндпоинта)
         _seq_info: dict = {}
         _progress_state: dict = {"stage": "prepare", "planned": None}
+        # v0.9: темп и остановка по сбоям
+        _pause_range = tuple(stage_pause) if stage_pause else STAGE_PAUSE_SEC
+        if not isinstance(_pause_range, tuple):
+            _pause_range = (float(_pause_range), float(_pause_range))
+        _fail_final = [0]                 # итоговых сбоев на этапах
+        _abort: dict = {}                 # заполняется при остановке прогона
 
         def _snapshot() -> dict:
             return {
@@ -1391,6 +1490,8 @@ class SuffixParserEN:
                 "dead_ips": dict(_seq_info.get("dead_ips") or {}),
                 "stages_done": list(_seq_info.get("stages") or []),
                 "blocks_seconds": _seq_info.get("blocks_seconds"),
+                "fails": _fail_final[0],            # v0.9
+                "aborted": dict(_abort) if _abort else None,
             }
 
         if progress is not None:
@@ -2235,20 +2336,28 @@ class SuffixParserEN:
             _ip_fails: Dict[str, int] = {}        # адрес → сбоев подряд
             _stage_log: List[dict] = []
             _retries = [0]
+            # v0.9: адреса, исключённые до старта (заблокированы по проверке пула)
+            for _lbl in (exclude_ips or []):
+                if _lbl in _ip_label.values() and len(_dead_ips) < len(_all_proxies) - 1:
+                    _dead_ips[_lbl] = {"stage": "excluded", "last_status": "probe_403"}
+            _live0 = [p for p in _all_proxies if _ip_label[p] not in _dead_ips]
             _seq_info.update(ips=len(_all_proxies), per_ip_concurrency=STAGE_PER_IP_CONCURRENCY,
-                             stages=_stage_log, dead_ips=_dead_ips)
+                             stages=_stage_log, dead_ips=_dead_ips,
+                             pause_sec=list(_pause_range), abort_fail_share=abort_fail_share)   # v0.9
 
             # ── 1. Блоки — первыми, на двух адресах, по которым ещё ничего не шло ──
             _b_names, _b_coros = [], []
             if include_human and include_base:
                 _b_names.append("human")
                 _b_coros.append(self._run_human_session(
-                    _seed_lower, country, language, _uule, _all_proxies[0],
+                    # _seed_lower, country, language, _uule, _all_proxies[0],
+                    _seed_lower, country, language, _uule, _live0[0],
                     trends_provider=lambda: list(_main_trends)))
             if include_mobile and include_base:
                 _b_names.append("mobile")
                 _b_coros.append(self._run_mobile_block(
-                    _seed_lower, country, language, _all_proxies[1 % len(_all_proxies)]))
+                    # _seed_lower, country, language, _all_proxies[1 % len(_all_proxies)]))
+                    _seed_lower, country, language, _live0[1 % len(_live0)]))
             if _b_coros:
                 _progress_state["stage"] = "blocks"
                 _t_blocks = time.time()
@@ -2317,7 +2426,8 @@ class SuffixParserEN:
 
             # ── 3. Один этап: один агент, все живые адреса, общая очередь запросов ──
             async def run_stage(agent: str, plan: list, stage: str):
-                if not plan:
+                # if not plan:
+                if not plan or _abort:              # v0.9: после остановки этапы не запускаются
                     return
                 _progress_state["stage"] = stage
                 t_stage = time.time()
@@ -2333,13 +2443,16 @@ class SuffixParserEN:
 
                 async def worker(p, c):
                     label = _ip_label[p]
-                    while label not in _dead_ips:
+                    # while label not in _dead_ips:
+                    while label not in _dead_ips and not _abort:        # v0.9
                         sq, attempt = await queue.get()
                         try:
-                            if label in _dead_ips:            # адрес вывели, пока ждали очередь
+                            # if label in _dead_ips:            # адрес вывели, пока ждали очередь
+                            if label in _dead_ips or _abort:    # v0.9: или прогон остановлен
                                 queue.put_nowait((sq, attempt))
                                 break
-                            await asyncio.sleep(STAGE_PAUSE_SEC)
+                            # await asyncio.sleep(STAGE_PAUSE_SEC)
+                            await asyncio.sleep(random.uniform(*_pause_range))     # v0.9
                             last = attempt >= STAGE_MAX_RETRIES
                             st = await fetch_one_tracked(sq, c, force_client=agent, defer_fail=not last)
                             if st == "rate_limit" or str(st).startswith("error:"):
@@ -2351,6 +2464,16 @@ class SuffixParserEN:
                                     _dead_ips[label] = {"stage": stage, "last_status": st}
                             else:
                                 _ip_fails[label] = 0
+                            # v0.9: итоговый сбой (запрос больше не будет отправлен заново)
+                            _deferred_retry = (st == "rate_limit" or str(st).startswith("error:")) and not last
+                            if st not in FAIL_OK_STATUSES and not _deferred_retry:
+                                _fail_final[0] += 1
+                                if (abort_fail_share is not None and not _abort and _progress_state["planned"]
+                                        and _fail_final[0] > abort_fail_share * _progress_state["planned"]):
+                                    _abort.update(stage=stage, fails=_fail_final[0],
+                                                  planned=_progress_state["planned"],
+                                                  recorded=len(trace_entries),
+                                                  at_s=round(time.time() - total_start, 1))
                         finally:
                             queue.task_done()
 
@@ -2367,7 +2490,8 @@ class SuffixParserEN:
                             sq, _attempt = queue.get_nowait()
                             _record_results(sq, [], 0.0,
                                             agent=getattr(sq, "client_override", None) or agent,
-                                            status="error:no_live_ip")
+                                            # status="error:no_live_ip")
+                                            status="error:aborted" if _abort else "error:no_live_ip")   # v0.9
                     else:
                         for w in workers:
                             w.cancel()
@@ -2399,6 +2523,8 @@ class SuffixParserEN:
             for _ag in _extra_agents:
                 await run_stage(_ag, _extra_plan, _ag)
             _seq_info["retried"] = _retries[0]
+            _seq_info["fails_final"] = _fail_final[0]          # v0.9
+            _seq_info["aborted"] = dict(_abort) if _abort else None
             _progress_state["stage"] = "finalize"
 
         # Ротация батча после прогона
