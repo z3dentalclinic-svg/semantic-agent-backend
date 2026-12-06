@@ -86,7 +86,8 @@ from parser import suffix_analysis_en as AN          # v0.5: связки и п�
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.3"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.4"
 # ENDPOINT_BUILD = "suffix_endpoint_en_0.5"
-ENDPOINT_BUILD = "suffix_endpoint_en_0.6"
+# ENDPOINT_BUILD = "suffix_endpoint_en_0.6"
+ENDPOINT_BUILD = "suffix_endpoint_en_0.7"
 
 # файлы прогона, которые можно скачать: имя в запросе → имя файла
 RUN_FILES = {
@@ -602,7 +603,12 @@ async def _execute(run_id: str, run_dir: str, meta: dict, parse_kwargs: dict) ->
 #   Сбоев больше 3 % — задержка увеличивается, сид идёт заново. Прогон без сбоев — сразу анализ
 #   связок (suffix_analysis_en). Сид не прошёл на самой большой задержке — очередь останавливается.
 # ══════════════════════════════════════════════════════════════════════
-BATCH_PACE_LADDER = [(0.35, 0.40), (0.55, 0.60), (0.80, 0.85)]   # пауза перед запросом, сек
+# BATCH_PACE_LADDER = [(0.35, 0.40), (0.55, 0.60), (0.80, 0.85)]   # пауза перед запросом, сек
+# v0.7 (06.12.2026, решение Andrew): лестница от быстрого темпа к медленному; сбой — ступень медленнее.
+# С accel=1 после чистого прогона следующая ступень быстрее, пока какая-то ступень не даст сбой.
+BATCH_PACE_LADDER = [(0.10, 0.15), (0.20, 0.25), (0.35, 0.40), (0.55, 0.60), (0.80, 0.85)]
+BATCH_PACE_DEFAULT_LEVEL = 3         # 0,55–0,60: на нём прогоны проходили без блокировки адресов
+BATCH_ACCEL_MAX_FAIL_PCT = 1.0       # «чистый» прогон для ускорения: сбоев не больше 1 %
 BATCH_MAX_FAIL_SHARE = 0.03          # сбоев не более 3 %
 BATCH_PROBE_EVERY_SEC = 300          # как часто проверять пул, пока он заблокирован
 BATCH_POOL_WAIT_MAX_SEC = 3 * 3600   # дольше не ждём — очередь останавливается
@@ -733,10 +739,19 @@ async def _batch_run_item(state: dict, item: dict, extra_parse: dict, check_seed
     while True:
         item["status"] = "waiting_pool"
         _batch_save(state)
+        _wait0 = item.get("pool_wait_sec", 0)
         if not await _batch_wait_pool(state, item):
             item["status"] = "stopped"
             state["status"] = "stopped_by_request" if _batch["stop"] else "stopped_pool_blocked"
             return None
+        # v0.7: пул был заблокирован после прогона, который сам уложился в порог сбоев —
+        #       его ступень слишком быстрая: помечается неудачной, темп на ступень медленнее
+        _lvl_prev = state.get("last_run_level")
+        if item.get("pool_wait_sec", 0) > _wait0 and _lvl_prev is not None and state.get("last_run_ok"):
+            if _lvl_prev not in state["failed_levels"]:
+                state["failed_levels"].append(_lvl_prev)
+            state["pace_level"] = min(max(state["pace_level"], _lvl_prev + 1), len(BATCH_PACE_LADDER) - 1)
+            state["last_run_ok"] = False
         if check_seed and "seed_probe" not in item:
             try:
                 sp = await get_suffix_parser_en().probe_seed(item["seed"], state["country"], state["language"])
@@ -783,9 +798,20 @@ async def _batch_run_item(state: dict, item: dict, extra_parse: dict, check_seed
                        dead_ips=len(seq.get("dead_ips") or {}))
             fail_ok = (not seq.get("aborted")) and fails <= BATCH_MAX_FAIL_SHARE * max(total, 1)
             att["result"] = "ok" if fail_ok else "too_many_fails"
+        state["last_run_level"] = level                      # v0.7
+        state["last_run_ok"] = bool(fail_ok)
         _batch_save(state)
         if fail_ok:
+            # v0.7: ускорение — после чистого прогона следующая ступень быстрее (только в фазе полных прогонов)
+            # решение Andrew 06.12: ускоряться не дальше ступени fastest_level (0,35 → 0,20, и всё)
+            if (state.get("accel") and check_seed and level > state.get("fastest_level", 0)
+                    and (level - 1) not in state["failed_levels"]
+                    and att.get("fail_pct", 100.0) <= BATCH_ACCEL_MAX_FAIL_PCT):
+                state["pace_level"] = level - 1
+                _batch_save(state)
             return run_id
+        if level not in state["failed_levels"]:
+            state["failed_levels"].append(level)             # v0.7
         # сбоев больше порога: увеличить задержку и прогнать заново
         if level + 1 >= len(BATCH_PACE_LADDER):
             item["status"] = "failed"
@@ -847,7 +873,9 @@ async def _batch_execute(state: dict) -> None:
             if item["status"] in ("done", "skipped_empty", "done_analysis_error"):
                 continue
             state["current"] = item["seed"]
-            run_id = await _batch_run_item(state, item, {}, True)
+            # run_id = await _batch_run_item(state, item, {}, True)
+            _extra1 = {"extra_agents": tuple(state["extra_agents"])} if state.get("extra_agents") else {}   # v0.7
+            run_id = await _batch_run_item(state, item, _extra1, True)
             if run_id is None:
                 if state["status"] != "running":
                     return
@@ -987,7 +1015,8 @@ def _map_path(map_id: str) -> str:
 def _batch_view(state: dict, full: bool) -> dict:
     out = {k: state.get(k) for k in ("method", "batch_id", "status", "started_at", "finished_at", "current",
                                      "pace_level", "last_probe", "error", "builds",
-                                     "phase", "auto_verify", "map_id", "prior")}
+                                     "phase", "auto_verify", "map_id", "prior",
+                                     "accel", "failed_levels", "extra_agents", "fastest_level")}
     out["pace"] = BATCH_PACE_LADDER[min(state.get("pace_level", 0), len(BATCH_PACE_LADDER) - 1)]
     items = []
     for it in state["items"]:
@@ -1236,7 +1265,11 @@ def register_suffix_en_endpoint(app: FastAPI):
     async def suffix_map_en_batch(
         seeds: str = Query(..., description="Сиды через вертикальную черту: a|b|c"),
         country: str = Query("ie"), language: str = Query("en"), city: str = Query(None),
-        pace_level: int = Query(0, description="С какой ступени задержки начинать: 0, 1, 2"),
+        # pace_level: int = Query(0, description="С какой ступени задержки начинать: 0, 1, 2"),
+        pace_level: int = Query(-1, description="Ступень темпа: 0 = 0,10 · 1 = 0,20 · 2 = 0,35 · 3 = 0,55 · 4 = 0,80; -1 = как в прежней очереди или 3"),
+        accel: int = Query(0, description="1 = после чистого прогона следующий сид идёт на ступень быстрее"),
+        fastest_level: int = Query(1, description="Самая быстрая ступень, до которой разрешено ускоряться (1 = 0,20)"),
+        extra_agents: str = Query(None, description="Дополнительные агенты полных прогонов через запятую; не указано — все"),
         auto_verify: int = Query(0, description="1 = после всех сидов собрать общую карту и прогнать её варианты 90 / 80 / 70 %"),
         prior: str = Query(None, description="batch_id прежней очереди: её пройденные сиды берутся готовыми"),
     ):
@@ -1252,7 +1285,9 @@ def register_suffix_en_endpoint(app: FastAPI):
         if not lst or len(lst) > BATCH_MAX_SEEDS:
             return JSONResponse({"method": "suffix-map-en-batch", "status": "error",
                                  "error": f"нужно от 1 до {BATCH_MAX_SEEDS} сидов"}, status_code=400)
-        level = max(0, min(int(pace_level), len(BATCH_PACE_LADDER) - 1))
+        # level = max(0, min(int(pace_level), len(BATCH_PACE_LADDER) - 1))
+        level = BATCH_PACE_DEFAULT_LEVEL if pace_level < 0 else max(0, min(int(pace_level), len(BATCH_PACE_LADDER) - 1))
+        _agents = [a.strip() for a in (extra_agents or "").split(",") if a.strip()] or None
         state = {
             "method": "suffix-map-en-batch", "batch_id": time.strftime("%Y%m%d-%H%M%S", time.gmtime()),
             "status": "running", "started_at": _now_iso(), "finished_at": None, "current": None,
@@ -1264,6 +1299,9 @@ def register_suffix_en_endpoint(app: FastAPI):
                       "pool_wait_max_sec": BATCH_POOL_WAIT_MAX_SEC},
             "items": [{"seed": x, "status": "pending", "attempts": []} for x in lst],
             "auto_verify": bool(auto_verify), "prior": prior, "phase": "runs",
+            "accel": bool(accel), "failed_levels": [], "extra_agents": _agents,
+            "fastest_level": max(0, min(int(fastest_level), len(BATCH_PACE_LADDER) - 1)),
+            "last_run_level": None, "last_run_ok": False,
         }
         # v0.6: сиды, уже пройденные в прежней очереди, повторно не гоняются
         if prior:
@@ -1277,8 +1315,20 @@ def register_suffix_en_endpoint(app: FastAPI):
                     if it["seed"].lower() in done_old:
                         state["items"][i] = dict(done_old[it["seed"].lower()])
                         state["items"][i]["from_batch"] = old.get("batch_id")
-                if pace_level == 0:
-                    state["pace_level"] = max(0, min(int(old.get("pace_level", 0)), len(BATCH_PACE_LADDER) - 1))
+                # if pace_level == 0:
+                #     state["pace_level"] = max(0, min(int(old.get("pace_level", 0)), len(BATCH_PACE_LADDER) - 1))
+                # v0.7: ступень прежней очереди ищется по самой паузе (номера ступеней менялись)
+                if pace_level < 0:
+                    _old_pace = None
+                    for it in reversed(old.get("items", [])):
+                        for a in reversed(it.get("attempts") or []):
+                            if a.get("result") == "ok":
+                                _old_pace = tuple(a.get("pace") or ())
+                                break
+                        if _old_pace:
+                            break
+                    if _old_pace in BATCH_PACE_LADDER:
+                        state["pace_level"] = BATCH_PACE_LADDER.index(_old_pace)
             except Exception as e:  # noqa: BLE001
                 return JSONResponse({"method": "suffix-map-en-batch", "status": "error",
                                      "error": f"прежняя очередь не прочитана: {type(e).__name__}"}, status_code=400)
@@ -1288,7 +1338,7 @@ def register_suffix_en_endpoint(app: FastAPI):
         _batch["task"] = asyncio.create_task(_batch_execute(state))
         return {"method": "suffix-map-en-batch", "status": "running", "batch_id": state["batch_id"],
                 "seeds": lst, "pace": BATCH_PACE_LADDER[state["pace_level"]], "rules": state["rules"],
-                "auto_verify": state["auto_verify"],
+                "auto_verify": state["auto_verify"], "accel": state["accel"], "extra_agents": state["extra_agents"],
                 "carried_done": [it["seed"] for it in state["items"] if it["status"] == "done"]}
 
     @app.get("/api/suffix-map-en/batch/status")
