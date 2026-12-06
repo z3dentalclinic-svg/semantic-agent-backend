@@ -119,6 +119,15 @@ try:
 except Exception as _suffix_en_err:  # noqa: BLE001
     print(f"[suffix-map-en] не подключён: {_suffix_en_err!r}")
 
+# ═══ PREFIX MAP EN (английский префикс-парсер): /prefix-en, /api/prefix-map-en, /status, /trace, /file, /batch ═══
+# Отдельный файл со своей папкой прогонов; суффиксные маршруты и сырьё не затрагиваются.
+# Сбой импорта не должен ронять сервис — только сообщение в лог.
+try:
+    from parser.prefix_endpoint_en import register_prefix_en_endpoint
+    register_prefix_en_endpoint(app)
+except Exception as _prefix_en_err:  # noqa: BLE001
+    print(f"[prefix-map-en] не подключён: {_prefix_en_err!r}")
+
 # ═══ PREFIX MAP PARSER v1.0 ═══
 register_prefix_endpoint(app)
 
