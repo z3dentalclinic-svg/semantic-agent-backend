@@ -104,6 +104,12 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
  37. parse(only_requests=[…]): отправляются только запросы из набора. Запрос задаётся так же, как в
      анализе связок: (агент, тип, структура, позиция курсора, лейбл). Биграммы в этом режиме берутся
      прямо из набора, а не из ответов простого перебора.
+ v0.11 (06.12.2026, решение Andrew по итогам ночи):
+ 38. Смена соединения: на каждом адресе новое соединение (новый клиент httpx) каждые
+     STAGE_ROTATE_EVERY запросов. Причина: Google отвечает 403 примерно после 500 запросов через
+     одно соединение (в каждом этапе первый 403 приходил на 465–590-м запросе адреса).
+ 39. Ответ 403 больше не итог: адрес сразу получает новое соединение, запрос уходит заново
+     (как 429 и ошибка сети, до STAGE_MAX_RETRIES раз). Пять 403 подряд — адрес выводится.
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -169,7 +175,8 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.7"
 # PARSER_BUILD = "suffix_parser_en_0.8"
 # PARSER_BUILD = "suffix_parser_en_0.9"
-PARSER_BUILD = "suffix_parser_en_0.10"
+# PARSER_BUILD = "suffix_parser_en_0.10"
+PARSER_BUILD = "suffix_parser_en_0.11"
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -418,6 +425,9 @@ STAGE_PER_IP_CONCURRENCY = 2      # одновременных запросов 
 # STAGE_PAUSE_SEC = 0.15            # пауза перед каждым запросом
 STAGE_PAUSE_SEC = (0.35, 0.40)    # v0.9: пауза перед каждым запросом, случайная в диапазоне (решение Andrew)
 FAIL_OK_STATUSES = ("ok", "empty")   # v0.9: всё остальное — сбой
+STAGE_ROTATE_EVERY = 250             # v0.11: новое соединение на адрес каждые N запросов
+STAGE_CLOSE_OLD_AFTER_SEC = 30       # v0.11: старое соединение закрывается через столько секунд
+RETRYABLE_HTTP = ("http_403",)       # v0.11: эти ответы отправляются заново с новым соединением
 PROBE_QUERY = "weather"              # v0.9: запрос проверки пула
 STAGE_MAX_FAILS_IN_ROW = 5        # столько 429 / ошибок сети подряд — и адрес выводится из прогона
 STAGE_MAX_RETRIES = 2             # сколько раз запрос с 429 / ошибкой сети отправляется заново с другого адреса
@@ -1700,7 +1710,9 @@ class SuffixParserEN:
                 results, _st, _http = await self.fetch_suggestions_ex(sq.query, country, language, client, _wire_client, cp, uule=_uule, extra_params=_extra, ua_family=_wire_ua)
                 elapsed = (time.time() - t0) * 1000
                 # _record_results(sq, results, elapsed, agent=gc, client=client, status=_st, http_status=_http)
-                _deferred = defer_fail and (_st == "rate_limit" or _st.startswith("error:"))
+                # _deferred = defer_fail and (_st == "rate_limit" or _st.startswith("error:"))
+                _deferred = defer_fail and (_st == "rate_limit" or _st.startswith("error:")
+                                            or _st in RETRYABLE_HTTP)          # v0.11
                 if not _deferred:
                     _record_results(sq, results, elapsed, agent=gc, client=client, status=_st, http_status=_http)
                 try:
@@ -2349,7 +2361,8 @@ class SuffixParserEN:
             _live0 = [p for p in _all_proxies if _ip_label[p] not in _dead_ips]
             _seq_info.update(ips=len(_all_proxies), per_ip_concurrency=STAGE_PER_IP_CONCURRENCY,
                              stages=_stage_log, dead_ips=_dead_ips,
-                             pause_sec=list(_pause_range), abort_fail_share=abort_fail_share)   # v0.9
+                             pause_sec=list(_pause_range), abort_fail_share=abort_fail_share,   # v0.9
+                             rotate_every=STAGE_ROTATE_EVERY)                                    # v0.11
 
             # ── 1. Блоки — первыми, на двух адресах, по которым ещё ничего не шло ──
             _b_names, _b_coros = [], []
@@ -2446,6 +2459,31 @@ class SuffixParserEN:
                 clients = {p: httpx.AsyncClient(proxy=p) for p in live}
                 for p, c in clients.items():
                     _client_ids[id(c)] = _ip_label[p]
+                # v0.11: смена соединения на адресе — по счётчику запросов и сразу после 403
+                _sess = {p: {"c": c, "n": 0} for p, c in clients.items()}
+                _old_clients: list = []
+                _rot = {"count": 0, "403": 0}
+
+                async def _close_later(old):
+                    try:
+                        await asyncio.sleep(STAGE_CLOSE_OLD_AFTER_SEC)
+                        await old.aclose()
+                    except Exception:
+                        pass
+
+                def _rotate(p, reason: str):
+                    h = _sess[p]
+                    old = h["c"]
+                    _old_clients.append(old)
+                    new_c = httpx.AsyncClient(proxy=p)
+                    _client_ids[id(new_c)] = _ip_label[p]
+                    h["c"], h["n"] = new_c, 0
+                    clients[p] = new_c
+                    _rot[reason] += 1
+                    asyncio.ensure_future(_close_later(old))
+
+                def _retryable(st) -> bool:
+                    return st == "rate_limit" or str(st).startswith("error:") or st in RETRYABLE_HTTP
 
                 async def worker(p, c):
                     label = _ip_label[p]
@@ -2460,8 +2498,18 @@ class SuffixParserEN:
                             # await asyncio.sleep(STAGE_PAUSE_SEC)
                             await asyncio.sleep(random.uniform(*_pause_range))     # v0.9
                             last = attempt >= STAGE_MAX_RETRIES
+                            # st = await fetch_one_tracked(sq, c, force_client=agent, defer_fail=not last)
+                            # if st == "rate_limit" or str(st).startswith("error:"):
+                            # v0.11: соединение берётся из _sess и меняется каждые STAGE_ROTATE_EVERY запросов
+                            _h = _sess[p]
+                            if _h["n"] >= STAGE_ROTATE_EVERY:
+                                _rotate(p, "count")
+                            c = _h["c"]
+                            _h["n"] += 1
                             st = await fetch_one_tracked(sq, c, force_client=agent, defer_fail=not last)
-                            if st == "rate_limit" or str(st).startswith("error:"):
+                            if st in RETRYABLE_HTTP and _sess[p]["c"] is c:
+                                _rotate(p, "403")            # соединение исчерпано — сразу новое
+                            if _retryable(st):
                                 _ip_fails[label] = _ip_fails.get(label, 0) + 1
                                 if not last:
                                     _retries[0] += 1
@@ -2471,7 +2519,8 @@ class SuffixParserEN:
                             else:
                                 _ip_fails[label] = 0
                             # v0.9: итоговый сбой (запрос больше не будет отправлен заново)
-                            _deferred_retry = (st == "rate_limit" or str(st).startswith("error:")) and not last
+                            # _deferred_retry = (st == "rate_limit" or str(st).startswith("error:")) and not last
+                            _deferred_retry = _retryable(st) and not last          # v0.11
                             if st not in FAIL_OK_STATUSES and not _deferred_retry:
                                 _fail_final[0] += 1
                                 if (abort_fail_share is not None and not _abort and _progress_state["planned"]
@@ -2492,12 +2541,21 @@ class SuffixParserEN:
                     if not joiner.done():
                         # все адреса выведены: остаток очереди записывается как неотправленный
                         joiner.cancel()
+                        _was_abort = bool(_abort)
                         while not queue.empty():
                             sq, _attempt = queue.get_nowait()
                             _record_results(sq, [], 0.0,
                                             agent=getattr(sq, "client_override", None) or agent,
                                             # status="error:no_live_ip")
-                                            status="error:aborted" if _abort else "error:no_live_ip")   # v0.9
+                                            status="error:aborted" if _was_abort else "error:no_live_ip")   # v0.9
+                            if not _was_abort:
+                                _fail_final[0] += 1          # v0.11: неотправленное из-за выведенных адресов — тоже сбой
+                        # v0.11: живых адресов не осталось → прогон останавливается, если сбоев больше порога
+                        if (not _abort and abort_fail_share is not None and _progress_state["planned"]
+                                and _fail_final[0] > abort_fail_share * _progress_state["planned"]):
+                            _abort.update(stage=stage, fails=_fail_final[0], planned=_progress_state["planned"],
+                                          recorded=len(trace_entries), at_s=round(time.time() - total_start, 1),
+                                          reason="no_live_ip")
                     else:
                         for w in workers:
                             w.cancel()
@@ -2505,6 +2563,11 @@ class SuffixParserEN:
                 finally:
                     for c in clients.values():
                         await c.aclose()
+                    for c in _old_clients:               # v0.11: закрыть и прежние соединения
+                        try:
+                            await c.aclose()
+                        except Exception:
+                            pass
 
                 st_counts: Dict[str, int] = {}
                 for t in trace_entries[n_trace0:]:
@@ -2514,6 +2577,7 @@ class SuffixParserEN:
                     "statuses": dict(sorted(st_counts.items())),
                     "retried": _retries[0] - retries0,
                     "seconds": round(time.time() - t_stage, 1),
+                    "rotations": dict(_rot),                 # v0.11
                 })
 
             # ── 4. Агенты по очереди ──
