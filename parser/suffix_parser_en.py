@@ -110,6 +110,10 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
      одно соединение (в каждом этапе первый 403 приходил на 465–590-м запросе адреса).
  39. Ответ 403 больше не итог: адрес сразу получает новое соединение, запрос уходит заново
      (как 429 и ошибка сети, до STAGE_MAX_RETRIES раз). Пять 403 подряд — адрес выводится.
+ v0.12 (06.12.2026, решение Andrew «ДА» на темп по адресам):
+ 40. parse(ip_pause={метка адреса: (от, до)}): у перечисленных адресов своя пауза перед запросом,
+     у остальных — общая (stage_pause). Причина: на паузе 0,35 Google блокирует целиком одни и те же
+     23 адреса из 50 (ночной и дневной прогон, совпадение полное), остальные 25 темп выдерживают.
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -176,7 +180,8 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.8"
 # PARSER_BUILD = "suffix_parser_en_0.9"
 # PARSER_BUILD = "suffix_parser_en_0.10"
-PARSER_BUILD = "suffix_parser_en_0.11"
+# PARSER_BUILD = "suffix_parser_en_0.11"
+PARSER_BUILD = "suffix_parser_en_0.12"
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -1372,7 +1377,8 @@ class SuffixParserEN:
                     stage_pause: Optional[tuple] = None,
                     abort_fail_share: Optional[float] = None,
                     exclude_ips: Optional[list] = None,
-                    only_requests: Optional[list] = None) -> SuffixParseResult:
+                    only_requests: Optional[list] = None,
+                    ip_pause: Optional[dict] = None) -> SuffixParseResult:
         """
         Main parse method.
 
@@ -1491,6 +1497,11 @@ class SuffixParserEN:
         _pause_range = tuple(stage_pause) if stage_pause else STAGE_PAUSE_SEC
         if not isinstance(_pause_range, tuple):
             _pause_range = (float(_pause_range), float(_pause_range))
+        # v0.12: своя пауза у отдельных адресов (метка ipNN → диапазон)
+        _ip_pause: dict = {}
+        for _k, _v in (ip_pause or {}).items():
+            _ip_pause[str(_k)] = (tuple(float(x) for x in _v) if isinstance(_v, (list, tuple))
+                                  else (float(_v), float(_v)))
         _fail_final = [0]                 # итоговых сбоев на этапах
         _abort: dict = {}                 # заполняется при остановке прогона
 
@@ -2362,7 +2373,8 @@ class SuffixParserEN:
             _seq_info.update(ips=len(_all_proxies), per_ip_concurrency=STAGE_PER_IP_CONCURRENCY,
                              stages=_stage_log, dead_ips=_dead_ips,
                              pause_sec=list(_pause_range), abort_fail_share=abort_fail_share,   # v0.9
-                             rotate_every=STAGE_ROTATE_EVERY)                                    # v0.11
+                             rotate_every=STAGE_ROTATE_EVERY,                                    # v0.11
+                             ip_pause={k: list(v) for k, v in _ip_pause.items()})                # v0.12
 
             # ── 1. Блоки — первыми, на двух адресах, по которым ещё ничего не шло ──
             _b_names, _b_coros = [], []
@@ -2496,7 +2508,8 @@ class SuffixParserEN:
                                 queue.put_nowait((sq, attempt))
                                 break
                             # await asyncio.sleep(STAGE_PAUSE_SEC)
-                            await asyncio.sleep(random.uniform(*_pause_range))     # v0.9
+                            # await asyncio.sleep(random.uniform(*_pause_range))     # v0.9
+                            await asyncio.sleep(random.uniform(*_ip_pause.get(label, _pause_range)))  # v0.12
                             last = attempt >= STAGE_MAX_RETRIES
                             # st = await fetch_one_tracked(sq, c, force_client=agent, defer_fail=not last)
                             # if st == "rate_limit" or str(st).startswith("error:"):
