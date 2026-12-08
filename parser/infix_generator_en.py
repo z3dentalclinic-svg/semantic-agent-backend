@@ -83,8 +83,10 @@ cp_override / seed_variant / morph_kind / client_override / extra_params / agent
                            6 вопросов; затем пары «напечатал с пробелом → убрал» (второй запрос с gs_mss)
   mobile_block_queries()   на каждое живое место 26 букв и пустая вставка; шесть вариантов задаёт парсер
 
-Отключённый код прежних версий (v0.1 — правила мест как запрет; v0.2 — три поломки × 26 букв) оставлен в файле
-для отката и не вызывается.
+Отключённый код прежних версий (v0.1 — правила мест как запрет; v0.2 — тройки «человеческой сессии») оставлен в
+файле для отката и не вызывается. v0.7 (08.12.2026): блоки поломок v0.2 — три поломки × 26 букв в каждом месте
+вставки (_breakage) и буква через пробел на краях сида × 26 букв (_edge_breakage) — снова включены и идут вместе
+с блоком поломок v0.3.
 """
 
 import datetime
@@ -98,7 +100,8 @@ try:
 except Exception:
     _STEMMER = None
 
-GENERATOR_BUILD = "infix_en_0.6"
+# GENERATOR_BUILD = "infix_en_0.6"
+GENERATOR_BUILD = "infix_en_0.7"   # v0.7: блоки поломок v0.2 (× 26 букв в месте и на краях) снова включены
 
 # ── наборы слов и символов: те же, что в suffix_generator_en.py / prefix_generator_en.py ──
 SYMBOLS_EN = [
@@ -1225,15 +1228,17 @@ class InfixGeneratorEN:
                 g.extend(self._trigrams(gap))
             if include_bigram_conn and include_base:
                 g.extend(self._bigram_conn(gap, analysis, seed_words, seed_stems))
-            # v0.2 (три поломки × 26 букв на место) — заменено блоком v0.3, оставлено для отката:
-            # if include_breakage and include_base:
-            #     g.extend(self._breakage(gap, analysis.words))
+            # v0.2 (три поломки × 26 букв на место) — в v0.3 было закомментировано; v0.7: снова включено
+            # (решение Andrew 08.12.2026, 21:58 «всё раскомментировать полностью»), идёт вместе с блоком v0.3
+            if include_breakage and include_base:
+                g.extend(self._breakage(gap, analysis.words))
             for q in g:
                 q.gap_tags = list(gap.tags)
             res.extend(g)
-        # v0.2 (буква через пробел на краях сида × 26 букв) — заменено блоком v0.3, оставлено для отката:
-        # if include_edges and include_base:
-        #     res.extend(self._edge_breakage(analysis.words))
+        # v0.2 (буква через пробел на краях сида × 26 букв) — в v0.3 было закомментировано; v0.7: снова включено
+        # (решение Andrew 08.12.2026, 21:58), идёт вместе с блоком v0.3
+        if include_edges and include_base:
+            res.extend(self._edge_breakage(analysis.words))
         if include_breakage and include_base:
             res.extend(self._breakage_block(analysis, live_gaps))
 
