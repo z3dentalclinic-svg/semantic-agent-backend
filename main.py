@@ -128,6 +128,15 @@ try:
 except Exception as _prefix_en_err:  # noqa: BLE001
     print(f"[prefix-map-en] не подключён: {_prefix_en_err!r}")
 
+# ═══ INFIX MAP EN (английский инфикс-парсер): /infix-en, /api/infix-map-en, /status, /trace, /file, /batch ═══
+# Отдельный файл со своей папкой прогонов; маршруты и сырьё суффикса и префикса не затрагиваются.
+# Сбой импорта не должен ронять сервис — только сообщение в лог.
+try:
+    from parser.infix_endpoint_en import register_infix_en_endpoint
+    register_infix_en_endpoint(app)
+except Exception as _infix_en_err:  # noqa: BLE001
+    print(f"[infix-map-en] не подключён: {_infix_en_err!r}")
+
 # ═══ PREFIX MAP PARSER v1.0 ═══
 register_prefix_endpoint(app)
 
