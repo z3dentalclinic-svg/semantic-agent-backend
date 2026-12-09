@@ -38,11 +38,13 @@ from typing import Dict, List, Optional
 from fastapi import Body, Query
 from fastapi.responses import FileResponse, JSONResponse
 
-from parser.keycheck_en import (KEYCHECK_BUILD, ladder, corrected_forms, seed_variants, verdict_for, norm)
+from parser.keycheck_en import (KEYCHECK_BUILD, ladder, corrected_forms, seed_variants, verdict_for, norm,
+                                 seed_tokens, word_steps)
 from parser.missed_parser_en import MissedParserEN, PARSER_BUILD
 from parser.missed_generator_en import MissedQueryEN, SeedAnalysis
 
-ENDPOINT_BUILD = "keycheck_endpoint_en_0.1"
+# ENDPOINT_BUILD = "keycheck_endpoint_en_0.1"   # ← до 09.12.2026 23:10 (ключ живой по первому шагу)
+ENDPOINT_BUILD = "keycheck_endpoint_en_0.2"
 DEFAULT_AGENTS = ("chrome", "firefox", "gws-wiz")
 BASE_AGENTS = ("chrome", "firefox")          # агенты карты; остальные идут как доп. агенты парсера
 DEFAULT_MAX_STEPS = 40
@@ -167,7 +169,9 @@ def _step_query(kid: int, step_no: int, st, agents: tuple) -> MissedQueryEN:
         seed_variant=str(kid), morph_kind=st.pos, side=st.pos, variant_text="", cp_tag=f"{st.pos}:{st.keep}")
 
 
-async def _run_job(job_id: str, agents: tuple, max_steps: int):
+async def _run_job_v01(job_id: str, agents: tuple, max_steps: int):
+    """ОТКАТ: v0.1 — ключ живой по первому шагу лестницы, вернувшему ключ. Не вызывается с v0.2 (23:10);
+    для отката — в keycheck_start вызывать _run_job_v01 вместо _run_job."""
     d = _job_dir(job_id)
     job = _load_job(job_id)
     keys = _load_keys(job_id)
@@ -257,6 +261,137 @@ async def _run_job(job_id: str, agents: tuple, max_steps: int):
         job["counts"] = _counts(keys, res, pos, lad)
         _save_json(os.path.join(d, "job.json"), job)
         _state.update(task=None, stop=False)
+
+
+def _step_query_w(kid: int, wi: int, si: int, st, agents: tuple) -> MissedQueryEN:
+    q = _step_query(kid, si, st, agents)
+    q.suffix_label = f"kc|{kid}|{wi}|{si}"
+    return q
+
+
+async def _run_job(job_id: str, agents: tuple, max_steps: int):
+    """v0.2: каждое слово ключа, кроме слов сида, подтверждается отдельно (см. keycheck_en v0.2).
+    Раунд: по каждому ключу в работе — текущий шаг каждого ещё не подтверждённого слова. Слово подтверждено →
+    дальше не шлётся; лестница слова кончилась без подтверждения → ключ unconfirmed, его слова больше не шлются.
+    max_steps — потолок шагов на одно слово."""
+    d = _job_dir(job_id)
+    job = _load_job(job_id)
+    keys = _load_keys(job_id)
+    seed = job["seed"]
+    variants = seed_variants(seed)
+    stok = seed_tokens(seed, variants)
+    plan = {i: {wi: l[:max_steps] for wi, l in word_steps(k, stok).items()} for i, k in enumerate(keys)}
+    corr = {i: corrected_forms(k, seed, variants) for i, k in enumerate(keys)}
+    res_path = os.path.join(d, "results.json")
+    res: Dict[str, dict] = {}
+    if os.path.exists(res_path):
+        with open(res_path, encoding="utf-8") as f:
+            res = json.load(f)
+    for i in range(len(keys)):
+        r = res.setdefault(str(i), {"verdict": None, "si": {}, "words": {}, "sent": 0})
+        if r["verdict"] is None and not plan[i]:
+            r["verdict"] = "seed"                     # в ключе только слова сида и их формы
+    extra = tuple(a for a in agents if a not in BASE_AGENTS)
+    job.update(status="running", started_at=job.get("started_at") or _now(), agents=list(agents), max_steps=max_steps,
+               rule="every_word", builds={"endpoint": ENDPOINT_BUILD, "keycheck": KEYCHECK_BUILD, "parser": PARSER_BUILD})
+    _save_json(os.path.join(d, "job.json"), job)
+    rnd = job.get("rounds_done", 0)
+    retry: Dict[tuple, int] = {}
+    try:
+        while not _state["stop"]:
+            qs, pend = [], []
+            for i in range(len(keys)):
+                r = res[str(i)]
+                if r["verdict"] is not None:
+                    continue
+                for wi, steps in plan[i].items():
+                    if str(wi) in r["words"]:
+                        continue
+                    si = r["si"].get(str(wi), 0)
+                    qs.append(_step_query_w(i, wi, si, steps[si], agents))
+                    pend.append((i, wi, si))
+            if not qs:
+                break
+            prog: dict = {}
+            _state["progress"] = {"round": rnd + 1, "queries_in_round": len(qs),
+                                  "keys_in_round": len({p[0] for p in pend}), "parse": prog}
+            parser = MissedParserEN()
+            parser.generator = _LadderGen(seed, qs)
+            t0 = time.time()
+            pr = await parser.parse(seed, country="", language="en", city=None,
+                                    include_extra_agents=bool(extra), extra_agents=extra or None,
+                                    include_experiments=False, progress=prog, **_tempo())
+            answered, hit = set(), {}
+            for t in pr.trace:
+                lab = str(t.get("suffix_label") or "")
+                if not lab.startswith("kc|"):
+                    continue
+                _, a, b, c = lab.split("|")
+                kid, wi, si = int(a), int(b), int(c)
+                res[a]["sent"] = res[a].get("sent", 0) + 1
+                if t.get("status") in ("ok", "empty"):
+                    answered.add((kid, wi))
+                if (kid, wi) in hit:
+                    continue
+                v = verdict_for(keys[kid], t.get("results") or [], corr[kid])
+                if v:
+                    st = plan[kid][wi][si]
+                    hit[(kid, wi)] = {"how": v[0], "form": v[1], "agent": t.get("agent"), "query": t.get("query_sent"),
+                                      "cp": t.get("cp_override"), "keep": st.keep, "pos": st.pos, "round": rnd + 1}
+            for kid, wi, si in pend:
+                r = res[str(kid)]
+                if r["verdict"] is not None:
+                    continue
+                w = norm(keys[kid]).split()[wi]
+                if (kid, wi) in hit:
+                    r["words"][str(wi)] = dict(hit[(kid, wi)], word=w)
+                    if len(r["words"]) == len(plan[kid]):
+                        r["verdict"] = "corrected" if any(x["how"] == "corrected" for x in r["words"].values()) else "live"
+                    continue
+                if (kid, wi) not in answered and retry.get((kid, wi, si), 0) < STEP_RETRY:
+                    retry[(kid, wi, si)] = retry.get((kid, wi, si), 0) + 1     # ни одного ответа Google — повторить
+                    continue
+                if si + 1 >= len(plan[kid][wi]):
+                    r["verdict"] = "unconfirmed"
+                    r["failed_word"] = w
+                else:
+                    r["si"][str(wi)] = si + 1
+            rnd += 1
+            aborted = (pr.health or {}).get("sequential", {}).get("aborted")
+            job.update(rounds_done=rnd, last_round={"round": rnd, "queries": len(qs), "requests": pr.total_queries,
+                                                    "errors": pr.error_queries, "seconds": round(time.time() - t0, 1),
+                                                    "aborted": aborted})
+            job["counts"] = _counts2(res)
+            _save_json(res_path, res)
+            _save_json(os.path.join(d, "job.json"), job)
+            if aborted:
+                job.update(status="aborted", error=f"проход остановлен по сбоям: {aborted}")
+                break
+        else:
+            job.update(status="stopped")
+        if job.get("status") == "running":
+            job["status"] = "done"
+        with gzip.open(os.path.join(d, "result.jsonl.gz"), "wt", encoding="utf-8") as f:
+            for i, k in enumerate(keys):
+                r = res[str(i)]
+                f.write(json.dumps({"key": k, "verdict": r["verdict"] or "pending",
+                                    "words_to_check": [norm(k).split()[wi] for wi in plan[i]],
+                                    "confirmed": list(r["words"].values()), "failed_word": r.get("failed_word"),
+                                    "requests": r.get("sent", 0)}, ensure_ascii=False) + "\n")
+    except Exception as e:                                  # noqa: BLE001
+        job.update(status="error", error=repr(e))
+    finally:
+        job["finished_at"] = _now()
+        job["counts"] = _counts2(res)
+        _save_json(os.path.join(d, "job.json"), job)
+        _state.update(task=None, stop=False)
+
+
+def _counts2(res: dict) -> dict:
+    c = {"live": 0, "corrected": 0, "seed": 0, "unconfirmed": 0, "pending": 0}
+    for r in res.values():
+        c[r.get("verdict") or "pending"] += 1
+    return c
 
 
 def _counts(keys, res, pos, lad) -> dict:
@@ -352,11 +487,7 @@ def register_keycheck_en_endpoint(app):
                 keys = _load_keys(jid)
                 with open(os.path.join(_job_dir(jid), "results.json"), encoding="utf-8") as f:
                     res = json.load(f)
-                c = {"live": 0, "corrected": 0}
-                for r in res.values():
-                    if r.get("verdict") in c:
-                        c[r["verdict"]] += 1
-                out["confirmed_so_far"] = c
+                out["confirmed_so_far"] = _counts2(res)
                 out["keys_total"] = len(keys)
             except Exception:
                 pass

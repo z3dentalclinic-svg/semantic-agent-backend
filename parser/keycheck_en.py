@@ -24,6 +24,13 @@ Keycheck EN v0.1 — проверка ключей на «живость»: по
                  «iphone erpair wexford» → «iphone repair wexford»), сам ключ — нет;
     unconfirmed— ни один шаг лестницы не вернул ни ключ, ни его правильное написание.
 «unconfirmed» — не удаление: решение по таким ключам принимает Andrew.
+
+v0.2 (решение Andrew 09.12.2026, 23:10 — «делай модуль на проверку вообще всех ключей»; правило «каждое слово»
+из разговора 22:50): один шаг укорачивает одно слово, остальные вписаны целиком — Google достраивает то, что мы
+сами напечатали («0 phone repair sh» → «0 phone repair shop»). Поэтому ключ живой, только если КАЖДОЕ его слово,
+кроме слов сида (и их форм/поломок), подтверждено отдельно: есть шаг, где это слово укорочено или убрано, а Google
+всё равно вернул ключ. Слово, у которого вся его лестница (L-2, L-1, половина, 1, 0) ничего не вернула, —
+ключ unconfirmed. Слова ключа проверяются параллельно (по шагу на слово за раунд).
 """
 
 import re
@@ -31,7 +38,8 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional, Tuple
 
-KEYCHECK_BUILD = "keycheck_en_0.1"
+# KEYCHECK_BUILD = "keycheck_en_0.1"   # ← до 09.12.2026 23:10: ключ живой по первому шагу, вернувшему ключ
+KEYCHECK_BUILD = "keycheck_en_0.2"
 
 # похожие буквы кириллицы и греческого → латиница (для правильного написания ключа)
 _CONF = str.maketrans({'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j',
@@ -129,6 +137,55 @@ def seed_variants(seed: str) -> List[str]:
     vs += [v for _k, _t, v in g.sfx._morph_seed_variants(seed.split())]
     out = [" ".join(_plain(t) for t in v.split()) for v in dict.fromkeys(vs)]
     return sorted({v for v in out if v != seed}, key=len, reverse=True)
+
+
+def _lev(a: str, b: str) -> int:
+    if abs(len(a) - len(b)) > 2:
+        return 3
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def seed_tokens(seed: str, variants: Iterable[str]) -> set:
+    """Слова сида и их формы/поломки: само слово сида; слово, начинающееся со слова сида (repairs, iphones);
+    слово из наших вариантов сида, отличающееся от слова сида не больше чем на 2 правки (erpair, ihpone, phone).
+    Обычные слова из поломок по границе (one, air, i, rep) сюда не попадают — их проверяем как остальные."""
+    sw = norm(seed).split()
+    out = set(sw)
+    for v in variants:
+        for t in v.split():
+            if any(t.startswith(w) or (len(t) >= 3 and _lev(t, w) <= 2) for w in sw):
+                out.add(t)
+    return out
+
+
+def word_steps(key: str, stok: set) -> Dict[int, List[Step]]:
+    """Шаги лестницы по каждому слову ключа, которое не слово сида: {номер слова: [шаги L-2, L-1, половина, 1, 0]}.
+    Слово сида — из stok (в т.ч. через похожие буквы), начинается с длинного слова из stok, или вместе с соседом
+    даёт слово из stok (поломка по границе: «i phone», «iph one»)."""
+    words = norm(key).split()
+    long_ = tuple(x for x in stok if len(x) >= 5)
+
+    def is_seed(i: int) -> bool:
+        w = words[i]
+        if w in stok or _plain(w) in stok or w.startswith(long_):
+            return True
+        if i + 1 < len(words) and (w + words[i + 1]) in stok:
+            return True
+        if i > 0 and (words[i - 1] + w) in stok:
+            return True
+        return False
+
+    out: Dict[int, List[Step]] = {}
+    for st in ladder(key):
+        if not is_seed(st.word):
+            out.setdefault(st.word, []).append(st)
+    return out
 
 
 def verdict_for(key: str, results: Iterable[str], corrected: List[str]) -> Optional[Tuple[str, str]]:
