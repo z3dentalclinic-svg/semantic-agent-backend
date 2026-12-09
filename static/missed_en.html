@@ -137,7 +137,7 @@
 
 <div class="header">
     <div>
-        <h1>↔️ Infix Parser EN <span class="v-badge">v0.1</span></h1>
+        <h1>🧩 Missed Parser EN <span class="v-badge">v0.1</span> <span style="font-size:12px;font-weight:400;color:#888;">упущенные ключи суффикса и префикса</span></h1>
         <div style="font-size:11px;color:#888;margin-top:2px;">Сид: <b id="seedDisplay">—</b> <span id="runDisplay" class="mono" style="margin-left:8px;color:#aaa;"></span></div>
     </div>
     <div style="display:flex;gap:6px;">
@@ -154,6 +154,7 @@
     <button class="api-btn active" id="btnProd" onclick="setMode('prod')">Production</button>
     <span style="font-size:11px;color:#aaa;font-family:monospace;" id="apiUrl"></span>
     <button class="btn-xs" onclick="askKey(true)">🔑 Ключ</button>
+    <button class="btn-xs" onclick="openQueue()">📋 Очередь</button>
     <span style="margin-left:14px;font-size:12px;font-weight:600;color:#666;">Прогон:</span>
     <input type="text" id="runIdInput" placeholder="run_id (пусто = последний)">
     <button class="btn-xs" onclick="openRun()">Открыть</button>
@@ -164,25 +165,19 @@
 
 <div class="form-card">
     <div class="form-row">
-        <div><label>Сид (от двух слов)</label><input type="text" id="seed" value="iphone repair" placeholder="iphone repair"></div>
+        <div><label>Сид</label><input type="text" id="seed" value="iphone repair" placeholder="iphone repair"></div>
         <div><label>Страна</label><select id="country"><option value="ie" selected>IE</option><option value="gb">GB</option><option value="us">US</option><option value="au">AU</option><option value="ca">CA</option></select></div>
         <div><label>Язык</label><select id="language"><option value="en" selected>EN</option></select></div>
         <button class="run-btn" id="runBtn" onclick="runParser()" style="margin-top:14px;">▶ Запустить</button>
     </div>
     <div class="groups">
-        <span style="font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.04em;">Блоки:</span>
-        <button class="g-btn on" data-p="include_base" onclick="tg(this)">Базовая карта</button>
-        <button class="g-btn on" data-p="include_triggers" onclick="tg(this)">Триггеры</button>
-        <button class="g-btn on" data-p="include_morph" onclick="tg(this)">Морф</button>
-        <button class="g-btn on" data-p="include_experiments" onclick="tg(this)">pq / год</button>
-        <button class="g-btn on" data-p="include_human" onclick="tg(this)">Человеческая сессия</button>
-        <button class="g-btn on" data-p="include_mobile" onclick="tg(this)">Мобильный</button>
+        <span style="font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.04em;">Агенты:</span>
         <button class="g-btn on" data-p="include_extra_agents" onclick="tg(this)">Safari / omni / gws-wiz / phone</button>
-        <button class="g-btn" data-p="include_trigrams" onclick="tg(this)" title="Блок ITG: все 17 555 триграмм в каждом живом месте. Только пробный сид">Триграммы</button>
-        <button class="g-btn" data-p="include_bigram_conn" onclick="tg(this)" title="Блок IBGC: 676 биграмм × 13 связок. Только пробный сид">Биграмма + связка</button>
-        <span style="font-size:10px;color:#bbb;margin-left:4px;">сначала проба мест между словами шестью агентами, потом карта по живым местам; объём от 2 до 415 тыс. запросов в зависимости от сида; все адреса пула заняты; пауза 0,35 с, у 23 чувствительных адресов 0,55 с</span>
+        <span style="font-size:10px;color:#bbb;margin-left:4px;">сломанные варианты сида, которых не было в картах суффикса и префикса: каждый — через базовый набор суффикса (буквы, звёздочки, цифры после варианта, 646 запросов) и префикса (перед ним, 760); 47–148 вариантов на сид, 66–208 тыс. запросов на агента; все адреса пула заняты; пауза 0,35 с, у 23 чувствительных адресов 0,55 с</span>
     </div>
 </div>
+
+<div class="card hidden" id="queueCard"></div>
 
 <div class="prog hidden" id="prog">
     <div class="prog-top">
@@ -225,6 +220,7 @@ const SERVED = location.protocol === 'http:' || location.protocol === 'https:';
 if (SERVED) API.prod = location.origin;
 // const BASE = '/api/suffix-map-en';      // стенд суффикса — static/suffix_en.html
 // const BASE = '/api/prefix-map-en';      // стенд префикса — static/prefix_en.html
+// const BASE = '/api/infix-map-en';       // стенд инфикса — static/infix_en.html
 const BASE = '/api/missed-map-en';
 const POLL_MS = 5000;
 const TOKEN_KEY = 'sa_access_token';          // тот же ключ, что в autopilot / app
@@ -284,7 +280,6 @@ async function api(path, params, raw){
 async function runParser(){
     const seed = $('seed').value.trim();
     if (!seed){ alert('Введите сид!'); return; }
-    if (seed.split(/\s+/).length < 2){ alert('Инфиксу нужен сид из двух и более слов: слова вставляются между словами сида.'); return; }
     const params = { seed, country: $('country').value, language: $('language').value };
     document.querySelectorAll('.g-btn[data-p]').forEach(b => params[b.dataset.p] = b.classList.contains('on'));
     $('runBtn').disabled = true;
@@ -298,7 +293,7 @@ async function runParser(){
 function showProg(){ $('prog').classList.remove('hidden'); $('progSpin').classList.remove('hidden'); }
 function showMsg(t){ showProg(); $('progMsg').textContent = t; }
 function watch(id){
-    runId = id; try { localStorage.setItem('infix_en_run', id); } catch(e){}
+    runId = id; try { localStorage.setItem('missed_en_run', id); } catch(e){}
     $('runDisplay').textContent = id; $('runIdInput').value = id;
     showProg(); localStart = Date.now(); $('runBtn').disabled = true;
     if (!S) $('startMsg').classList.add('hidden');
@@ -327,7 +322,7 @@ function drawProgress(r){
     $('prog429').innerHTML = p.answers_429 ? `<span class="warn">429: ${fmt(p.answers_429)}</span>` : '';
     const dead = Object.keys(p.dead_ips || {});
     $('progDead').innerHTML = dead.length ? `<span class="bad">выведено адресов: ${dead.length} из ${p.ips || '?'}</span>` : (p.ips ? `<span style="color:#888;font-size:12px;">адресов: ${p.ips}</span>` : '');
-    $('progMsg').textContent = `ключей: ${fmt(p.keywords || 0)}` + (p.live_gaps ? ` · живых мест: ${p.live_gaps.length} из ${p.live_gaps.length + (p.dead_gaps || []).length}` : '');
+    $('progMsg').textContent = `ключей: ${fmt(p.keywords || 0)}`;
     const done = (p.stages_done || []);
     const doneNames = done.map(s => s.stage);
     let chips = done.map(s => `<span class="stage-chip done" title="${esc(JSON.stringify(s.statuses))}">${esc(s.stage)} · ${fmt(s.requests)} · ${s.seconds} с${s.retried ? ' · повторов ' + s.retried : ''}</span>`).join('');
@@ -358,8 +353,8 @@ dz.addEventListener('drop', e => { e.preventDefault(); dz.style.background = '';
 
 // ───────── результат ─────────
 function processData(data){
-    if (!data || data.method !== 'infix-map-en' || !Array.isArray(data.keywords)){ alert('Это не результат infix-map-en'); return; }
-    S = data; runId = data.run_id || runId; agentView = {};
+    if (!data || data.method !== 'missed-map-en' || !Array.isArray(data.keywords)){ alert('Это не результат missed-map-en'); return; }
+    S = data; runId = data.run_id || runId; agentView = {}; VX = null;
     S._kw = new Map(S.keywords.map(k => [norm(k.keyword), k]));
     $('seedDisplay').textContent = S.seed || '—'; $('runDisplay').textContent = S.run_id || ''; $('runIdInput').value = S.run_id || '';
     const c = S.counts || {};
@@ -373,7 +368,7 @@ function agents(){ return (S.agents_report || []).map(a => a.agent); }
 function buildTabs(){
     const tabs = [['sum', 'Сводка', '']];
     (S.agents_report || []).forEach(a => tabs.push(['ag:' + a.agent, a.agent, a.unique]));
-    tabs.push(['str', 'Связки', (S.summary_by_structure || []).length], ['blk', 'Блоки', ''], ['cmp', 'Сравнение', EXT.length || ''], ['trc', 'Трейс', '']);
+    tabs.push(['var', 'Варианты', ((S.analysis || {}).variant_list || []).length], ['str', 'Связки', (S.summary_by_structure || []).length], ['cmp', 'Сравнение', EXT.length || ''], ['trc', 'Трейс', '']);
     $('tabs').innerHTML = tabs.map(([id, name, n]) => `<button class="tab" data-t="${esc(id)}" onclick="showTab('${esc(id)}')">${esc(name)}${n !== '' ? `<span class="n">${fmt(n)}</span>` : ''}</button>`).join('');
     $('panes').innerHTML = tabs.map(([id]) => `<div class="pane" data-t="${esc(id)}"></div>`).join('');
     showTab('sum');
@@ -386,7 +381,7 @@ function showTab(id){
     if (id === 'sum') renderSummary(p);
     else if (id.startsWith('ag:')) renderAgent(p, id.slice(3));
     else if (id === 'str') renderStructures(p);
-    else if (id === 'blk') renderBlocks(p);
+    else if (id === 'var') renderVariants(p);
     else if (id === 'cmp') renderCompare(p);
     else if (id === 'trc') renderTracePane(p);
 }
@@ -444,7 +439,7 @@ function renderSummary(p){
       <div class="hint">В ячейке — какая доля ключей агента из строки есть и у агента из столбца. Если у пары 100% в обе стороны, их выдача одинаковая: у обоих будет 0 уникальных, хотя вдвоём они могут держать ключи, которых нет больше ни у кого. Такую пару видно здесь и в таблице выше — второй из них добавляет 0.</div>
       <div class="scroll"><table class="t"><thead><tr><th>Ключи агента ↓ есть у →</th>${ag.map(a => `<th class="num">${esc(a)}</th>`).join('')}</tr></thead><tbody>${mrows}</tbody></table></div>
     </div>
-    ${probeCard()}
+    ${sidesCard()}
     <div class="card"><h3>Прогон</h3>
       <div class="hint">Режим: ${esc(h.run_mode || '—')} · адресов: ${fmt(seq.ips)} · одновременных запросов на адрес: ${fmt(seq.per_ip_concurrency)} · повторов после 429/сбоя сети: ${fmt(seq.retried)} ·
       выведено адресов: ${dead.length ? `<span class="bad">${dead.length}</span> (${dead.map(([ip, d]) => esc(ip) + ' на ' + esc(d.stage)).join(', ')})` : 0} ·
@@ -527,8 +522,8 @@ function agKw(name, kw){ agentView[name].kw = agentView[name].kw === kw ? null :
 function agStruct(name, s){ agentView[name].struct = agentView[name].struct === s ? null : s; agentView[name].kw = null; renderAgent(pane('ag:' + name), name); }
 let _agT = null;
 function agSearch(name, val){ agentView[name].q = val.toLowerCase(); clearTimeout(_agT); _agT = setTimeout(() => { const p = pane('ag:' + name); renderAgent(p, name); const i = p.querySelector('.kw-search'); if (i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); }
-function exportAgentCSV(name){ const a = S.agents_report.find(x => x.agent === name); dl(toCSV([['Ключ', 'Запросов вернуло', 'Структуры']].concat(a.unique_keys.map(k => [k.keyword, k.requests_n, (k.structs || []).join(' | ')]))), 'text/csv', `infix_en_${name}_unique.csv`); }
-function exportAgentMinCSV(name){ const a = S.agents_report.find(x => x.agent === name); dl(toCSV([['Тип', 'Структура', 'Лейбл', 'Запрос', 'Курсор', 'Новых ключей']].concat(a.min_set.map(e => [e.type, e.structure, e.label, e.query, e.cp, e.new_keys]))), 'text/csv', `infix_en_${name}_min_set.csv`); }
+function exportAgentCSV(name){ const a = S.agents_report.find(x => x.agent === name); dl(toCSV([['Ключ', 'Запросов вернуло', 'Структуры']].concat(a.unique_keys.map(k => [k.keyword, k.requests_n, (k.structs || []).join(' | ')]))), 'text/csv', `missed_en_${name}_unique.csv`); }
+function exportAgentMinCSV(name){ const a = S.agents_report.find(x => x.agent === name); dl(toCSV([['Тип', 'Структура', 'Лейбл', 'Запрос', 'Курсор', 'Новых ключей']].concat(a.min_set.map(e => [e.type, e.structure, e.label, e.query, e.cp, e.new_keys]))), 'text/csv', `missed_en_${name}_min_set.csv`); }
 
 // ───────── Связки (статистика структур) ─────────
 let strF = { agent: '', type: '', q: '', sort: 'exclusive_any_agent', only: true };
@@ -553,7 +548,7 @@ function renderStructures(p){
       ${shown.map(r => `<tr><td><span class="b">${esc(r.type)}</span></td><td class="mono">${esc(r.structure)}</td><td>${agBadge(r.agent)}</td><td class="num">${fmt(r.requests)}</td><td class="num">${fmt(r.ok)}</td><td class="num">${fmt(r.empty)}</td><td class="num">${fmt(r.keywords)}</td><td class="num">${fmt(r.exclusive)}</td><td class="num"><b>${fmt(r.exclusive_any_agent)}</b></td><td class="num">${r.new_per_request}</td></tr>`).join('') || '<tr><td colspan="10"><div class="empty-msg">Нет строк по фильтру</div></td></tr>'}
       </tbody></table></div></div>`;
 }
-function exportStructCSV(){ dl(toCSV([['Тип', 'Структура', 'Агент', 'Запросов', 'С ключами', 'Пустых', '429', 'Сбоев', 'Ключей', 'Только эта строка', 'Только эта структура', 'Новых на запрос']].concat((S.summary_by_structure || []).map(r => [r.type, r.structure, r.agent, r.requests, r.ok, r.empty, r.rate_limit, r.failed, r.keywords, r.exclusive, r.exclusive_any_agent, r.new_per_request]))), 'text/csv', 'infix_en_structures.csv'); }
+function exportStructCSV(){ dl(toCSV([['Тип', 'Структура', 'Агент', 'Запросов', 'С ключами', 'Пустых', '429', 'Сбоев', 'Ключей', 'Только эта строка', 'Только эта структура', 'Новых на запрос']].concat((S.summary_by_structure || []).map(r => [r.type, r.structure, r.agent, r.requests, r.ok, r.empty, r.rate_limit, r.failed, r.keywords, r.exclusive, r.exclusive_any_agent, r.new_per_request]))), 'text/csv', 'missed_en_structures.csv'); }
 
 // ───────── Блоки ─────────
 function chipList(arr, cls){ return (arr && arr.length) ? `<div class="chips">${arr.slice(0, 300).map(k => `<span class="chip ${cls || ''}">${esc(k)}</span>`).join('')}${arr.length > 300 ? `<span class="chip">… ещё ${arr.length - 300}</span>` : ''}</div>` : '<span style="color:#bbb;font-size:12px;">нет</span>'; }
@@ -722,7 +717,7 @@ function renderCompare(p){
         <div><div style="font-size:12px;font-weight:700;color:#0f3460;margin-bottom:4px;">Чего у нас нет: где в их ключе стоит сид</div>
           <table class="t"><thead><tr><th>Вид ключа</th><th class="num">Ключей</th><th>Доля пропущенных</th></tr></thead><tbody>
           ${posRows.map(([n, c]) => `<tr class="click${cmpPos === n ? ' sel' : ''}" data-p="${esc(n)}" onclick="cmpList='missed';cmpPos=(cmpPos===this.dataset.p?'':this.dataset.p);renderCompare(pane('cmp'))"><td>${esc(n)}</td><td class="num">${fmt(c)}</td><td class="bar-cell"><i style="width:${c * 100 / Math.max(D.missed.length, 1)}%"></i><span>${pct(c, D.missed.length)}</span></td></tr>`).join('') || '<tr><td colspan="3" style="color:#bbb;">пропущенных нет</td></tr>'}</tbody></table>
-          <div class="hint" style="margin-top:6px;">«Слово вставлено внутрь сида» — территория инфиксной карты: такие ключи она должна была найти. Остальное — суффикс, префикс или релевантный поиск.<br>
+          <div class="hint" style="margin-top:6px;">Позиция считается по словам исходного сида, без словоформ: ключ со сломанным или исправленным словом сида попадает в «только часть слов сида».<br>
           ${Object.keys(D.gapCount).length ? `<b>Место вставки:</b> ${Object.entries(D.gapCount).sort((a, b) => b[1] - a[1]).map(([g, c]) => esc(g) + ': ' + c).join(' · ')}<br>` : ''}
           ${lettersTxt ? `<b>Первая буква вставки:</b> ${lettersTxt}<br><b>длина вставки:</b> ${esc(depthTxt)}` : ''}</div></div>
       </div>
@@ -747,11 +742,11 @@ function exportCompareCSV(){
     let rows;
     if (cmpList === 'missed') rows = [['Ключ', 'Где стоит сид']].concat(D.missed.filter(r => !cmpPos || r.pos === cmpPos).map(r => [r.k, r.pos]));
     else rows = [['Ключ', 'Агенты', 'Структур', 'Единственная структура']].concat((cmpList === 'matched' ? D.matched : D.oursOnly).map(r => [r.k, (r.o.agents || []).join(', '), r.o.n_structures, r.o.exclusive_structure || '']));
-    dl(toCSV(rows), 'text/csv', `infix_en_compare_${cmpList}.csv`);
+    dl(toCSV(rows), 'text/csv', `missed_en_compare_${cmpList}.csv`);
 }
 
 // ───────── Трейс (выборка с сервера) ─────────
-let trF = { agent: '', suffix_type: '', structure: '', status: '', q: '', kw: '', gap: '' }, trRows = [], trMeta = null;
+let trF = { agent: '', suffix_type: '', structure: '', status: '', q: '', kw: '', side: '', vtag: '' }, trRows = [], trMeta = null;
 function renderTracePane(p){
     const types = Object.keys(S.summary_by_type || {}).sort();
     p.innerHTML = `<div class="card"><h3>Трейс</h3>
@@ -763,9 +758,10 @@ function renderTracePane(p){
         <input type="text" id="trStruct" placeholder="Структура содержит..." value="${esc(trF.structure)}">
         <input type="text" id="trQ" placeholder="Текст в запросе / подсказках" value="${esc(trF.q)}" style="width:190px;">
         <input type="text" id="trKw" placeholder="Точный ключ в ответе" value="${esc(trF.kw)}" style="width:190px;">
-        <select id="trGap"><option value="">Все места</option>${gapOptions()}</select>
+        <select id="trSide">${[['', 'Обе стороны'], ['sfx', 'после варианта (sfx)'], ['pfx', 'перед вариантом (pfx)']].map(([v, t]) => `<option value="${v}"${trF.side === v ? ' selected' : ''}>${t}</option>`).join('')}</select>
+        <select id="trVar"><option value="">Все варианты</option>${variantOptions()}</select>
         <button class="btn-xs" onclick="traceSearch(0)">🔎 Найти</button>
-        <button class="btn-xs" onclick="trF={agent:'',suffix_type:'',structure:'',status:'',q:'',kw:'',gap:''};trRows=[];trMeta=null;renderTracePane(pane('trc'))">Сброс</button>
+        <button class="btn-xs" onclick="trF={agent:'',suffix_type:'',structure:'',status:'',q:'',kw:'',side:'',vtag:''};trRows=[];trMeta=null;renderTracePane(pane('trc'))">Сброс</button>
         <span class="f-count" id="trCount">${trMeta ? `${fmt(trRows.length)} из ${fmt(trMeta.matched)} найденных · ${trMeta.time_ms} мс` : ''}</span>
       </div>
       <div class="trace-head"><div>Тип</div><div>Агент</div><div>Структура</div><div>Запрос</div><div>cp</div><div>Ключей</div><div>ms</div><div>Статус · адрес</div></div>
@@ -774,10 +770,8 @@ function renderTracePane(p){
     </div>`;
     ['trStruct', 'trQ', 'trKw'].forEach(id => $(id).addEventListener('keypress', e => { if (e.key === 'Enter') traceSearch(0); }));
 }
-function gapOptions(){
-    const P = (S.analysis || {}).probe || {};
-    const opts = [['0', '0 — поломки вне мест']].concat((P.gaps || []).map(g => [String(g.gap), `${g.gap} — ${g.left} │ ${g.right}${g.live ? '' : ' (мёртвое)'}`]));
-    return opts.map(([v, t]) => `<option value="${v}"${String(trF.gap) === v ? ' selected' : ''}>${esc(t)}</option>`).join('');
+function variantOptions(){
+    return ((S.analysis || {}).variant_list || []).map(v => `<option value="${esc(v.tag)}"${trF.vtag === v.tag ? ' selected' : ''}>${esc(v.tag)} — ${esc(v.text)}</option>`).join('');
 }
 function traceRowsHtml(rows){
     return rows.map((t, i) => {
@@ -795,29 +789,187 @@ function traceRowsHtml(rows){
           <span style="color:#aaa;font-size:10.5px;">${t.time_ms ? Math.round(t.time_ms) : ''}</span>
           <span style="font-size:10.5px;">${icon} <span style="color:#aaa;font-size:9px;">${esc(isBlocked ? st.replace('blocked:', '') : (t.client_id || ''))}</span></span></div>
           <div class="trow-b"><div style="margin-bottom:4px;"><span class="qs">📤 ${esc(t.query_sent)}</span> <span style="color:#999;font-size:10px;margin-left:6px;">cp=${esc(t.cp_override ?? '—')} (${esc(t.cp_tag || '')}) | HTTP ${esc(t.http_status ?? '—')}</span></div>
-          <div style="font-size:10px;color:#999;margin-bottom:4px;">место: ${t.gap_index ? `${esc(t.gap_index)} — ${esc(t.gap_left)} │ ${esc(t.gap_right)}` : '0 — вне мест'}${(t.gap_tags || []).length ? ' (' + esc(t.gap_tags.join(', ')) + ')' : ''} | лейбл: ${esc(t.suffix_label)} | тип: ${esc(t.suffix_type)} | семейство: ${esc(t.family)} | val: «${esc(t.suffix_val)}»${(t.trends || []).length ? ' | тренды дня (не в ключах): ' + esc(t.trends.join(', ')) : ''}</div>
+          <div style="font-size:10px;color:#999;margin-bottom:4px;">вариант: ${esc(t.seed_variant || '—')} «${esc(t.variant_text || '')}» (${esc(t.break_group || '')}) | ${t.side === 'pfx' ? 'перебор перед вариантом' : t.side === 'sfx' ? 'перебор после варианта' : ''} | лейбл: ${esc(t.suffix_label)} | тип: ${esc(t.suffix_type)} | семейство: ${esc(t.family)} | val: «${esc(t.suffix_val)}»${(t.trends || []).length ? ' | тренды дня (не в ключах): ' + esc(t.trends.join(', ')) : ''}</div>
           <div class="chips">${chips}</div></div></div>`;
     }).join('');
 }
 async function traceSearch(offset){
-    trF = { agent: $('trAgent').value, suffix_type: $('trType').value, status: $('trSt').value, structure: $('trStruct').value.trim(), q: $('trQ').value.trim(), kw: $('trKw').value.trim(), gap: $('trGap').value };
+    trF = { agent: $('trAgent').value, suffix_type: $('trType').value, status: $('trSt').value, structure: $('trStruct').value.trim(), q: $('trQ').value.trim(), kw: $('trKw').value.trim(), side: $('trSide').value, vtag: $('trVar').value };
     $('trCount').innerHTML = '<span class="spinner" style="width:14px;height:14px;border-width:2px;"></span> ищу на сервере…';
+    // сторона и вариант — начало строки структуры «sfx:тег:…»; сервер фильтрует структуру по вхождению
+    const q = Object.assign({ run_id: runId, offset, limit: 200 }, trF);
+    delete q.side; delete q.vtag;
+    if (trF.side || trF.vtag) q.structure = trF.side && trF.vtag ? `${trF.side}:${trF.vtag}:` : trF.side ? `${trF.side}:` : `:${trF.vtag}:`;
     try {
-        const r = await api(BASE + '/trace', Object.assign({ run_id: runId, offset, limit: 200 }, trF));
+        const r = await api(BASE + '/trace', q);
         if (!r || !r.rows) throw new Error((r && (r.error || r.status)) || 'нет ответа');
         trRows = offset ? trRows.concat(r.rows) : r.rows; trMeta = r;
     } catch(e){ trRows = []; trMeta = null; renderTracePane(pane('trc')); $('trList').innerHTML = `<div class="empty-msg" style="color:#c00;">❌ ${esc(e.message)} — трейс доступен, только если этот прогон лежит на выбранном сервере</div>`; return; }
     renderTracePane(pane('trc'));
 }
-function traceFor(agent, kw){ trF = { agent, suffix_type: '', structure: '', status: '', q: '', kw, gap: '' }; trRows = []; trMeta = null; showTab('trc'); traceSearch(0); }
+function traceFor(agent, kw){ trF = { agent, suffix_type: '', structure: '', status: '', q: '', kw, side: '', vtag: '' }; trRows = []; trMeta = null; showTab('trc'); traceSearch(0); }
 
 // ───────── экспорт ─────────
-function exportKeysCSV(){ if (!S){ alert('Нет данных'); return; } dl(toCSV([['Ключ', 'Вес', 'Агенты', 'Агентов', 'Структур', 'Единственная структура', 'Подтипы Google']].concat(S.keywords.map(k => [k.keyword, k.weight, (k.agents || []).join(', '), (k.agents || []).length, k.n_structures, k.exclusive_structure || '', (k.google_subtypes || []).join(' ')]))), 'text/csv', `infix_en_${S.run_id || Date.now()}.csv`); }
-function exportJSON(){ if (!S){ alert('Нет данных'); return; } const c = Object.assign({}, S); delete c._kw; dl(JSON.stringify(c), 'application/json', `infix_en_${S.run_id || Date.now()}.json`); }
+function exportKeysCSV(){ if (!S){ alert('Нет данных'); return; } dl(toCSV([['Ключ', 'Вес', 'Агенты', 'Агентов', 'Структур', 'Единственная структура', 'Подтипы Google']].concat(S.keywords.map(k => [k.keyword, k.weight, (k.agents || []).join(', '), (k.agents || []).length, k.n_structures, k.exclusive_structure || '', (k.google_subtypes || []).join(' ')]))), 'text/csv', `missed_en_${S.run_id || Date.now()}.csv`); }
+function exportJSON(){ if (!S){ alert('Нет данных'); return; } const c = Object.assign({}, S); delete c._kw; dl(JSON.stringify(c), 'application/json', `missed_en_${S.run_id || Date.now()}.json`); }
 async function downloadRunFile(name){
     if (!runId){ alert('Нет прогона'); return; }
     try { const res = await api(BASE + '/file', { run_id: runId, name }, true); if (!res.ok) throw new Error('HTTP ' + res.status); dl(await res.blob(), 'application/gzip', `${runId}.${name}.gz`); }
     catch(e){ alert('Файл не получен: ' + e.message); }
+}
+
+
+// ───────── Варианты ─────────
+// Строка структуры: «sfx:тег варианта:структура базового набора» / «pfx:…». Сторона sfx — перебор после
+// сломанного варианта (базовый набор суффикса), pfx — перед ним (базовый набор префикса).
+let VX = null;                    // точный подсчёт по файлу ключей: {byVar, bySide, byGroup, keys, lines}
+let varSort = 'excl', varGroup = '';
+function parseStruct(st){ const a = String(st || '').split(':'); return a.length >= 3 ? { side: a[0], tag: a[1] } : null; }
+function variantStats(){
+    const VL = (S.analysis || {}).variant_list || [];
+    const out = {}; VL.forEach((v, i) => out[v.tag] = Object.assign({ i: i + 1, sfx: { req: 0, ok: 0, empty: 0, fail: 0, excl: 0 }, pfx: { req: 0, ok: 0, empty: 0, fail: 0, excl: 0 } }, v));
+    const exclBy = {};            // «только эта структура» одинаково у всех агентов строки — берём максимум
+    (S.summary_by_structure || []).forEach(r => {
+        const ps = parseStruct(r.structure); if (!ps || !out[ps.tag] || !out[ps.tag][ps.side]) return;
+        const o = out[ps.tag][ps.side];
+        o.req += r.requests || 0; o.ok += r.ok || 0; o.empty += r.empty || 0; o.fail += (r.failed || 0) + (r.rate_limit || 0);
+        const k = ps.side + '|' + ps.tag + '|' + r.type + '|' + r.structure;
+        exclBy[k] = Math.max(exclBy[k] || 0, r.exclusive_any_agent || 0);
+    });
+    Object.entries(exclBy).forEach(([k, v]) => { const [side, tag] = k.split('|'); out[tag][side].excl += v; });
+    return Object.values(out);
+}
+function sidesCard(){
+    const V = variantStats(); if (!V.length) return '';
+    const t = { sfx: { req: 0, ok: 0, excl: 0 }, pfx: { req: 0, ok: 0, excl: 0 } };
+    V.forEach(v => ['sfx', 'pfx'].forEach(sd => { t[sd].req += v[sd].req; t[sd].ok += v[sd].ok; t[sd].excl += v[sd].excl; }));
+    const an = S.analysis || {};
+    return `<div class="card"><h3>Сломанные варианты: ${fmt(V.length)} (пропущено: ${Object.entries(an.variants_skipped || {}).map(([k, c]) => esc(k) + ' ' + c).join(', ') || 'нет'})</h3>
+      <div class="hint">Варианты — из блока поломок инфикса, без тех, что уже шли через карту суффикса. По группам: ${Object.entries(an.variants_by_group || {}).map(([g, c]) => esc(g) + ' ' + c).join(' · ')}. Подробно — вкладка «Варианты».</div>
+      <table class="t"><thead><tr><th>Сторона</th><th class="num">Запросов</th><th class="num">С ключами</th><th>Доля с ключами</th><th class="num">Ключей только от одной связки</th></tr></thead><tbody>
+      ${[['sfx', 'после варианта (базовый набор суффикса)'], ['pfx', 'перед вариантом (базовый набор префикса)']].map(([sd, nm]) => `<tr><td>${nm}</td><td class="num">${fmt(t[sd].req)}</td><td class="num">${fmt(t[sd].ok)}</td><td class="bar-cell"><i style="width:${t[sd].req ? t[sd].ok * 100 / t[sd].req : 0}%"></i><span>${pct(t[sd].ok, t[sd].req)}</span></td><td class="num"><b>${fmt(t[sd].excl)}</b></td></tr>`).join('')}
+      </tbody></table></div>`;
+}
+function renderVariants(p){
+    if (!p) return;
+    let V = variantStats();
+    const groups = [...new Set(V.map(v => v.group))];
+    if (varGroup) V = V.filter(v => v.group === varGroup);
+    const X = VX && VX.byVar;
+    const key = v => varSort === 'excl' ? v.sfx.excl + v.pfx.excl : varSort === 'ok' ? v.sfx.ok + v.pfx.ok
+        : varSort === 'keys' && X ? (X[v.tag] || {}).keys || 0 : varSort === 'only' && X ? (X[v.tag] || {}).only || 0 : -v.i;
+    V = V.slice().sort((a, b) => key(b) - key(a));
+    const gTot = {}; variantStats().forEach(v => { const g = gTot[v.group] = gTot[v.group] || { n: 0, req: 0, ok: 0, excl: 0 }; g.n++; ['sfx', 'pfx'].forEach(sd => { g.req += v[sd].req; g.ok += v[sd].ok; g.excl += v[sd].excl; }); });
+    const exact = VX ? `<div class="mini">
+        <div class="stat"><div class="stat-val">${fmt(VX.keys)}</div><div class="stat-lbl">Ключей в файле</div></div>
+        <div class="stat"><div class="stat-val">${fmt(VX.bySide.sfx_only)}</div><div class="stat-lbl">Только после варианта</div></div>
+        <div class="stat"><div class="stat-val">${fmt(VX.bySide.pfx_only)}</div><div class="stat-lbl">Только перед вариантом</div></div>
+        <div class="stat"><div class="stat-val">${fmt(VX.bySide.both)}</div><div class="stat-lbl">С обеих сторон</div></div>
+        <div class="stat"><div class="stat-val">${fmt(VX.oneVar)}</div><div class="stat-lbl">Ключей только от одного варианта</div></div>
+      </div>` : '';
+    p.innerHTML = `
+    <div class="card"><h3>Группы поломок</h3>
+      <div class="hint">Клик по строке — показать только эту группу. «Ключей только от одной связки» — ключи, которые вернула одна структура варианта и больше ни одна структура прогона (тот же запрос у другого агента чужим не считается); у варианта это нижняя граница его уникальных ключей. Точно по вариантам — кнопка «Точный подсчёт» ниже.</div>
+      <table class="t"><thead><tr><th>Группа</th><th class="num">Вариантов</th><th class="num">Запросов</th><th class="num">С ключами</th><th>Доля с ключами</th><th class="num">Ключей только от одной связки</th>${VX ? '<th class="num">Ключей только от этой группы</th>' : ''}</tr></thead><tbody>
+      ${Object.entries(gTot).sort((a, b) => b[1].excl - a[1].excl).map(([g, t]) => `<tr class="click${varGroup === g ? ' sel' : ''}" data-g="${esc(g)}" onclick="varGroup=(varGroup===this.dataset.g?'':this.dataset.g);renderVariants(pane('var'))"><td><b>${esc(g)}</b></td><td class="num">${fmt(t.n)}</td><td class="num">${fmt(t.req)}</td><td class="num">${fmt(t.ok)}</td><td class="bar-cell"><i style="width:${t.req ? t.ok * 100 / t.req : 0}%"></i><span>${pct(t.ok, t.req)}</span></td><td class="num"><b>${fmt(t.excl)}</b></td>${VX ? `<td class="num">${fmt((VX.byGroup[g] || 0))}</td>` : ''}</tr>`).join('')}
+      </tbody></table></div>
+    <div class="card"><h3>Варианты${varGroup ? ' группы ' + esc(varGroup) + ` <button class="btn-xs" onclick="varGroup='';renderVariants(pane('var'))">✕</button>` : ''}</h3>
+      <div class="filters">
+        <select onchange="varSort=this.value;renderVariants(pane('var'))">${[['excl', 'по ключам только от одной связки'], ['ok', 'по ответам с ключами'], ['keys', 'по ключам варианта (точно)'], ['only', 'по ключам только этого варианта (точно)'], ['i', 'по порядку в карте']].map(([k, nm]) => `<option value="${k}"${varSort === k ? ' selected' : ''}>Сортировка: ${nm}</option>`).join('')}</select>
+        <button class="btn-xs" id="vxBtn" onclick="exactVariants()">🧮 Точный подсчёт по файлу ключей</button>
+        <span class="f-count" id="vxMsg">${VX ? `посчитано по ${fmt(VX.lines)} ключам файла` : 'файл ключей с источниками скачивается с сервера (десятки МБ) и разбирается в браузере'}</span>
+        <button class="btn-xs" onclick="exportVariantsCSV()">📥 CSV</button>
+      </div>
+      ${exact}
+      <div class="scroll"><table class="t"><thead><tr><th class="num">№</th><th>Группа</th><th>Вид</th><th>Тег</th><th>Строка варианта</th>
+        <th class="num">После: запросов</th><th class="num">с ключами</th><th class="num">от одной связки</th>
+        <th class="num">Перед: запросов</th><th class="num">с ключами</th><th class="num">от одной связки</th>
+        ${VX ? '<th class="num">Ключей варианта</th><th class="num">Только этот вариант</th><th class="num">из них после</th><th class="num">из них перед</th>' : ''}<th></th></tr></thead><tbody>
+      ${V.map(v => { const x = X ? (X[v.tag] || { keys: 0, only: 0, only_sfx: 0, only_pfx: 0 }) : null; return `<tr>
+        <td class="num">${v.i}</td><td>${esc(v.group)}</td><td class="mono">${esc(v.kind)}</td><td class="mono">${esc(v.tag)}</td><td><span class="qs">${esc(v.text)}</span></td>
+        <td class="num">${fmt(v.sfx.req)}</td><td class="num">${fmt(v.sfx.ok)}</td><td class="num"><b>${fmt(v.sfx.excl)}</b></td>
+        <td class="num">${fmt(v.pfx.req)}</td><td class="num">${fmt(v.pfx.ok)}</td><td class="num"><b>${fmt(v.pfx.excl)}</b></td>
+        ${x ? `<td class="num">${fmt(x.keys)}</td><td class="num"><b>${fmt(x.only)}</b></td><td class="num">${fmt(x.only_sfx)}</td><td class="num">${fmt(x.only_pfx)}</td>` : ''}
+        <td><button class="btn-xs" onclick="trF={agent:'',suffix_type:'',structure:'',status:'ok',q:'',kw:'',side:'',vtag:'${esc(v.tag)}'};trRows=[];trMeta=null;showTab('trc');traceSearch(0)">трейс</button></td></tr>`; }).join('') || '<tr><td colspan="16"><div class="empty-msg">Нет вариантов</div></td></tr>'}
+      </tbody></table></div></div>`;
+}
+async function exactVariants(){
+    if (!runId){ alert('Нет прогона'); return; }
+    const btn = $('vxBtn'); if (btn) btn.disabled = true;
+    const msg = t => { const m = $('vxMsg'); if (m) m.textContent = t; };
+    try {
+        if (typeof DecompressionStream === 'undefined') throw new Error('браузер не умеет распаковывать gzip (нужен свежий Chrome)');
+        msg('скачиваю файл ключей…');
+        const res = await api(BASE + '/file', { run_id: runId, name: 'keywords' }, true);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const reader = res.body.pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TextDecoderStream()).getReader();
+        const VL = (S.analysis || {}).variant_list || [], groupOf = {}; VL.forEach(v => groupOf[v.tag] = v.group);
+        const byVar = {}, byGroup = {}, bySide = { sfx_only: 0, pfx_only: 0, both: 0 };
+        let buf = '', lines = 0, oneVar = 0;
+        const one = line => {
+            if (!line.trim()) return;
+            const k = JSON.parse(line); lines++;
+            const tags = new Set(), sides = new Set(), tagSides = {};
+            (k.sources || []).forEach(s => { if (!s.seed_variant) return; tags.add(s.seed_variant); sides.add(s.side); (tagSides[s.seed_variant] = tagSides[s.seed_variant] || new Set()).add(s.side); });
+            tags.forEach(t => { const x = byVar[t] = byVar[t] || { keys: 0, only: 0, only_sfx: 0, only_pfx: 0 }; x.keys++; });
+            if (tags.size === 1){
+                const t = [...tags][0], x = byVar[t], sd = tagSides[t]; x.only++; oneVar++;
+                if (sd.size === 1) x[sd.has('sfx') ? 'only_sfx' : 'only_pfx']++;
+            }
+            const gs = new Set([...tags].map(t => groupOf[t])); if (gs.size === 1){ const g = [...gs][0]; byGroup[g] = (byGroup[g] || 0) + 1; }
+            if (sides.size === 2) bySide.both++; else if (sides.has('sfx')) bySide.sfx_only++; else if (sides.has('pfx')) bySide.pfx_only++;
+        };
+        for (;;){
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += value;
+            let i; while ((i = buf.indexOf('\n')) >= 0){ one(buf.slice(0, i)); buf = buf.slice(i + 1); }
+            if (lines % 2000 < 50) msg(`разбираю… ${fmt(lines)} ключей`);
+        }
+        one(buf);
+        VX = { byVar, byGroup, bySide, keys: lines, lines, oneVar };
+        renderVariants(pane('var'));
+    } catch(e){ msg('❌ ' + e.message); if (btn) btn.disabled = false; }
+}
+function exportVariantsCSV(){
+    const X = VX && VX.byVar;
+    const head = ['№', 'Группа', 'Вид', 'Тег', 'Строка варианта', 'После: запросов', 'После: с ключами', 'После: от одной связки', 'Перед: запросов', 'Перед: с ключами', 'Перед: от одной связки'].concat(X ? ['Ключей варианта', 'Только этот вариант', 'из них после', 'из них перед'] : []);
+    dl(toCSV([head].concat(variantStats().map(v => { const x = X ? (X[v.tag] || { keys: 0, only: 0, only_sfx: 0, only_pfx: 0 }) : null;
+        return [v.i, v.group, v.kind, v.tag, v.text, v.sfx.req, v.sfx.ok, v.sfx.excl, v.pfx.req, v.pfx.ok, v.pfx.excl].concat(x ? [x.keys, x.only, x.only_sfx, x.only_pfx] : []); }))),
+        'text/csv', `missed_en_variants_${S.run_id || Date.now()}.csv`);
+}
+
+// ───────── Очередь ─────────
+let queueTimer = null;
+async function openQueue(){
+    const c = $('queueCard'); c.classList.remove('hidden');
+    c.innerHTML = '<div class="empty-msg"><span class="spinner" style="width:14px;height:14px;border-width:2px;"></span> читаю очередь…</div>';
+    if (queueTimer) clearInterval(queueTimer);
+    await drawQueue(); queueTimer = setInterval(drawQueue, 30000);
+}
+function closeQueue(){ if (queueTimer) clearInterval(queueTimer); queueTimer = null; $('queueCard').classList.add('hidden'); }
+async function drawQueue(){
+    const c = $('queueCard');
+    let b;
+    try { b = await api(BASE + '/batch/status', {}); }
+    catch(e){ c.innerHTML = `<div class="empty-msg" style="color:#c00;">❌ ${esc(e.message)}</div>`; return; }
+    if (!b || !b.items){ c.innerHTML = `<div class="empty-msg">Очередей ещё не было</div><button class="btn-xs" onclick="closeQueue()">Закрыть</button>`; return; }
+    const R = b.run && b.run.progress ? b.run.progress : null;
+    let tq = 0, tf = 0, tk = 0, tm = 0;
+    const rows = b.items.map((it, i) => {
+        const a = (it.attempts || [])[(it.attempts || []).length - 1] || {};
+        if (it.status === 'done'){ tq += a.total_queries || 0; tf += a.fails || 0; tk += a.keys || 0; tm += a.minutes || 0; }
+        const st = it.status === 'done' ? '<span style="color:#059669;">✅ готов</span>' : it.status === 'running' ? '<span class="spinner" style="width:11px;height:11px;border-width:2px;vertical-align:middle;"></span> идёт' : esc(it.status);
+        const live = it.status === 'running' && R ? `${fmt(R.recorded)} / ${fmt(R.planned)} · ${esc(R.stage || '')}` : fmt(a.total_queries);
+        return `<tr><td class="num">${i + 1}</td><td>${esc(it.seed)}</td><td>${st}</td><td class="num">${live}</td>
+          <td class="num">${a.fail_pct != null ? a.fail_pct + ' %' : '—'}</td><td class="num">${fmt(a.keys)}</td><td class="num">${a.minutes != null ? a.minutes : '—'}</td>
+          <td class="num">${a.dead_ips ? `<span class="bad">${a.dead_ips}</span>` : (a.dead_ips === 0 ? 0 : '—')}</td>
+          <td>${it.run_id ? `<button class="btn-xs" onclick="openRun('${esc(it.run_id)}')">открыть</button>` : ''}</td></tr>`;
+    }).join('');
+    c.innerHTML = `<h3 style="display:flex;justify-content:space-between;align-items:center;">Очередь ${esc(b.batch_id)} · ${esc(b.status)} · готово ${fmt(b.done)} из ${fmt(b.total)}
+        <span><button class="btn-xs" onclick="drawQueue()">↻</button> <button class="btn-xs" onclick="closeQueue()">Закрыть</button></span></h3>
+      <div class="hint">Темп ${esc((b.pace || []).join('–'))} с, чувствительных адресов на 0,55: ${fmt(Object.keys(b.ip_levels || {}).length)}. Пройдено: ${fmt(tq)} запросов, сбоев ${pct(tf, tq)}, ключей после дедупликации внутри сидов ${fmt(tk)}, ${tm.toFixed(1)} мин. Обновляется раз в 30 с.${R && R.dead_ips && Object.keys(R.dead_ips).length ? ` <span class="bad">В идущем прогоне выведены: ${Object.entries(R.dead_ips).map(([ip, d]) => esc(ip) + ' (' + esc(d.last_status || '') + ')').join(', ')}</span>` : ''}</div>
+      <div class="scroll"><table class="t"><thead><tr><th class="num">№</th><th>Сид</th><th>Статус</th><th class="num">Запросов</th><th class="num">Сбоев</th><th class="num">Ключей</th><th class="num">Минут</th><th class="num">Выведено адресов</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 // ───────── старт страницы ─────────
@@ -827,7 +979,7 @@ async function downloadRunFile(name){
     if (SERVED) $('btnLocal').classList.add('hidden');
     $('seed').addEventListener('keypress', e => { if (e.key === 'Enter') runParser(); });
     $('runIdInput').addEventListener('keypress', e => { if (e.key === 'Enter') openRun(); });
-    let last = ''; try { last = localStorage.getItem('infix_en_run') || ''; } catch(e){}
+    let last = ''; try { last = localStorage.getItem('missed_en_run') || ''; } catch(e){}
     if (last) $('runIdInput').value = last;
 })();
 </script>
