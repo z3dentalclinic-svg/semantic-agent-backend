@@ -146,6 +146,14 @@ try:
 except Exception as _missed_en_err:  # noqa: BLE001
     print(f"[missed-map-en] не подключён: {_missed_en_err!r}")
 
+# ═══ KEYCHECK EN (проверка ключей на «живость»): /api/keycheck-en/job, /keys, /start, /status, /stop, /result, /jobs ═══
+# Отдельный модуль (решение Andrew 09.12.2026): парсеры не меняются, своя папка заданий. Сбой импорта — только лог.
+try:
+    from parser.keycheck_endpoint_en import register_keycheck_en_endpoint
+    register_keycheck_en_endpoint(app)
+except Exception as _keycheck_en_err:  # noqa: BLE001
+    print(f"[keycheck-en] не подключён: {_keycheck_en_err!r}")
+
 # ═══ PREFIX MAP PARSER v1.0 ═══
 register_prefix_endpoint(app)
 
