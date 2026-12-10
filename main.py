@@ -154,6 +154,14 @@ try:
 except Exception as _keycheck_en_err:  # noqa: BLE001
     print(f"[keycheck-en] не подключён: {_keycheck_en_err!r}")
 
+# ═══ LMSCORE EN (матрица GPT-2 как математический признак склейки): /api/lmscore-en/status, /load, /score ═══
+# Отдельный модуль (решение Andrew 10.12.2026): модель на нашем сервере, без вопросов модели. Сбой импорта — только лог.
+try:
+    from parser.lmscore_endpoint_en import register_lmscore_en_endpoint
+    register_lmscore_en_endpoint(app)
+except Exception as _lmscore_en_err:  # noqa: BLE001
+    print(f"[lmscore-en] не подключён: {_lmscore_en_err!r}")
+
 # ═══ PREFIX MAP PARSER v1.0 ═══
 register_prefix_endpoint(app)
 
