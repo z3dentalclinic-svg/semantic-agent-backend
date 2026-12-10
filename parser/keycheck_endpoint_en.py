@@ -43,8 +43,9 @@ from parser.keycheck_en import (KEYCHECK_BUILD, ladder, corrected_forms, seed_va
 from parser.missed_parser_en import MissedParserEN, PARSER_BUILD
 from parser.missed_generator_en import MissedQueryEN, SeedAnalysis
 
+# ENDPOINT_BUILD = "keycheck_endpoint_en_0.2"   # ← до 10.12.2026 (без очереди заданий)
 # ENDPOINT_BUILD = "keycheck_endpoint_en_0.1"   # ← до 09.12.2026 23:10 (ключ живой по первому шагу)
-ENDPOINT_BUILD = "keycheck_endpoint_en_0.2"
+ENDPOINT_BUILD = "keycheck_endpoint_en_0.3"
 DEFAULT_AGENTS = ("chrome", "firefox", "gws-wiz")
 BASE_AGENTS = ("chrome", "firefox")          # агенты карты; остальные идут как доп. агенты парсера
 DEFAULT_MAX_STEPS = 40
@@ -110,6 +111,63 @@ def _tempo() -> dict:
 # ── задание ────────────────────────────────────────────────────────────
 
 _state: Dict[str, dict] = {"task": None, "job_id": None, "stop": False, "progress": {}}
+
+# v0.3 (10.12.2026, проверка по 16 сидам): очередь заданий — после конца задания сервер сам запускает следующее.
+# Задание с остановкой по сбоям или с ошибкой ставит очередь на паузу (дальше не идёт без команды).
+_queue: Dict[str, object] = {"items": [], "agents": None, "max_steps": None, "paused": None, "done": [], "waiter": None}
+
+
+def _queue_path() -> str:
+    return os.path.join(_runs_dir(), "_queue.json")
+
+
+def _queue_save() -> None:
+    try:
+        _save_json(_queue_path(), {k: v for k, v in _queue.items() if k != "waiter"})
+    except Exception:
+        pass
+
+
+def _queue_next() -> None:
+    """Запустить следующее задание очереди; пул занят парсером — повторить через минуту."""
+    if _state["task"] is not None or _queue["paused"] or not _queue["items"]:
+        return
+    if _pool_busy():
+        async def _later():
+            await asyncio.sleep(60)
+            _queue["waiter"] = None
+            _queue_next()
+        if _queue["waiter"] is None:
+            _queue["waiter"] = asyncio.create_task(_later())
+        return
+    jid = _queue["items"].pop(0)
+    try:
+        job = _load_job(jid)
+    except Exception:
+        _queue["done"].append({"job_id": jid, "status": "нет такого задания"})
+        _queue_save()
+        return _queue_next()
+    if not job.get("keys") or job.get("status") != "new":
+        _queue["done"].append({"job_id": jid, "status": f"пропущено: {job.get('status')}, ключей {job.get('keys')}"})
+        _queue_save()
+        return _queue_next()
+    _state.update(job_id=jid, stop=False, progress={})
+    _state["task"] = asyncio.create_task(_run_job(jid, tuple(_queue["agents"] or DEFAULT_AGENTS),
+                                                  int(_queue["max_steps"] or DEFAULT_MAX_STEPS)))
+    _queue_save()
+
+
+def _queue_after(job: dict) -> None:
+    """Вызывается в конце задания: записать итог и пойти дальше (или встать на паузу)."""
+    if not (_queue["items"] or _queue["done"]):
+        return
+    _queue["done"].append({"job_id": job.get("job_id"), "status": job.get("status"), "counts": job.get("counts")})
+    if job.get("status") in ("aborted", "error"):
+        _queue["paused"] = f"{job.get('job_id')}: {job.get('status')} — {job.get('error')}"
+    elif job.get("status") == "stopped":
+        _queue["paused"] = f"{job.get('job_id')}: остановлено командой"
+    _queue_save()
+    _queue_next()
 
 
 def _now() -> str:
@@ -385,6 +443,7 @@ async def _run_job(job_id: str, agents: tuple, max_steps: int):
         job["counts"] = _counts2(res)
         _save_json(os.path.join(d, "job.json"), job)
         _state.update(task=None, stop=False)
+        _queue_after(job)
 
 
 def _counts2(res: dict) -> dict:
@@ -414,7 +473,11 @@ def register_keycheck_en_endpoint(app):
         seed = norm(body.get("seed") or "")
         if not seed:
             return JSONResponse({"status": "error", "error": "нужен seed"}, status_code=400)
-        job_id = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + "-".join(seed.split())[:40]
+        base = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + "-".join(seed.split())[:40]
+        job_id, n = base, 1
+        while os.path.exists(os.path.join(_job_dir(job_id), "job.json")):   # то же время и сид — не затирать
+            n += 1
+            job_id = f"{base}-{n}"
         d = _job_dir(job_id)
         os.makedirs(d, exist_ok=True)
         job = {"job_id": job_id, "seed": seed, "name": body.get("name") or "", "created_at": _now(),
@@ -492,6 +555,33 @@ def register_keycheck_en_endpoint(app):
             except Exception:
                 pass
         return out
+
+    @app.get("/api/keycheck-en/queue")
+    async def keycheck_queue(job_ids: str = Query(..., description="Задания через запятую, по порядку"),
+                             agents: str = Query(",".join(DEFAULT_AGENTS)),
+                             max_steps: int = Query(DEFAULT_MAX_STEPS, ge=1, le=200)):
+        ids = [x.strip() for x in job_ids.split(",") if x.strip()]
+        bad = [j for j in ids if not os.path.exists(os.path.join(_job_dir(j), "job.json"))]
+        if bad:
+            return JSONResponse({"status": "error", "error": "нет таких заданий", "job_ids": bad}, status_code=404)
+        _queue.update(items=[j for j in _queue["items"] if j not in ids] + ids, paused=None,
+                      agents=[a.strip() for a in agents.split(",") if a.strip()], max_steps=max_steps)
+        _queue_save()
+        _queue_next()
+        return {"status": "ok", "running": _state["job_id"] if _state["task"] is not None else None,
+                "queue": _queue["items"]}
+
+    @app.get("/api/keycheck-en/queue/status")
+    async def keycheck_queue_status():
+        return {"running": _state["job_id"] if _state["task"] is not None else None, "queue": _queue["items"],
+                "paused": _queue["paused"], "done": _queue["done"], "waiting_pool": _queue["waiter"] is not None}
+
+    @app.get("/api/keycheck-en/queue/clear")
+    async def keycheck_queue_clear():
+        n = len(_queue["items"])
+        _queue["items"] = []
+        _queue_save()
+        return {"status": "ok", "removed": n, "note": "идущее задание не остановлено (для этого /stop)"}
 
     @app.get("/api/keycheck-en/stop")
     async def keycheck_stop():
