@@ -35,7 +35,8 @@ import httpx
 
 from parser.keycheck_en import ladder, word_steps, seed_variants, seed_tokens, corrected_forms, verdict_for, norm
 
-GOLDCHECK_BUILD = "goldcheck_en_0.1"
+# GOLDCHECK_BUILD = "goldcheck_en_0.1"   # ← до 12.12.2026 02:00 (только «каждое слово», все слова)
+GOLDCHECK_BUILD = "goldcheck_en_0.2"
 
 GOOGLE_AGENTS = ("chrome", "firefox", "gws-wiz", "safari", "opera", "chrome-omni", "chrome-phone")
 BING_AGENTS = {"bing": "en-IE", "bing-us": "en-US"}
@@ -95,7 +96,7 @@ class _Fetcher:
             except Exception:
                 pass
 
-    async def one(self, agent: str, query: str, cp: int) -> dict:
+    async def one(self, agent: str, query: str, cp: int, country: str = "") -> dict:
         """→ {"status": ok|empty|fail, "results": [...], "meta": [[тип, подтипы, релевантность], …]}"""
         last = "fail"
         for _ in range(MAX_TRIES):
@@ -108,8 +109,10 @@ class _Fetcher:
                         r = await c.get("https://www.bing.com/osjson.aspx",
                                         params={"query": query, "market": BING_AGENTS[agent]},
                                         headers={"User-Agent": BING_UA, "Accept-Language": "en"}, timeout=10.0)
-                        st = "ok" if r.status_code == 200 else f"http_{r.status_code}"
-                        res = parse_bing(r.text) if r.status_code == 200 else None
+                        # st = "ok" if r.status_code == 200 else f"http_{r.status_code}"   # v0.1: 204 считался сбоем
+                        # res = parse_bing(r.text) if r.status_code == 200 else None
+                        st = "ok" if r.status_code in (200, 204) else f"http_{r.status_code}"
+                        res = (parse_bing(r.text) if r.status_code == 200 else []) if st == "ok" else None
                         if res is None and st == "ok":
                             st = "parse_error"
                     except Exception as e:                       # noqa: BLE001
@@ -120,7 +123,7 @@ class _Fetcher:
                     last = st
                     continue
                 client, fam, params = _wire(agent)
-                res, st, _code = await self.sp.fetch_suggestions_ex(query, "", "en", c, client, cp,
+                res, st, _code = await self.sp.fetch_suggestions_ex(query, country, "en", c, client, cp,
                                                                     extra_params=params or None, ua_family=fam)
                 self.stats[f"{agent}:{st}"] = self.stats.get(f"{agent}:{st}", 0) + 1
                 if st in ("ok", "empty"):
@@ -137,12 +140,22 @@ def _hit_meta(key_forms: List[str], results: List[str], meta: list):
     return {"type": None, "subtypes": None}
 
 
-async def check_key(f: _Fetcher, key: str, seed: str, agent: str, stok: set, variants: List[str]) -> dict:
+def _short(w: str) -> bool:
+    t = "".join(ch for ch in w if ch.isalnum())
+    return len(t) <= 2 or t.isdigit()
+
+
+async def check_key(f: _Fetcher, key: str, seed: str, agent: str, stok: set, variants: List[str],
+                    skip_short: bool = True) -> dict:
     """Проверка одного ключа одним агентом по правилу «каждое слово». Слова идут параллельно, шаги — по порядку."""
     corr = corrected_forms(key, seed, variants)
     forms = [norm(key)] + corr
     plan = word_steps(key, stok)
     words = norm(key).split()
+    # v0.2: слова из 1–2 знаков и числа отдельно не проверяются (номер модели, «i», «a», «to»): без них Google
+    # ключ не достроит никогда, их подтверждают соседние слова. Было (v0.1): проверялись все слова, кроме сида.
+    if skip_short:
+        plan = {wi: st for wi, st in plan.items() if not _short(words[wi])}
 
     async def word(steps) -> dict:
         sent, fails = 0, 0
@@ -173,8 +186,58 @@ async def check_key(f: _Fetcher, key: str, seed: str, agent: str, stok: set, var
             "types": types, "sent": sum(r["sent"] for r in res)}
 
 
+def prefix_steps(key: str) -> List[str]:
+    """v0.2 «естественный набор» (совет ChatGPT 12.12): ключ печатается слева направо, как человек;
+    на каждом слове — пробел после предыдущего, 1 буква, 2 буквы, половина слова. Ничего не вставляем."""
+    w = norm(key).split()
+    out: List[str] = []
+    for j in range(1, len(w)):
+        left = " ".join(w[:j])
+        nxt = w[j]
+        cands = [left + " "] + [left + " " + nxt[:k] for k in (1, 2, max(3, len(nxt) // 2), len(nxt) - 1) if 0 < k < len(nxt)]
+        for c in cands:
+            if c not in out and len(c) < len(norm(key)):
+                out.append(c)
+    return out
+
+
+async def prefix_recovery(f: _Fetcher, key: str, agent: str) -> dict:
+    """С какой доли набранного ключа Google впервые показывает его целиком (и на какой позиции, с каким типом).
+    → {"found": bool, "frac": доля символов, "pos": позиция 1…, "type", "subtypes", "sent"}"""
+    k = norm(key)
+    sent = 0
+    for q in prefix_steps(k):
+        r = await f.one(agent, q, len(q))
+        sent += 1
+        if r["status"] == "fail":
+            continue
+        rs = [norm(x) for x in r["results"]]
+        if k in rs:
+            i = rs.index(k)
+            m = r["meta"][i] if i < len(r["meta"]) else None
+            return {"found": True, "frac": round(len(q.rstrip()) / len(k), 3), "prefix": q, "pos": i + 1,
+                    "type": m[0] if m else None, "subtypes": m[1] if m else None, "sent": sent}
+    return {"found": False, "sent": sent}
+
+
+async def space_probe(f: _Fetcher, key: str, agent: str) -> dict:
+    """Ключ + пробел (совет Gemini 12.12): живой ключ — сам по себе основа для продолжений.
+    → {"exact": есть ли сам ключ, "ext": сколько подсказок продолжают ключ, "n": всего подсказок, "type": тип ключа}"""
+    k = norm(key)
+    q = k + " "
+    r = await f.one(agent, q, len(q))
+    rs = [norm(x) for x in r["results"]]
+    ext = sum(1 for x in rs if x.startswith(k + " "))
+    t = None
+    if k in rs:
+        i = rs.index(k)
+        t = (r["meta"][i] if i < len(r["meta"]) else [None])[0]
+    return {"status": r["status"], "exact": k in rs, "ext": ext, "n": len(rs), "type": t}
+
+
 async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List[Optional[str]],
-                        progress: Optional[dict] = None, stop: Optional[dict] = None) -> dict:
+                        progress: Optional[dict] = None, stop: Optional[dict] = None,
+                        modes: tuple = ("everyword",)) -> dict:
     variants = seed_variants(seed)
     stok = seed_tokens(seed, variants)
     f = _Fetcher(proxies)
@@ -188,7 +251,14 @@ async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List
             if stop and stop.get("stop"):
                 return
             try:
-                out[k][a] = await check_key(f, k, seed, a, stok, variants)
+                if "everyword" in modes:
+                    out[k][a] = await check_key(f, k, seed, a, stok, variants)
+                else:
+                    out[k][a] = {}
+                if "prefix" in modes and a in GOOGLE_AGENTS:
+                    out[k][a]["prefix"] = await prefix_recovery(f, k, a)
+                if "space" in modes:
+                    out[k][a]["space"] = await space_probe(f, k, a)
             except Exception as e:                          # noqa: BLE001
                 out[k][a] = {"verdict": "error", "error": repr(e)}
             done += 1
@@ -211,5 +281,5 @@ async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List
         summary[k] = {"google_live": g, "bing_live": b, "google_types": gt,
                       "google_checked": [a for a in per if a in GOOGLE_AGENTS and per[a].get("verdict") != "no_answer"],
                       "bing_checked": [a for a in per if a in BING_AGENTS and per[a].get("verdict") != "no_answer"]}
-    return {"build": GOLDCHECK_BUILD, "seed": seed, "agents": list(agents), "keys": len(keys),
+    return {"build": GOLDCHECK_BUILD, "seed": seed, "agents": list(agents), "modes": list(modes), "keys": len(keys),
             "seconds": round(time.time() - t0, 1), "requests": f.stats, "summary": summary, "detail": out}
