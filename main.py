@@ -1162,6 +1162,31 @@ def _build_l2_5_config(api_key=None):
     return config
 
 
+# rr_0.1 (2026-12-12, открытие стран RU-версии): страна прогона → «Регион поиска» в промптах L2.5 и L3.
+# До этой правки регион в эти конфиги не передавался: L2.5 всегда получал "ua", L3 — «Украина»,
+# при любой выбранной стране (и кластеризация брала регион из l3_stats — тоже «Украина»).
+# Форматы сохранены как были: L2.5 — код страны строчными ("ua"), L3 — название по-русски («Украина»),
+# поэтому прогоны по Украине не меняются ни на символ.
+# Откат: закомментировать вызовы _apply_run_region(...) в apply_filters_traced.
+_COUNTRY_NAMES_RU = {
+    "ua": "Украина", "ru": "Россия", "by": "Беларусь", "kz": "Казахстан", "uz": "Узбекистан",
+    "kg": "Кыргызстан", "tj": "Таджикистан", "tm": "Туркменистан", "az": "Азербайджан",
+    "am": "Армения", "ge": "Грузия", "md": "Молдова", "lt": "Литва", "lv": "Латвия", "ee": "Эстония",
+    "pl": "Польша", "de": "Германия", "il": "Израиль", "us": "США", "gb": "Великобритания", "ie": "Ирландия",
+}
+
+
+def _apply_run_region(cfg25, cfg3, country: str):
+    """Проставляет регион прогона в конфиги L2.5 / L3 (объекты собираются на каждый запрос)."""
+    cc = (country or "").lower().strip()
+    if not cc:
+        return
+    if cfg25 is not None:
+        cfg25.region = cc
+    if cfg3 is not None:
+        cfg3.region = _COUNTRY_NAMES_RU.get(cc, cc.upper())
+
+
 def _run_l25_l3_fork(result: dict, seed: str, cfg25, cfg3):
     """Параллельная вилка L2.5 ∥ L3.
 
@@ -1561,6 +1586,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
         parser.tracer.before_filter("l2_5_filter", _valids_in)
         cfg25 = l2_5_config or _build_l2_5_config()
         cfg = l3_config or _build_l3_config()
+        _apply_run_region(cfg25, cfg, country)   # rr_0.1
 
         result, _fork_wall, _r25, _r3 = _run_l25_l3_fork(result, seed, cfg25, cfg)
         # Сумма _timings должна равняться реальному времени: вилка учитывается один раз
@@ -1622,6 +1648,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
         parser.tracer.before_filter("l2_5_filter", result.get("keywords", []))
         _t0 = time.time()
         cfg25 = l2_5_config or _build_l2_5_config()
+        _apply_run_region(cfg25, None, country)   # rr_0.1
         result = apply_l2_5_filter(
             result,
             seed=seed,
@@ -1668,6 +1695,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
         parser.tracer.before_filter("l3_filter", result.get("keywords_grey", []))
         _t0 = time.time()
         cfg = l3_config or _build_l3_config()
+        _apply_run_region(None, cfg, country)   # rr_0.1
         result = apply_l3_filter(
             result,
             seed=seed,

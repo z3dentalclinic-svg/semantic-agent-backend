@@ -1,0 +1,4452 @@
+{
+ "agriculutural institute area": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ahtme": {
+  "city": "kohtla-järve",
+  "new": "ee",
+  "old": "ru"
+ },
+ "ajapnyak": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "ak-bosogo": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ak-orgo": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "aleksotas": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "almaznyy": {
+  "city": "зверево",
+  "new": "ru",
+  "old": "ua"
+ },
+ "alytus i": {
+  "city": "alytus",
+  "new": "lt",
+  "old": "by"
+ },
+ "amaliai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "anastasino": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "antakalnis": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "arabkir": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "archa-beshik": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "armaniškiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "artyom": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ashe": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "aukštakalnis": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "aukštoji freda": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "aukštutiniai kaniūkai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "autogara": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "avan": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "aviator": {
+  "city": "азов",
+  "new": "ru",
+  "old": "ua"
+ },
+ "awaza": {
+  "city": "türkmenbaşy",
+  "new": "tm",
+  "old": "ru"
+ },
+ "ayutinskiy": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "babry": {
+  "city": "мазыр",
+  "new": "by",
+  "old": "ua"
+ },
+ "badamdar": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "bail": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "bakikhanov": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "bakıxanov": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "balka": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "bayıl": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "bačiūnai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "bağlar": {
+  "city": "mingəçevir",
+  "new": "az",
+  "old": "ru"
+ },
+ "belyshev": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "berberovka": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "beregovoye": {
+  "city": "светлый",
+  "new": "ru",
+  "old": "pl"
+ },
+ "berjozovaja roscha": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "besarabija": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "bibiheybət": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "birutė i": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "birutė ii": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "bogatyanovka": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "bogudoniya": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "borisovka": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "borodinka": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "borovoye": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "botanica": {
+  "city": "chișinău",
+  "new": "md",
+  "old": "ua"
+ },
+ "brodok": {
+  "city": "разумное",
+  "new": "ru",
+  "old": "ua"
+ },
+ "bucuria": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "budjonnogo": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "budriai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "bugultay": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "bujerovca": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "bălţii noi": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "cavadxan": {
+  "city": "gəncə",
+  "new": "az",
+  "old": "ru"
+ },
+ "centras": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "chizhovka": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "cietoksnis": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "ciocana": {
+  "city": "chișinău",
+  "new": "md",
+  "old": "ua"
+ },
+ "căușenii vechi": {
+  "city": "căușeni",
+  "new": "md",
+  "old": "ua"
+ },
+ "dachnyi": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "dainai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "dainava": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "dauniškis": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "davtashen": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "degučiai": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "didždvaris": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "dienvidu rajons": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "dordoi": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "draugystė": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "dubinniki": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "dzelzceļnieks": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "dərnəgül": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "eiguliai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "enesai": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "erebuni": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "esplanāde": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "ezermala": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "fabijoniškės": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "frunze": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "gajoks": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "gas town": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "gegužiai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "geofizica": {
+  "city": "comrat",
+  "new": "md",
+  "old": "ua"
+ },
+ "golubaya bukhta": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "golubaya dacha": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "gorodok stroitelei": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "gorodok stroiteley": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "gričiupis": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "grīva": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "gubernija": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "gytariai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "günəşli": {
+  "city": "mingəçevir",
+  "new": "az",
+  "old": "ru"
+ },
+ "jaunbūve": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "jaunie stropi": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "jaunā forštadte": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "jiesia": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "judovka": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "jugo-zapadnyj": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "julijanava": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "jupatovka": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "justiniškės": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "kalabatka": {
+  "city": "темрюк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kalinino": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kalkūni": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "kalniečiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "kalniukas": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "kampiravat": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "kampirravot": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "kanaker-zeytun": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "karachukhur": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "kareivinės": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "karkasnyi": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "karoliniškės": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "kasperovka": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kasym": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "kaukazas": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "kavkaz": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "kazinka": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kazliškiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "kelechek": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "kenar": {
+  "city": "türkmenbaşy",
+  "new": "tm",
+  "old": "ru"
+ },
+ "khatlape": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "khomutyanovka": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "kirovskiy": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "kirpichnaya slobodka": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "klevtsovskiy": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kolmo": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "kombinat": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kombitsiyevka": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "kompelis": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "kosonogovka": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "krasina": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "krasnolesnyy": {
+  "city": "усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "krasnyi": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "krasnyye kazarmy": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "krašuona": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "kriaučiūnai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "križi": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "kukruse": {
+  "city": "kohtla-järve",
+  "new": "ee",
+  "old": "ru"
+ },
+ "kuļņeva": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "kvietiškis": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "kyzyl-asker": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "laikštė": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "lampėdžiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "lavanda city": {
+  "city": "սևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "lazdynai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "leninsky": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "lepšiai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "lieporiai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "liginiški": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "likhovskoy": {
+  "city": "зверево",
+  "new": "ru",
+  "old": "ua"
+ },
+ "linksmadvaris": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "linkuva": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "lipkany": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "lupoaica": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "magri": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "maironiškiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "makarovka": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "makopse": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "malatia-sebastia": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "malyshevo": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "margiai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "martsevo": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "marva": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "marvelė": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "mashzavod": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "maslovka": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "mayskiy": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "mazie stropi": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "medelynas": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "medical district": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "mefodiyevka": {
+  "city": "новороссийск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "microrayon asanbay": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "microrayon djal": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "mikhaylo-leontyevskiy": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "milikoniai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "milovidovo": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "mokolai": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "molodova": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "murava": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "myasnikovan": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nakhichevan": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "narsiečiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "nartas": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "naugardiškė": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "naujamiestis": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "naujasodis": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "naujininkai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "naujoji vilnia": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "neravai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "nesvetayevskiy": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "new town": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "nihnegnilovsoy": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nikolskoye": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nistreană": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "nizhneye dzhemete": {
+  "city": "анапа",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nizhneye makopse": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nizhnyaya kasperovka": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nor nork": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "nordic": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "nork marash": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "novaya sokolovka": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "novaya zhiznʹ": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "novostroyka": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "novoznamenskiy": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "nubarashen": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "nīderkūni": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "oktyabrskiy": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "olimpiadovka": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "otrozhka": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "pabaigai": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "pabaliai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "pagojys": {
+  "city": "panevėžys",
+  "new": "lt",
+  "old": "by"
+ },
+ "pakartuvės": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "palemonas": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "panemunė": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "panerys": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "parusinka": {
+  "city": "narva",
+  "new": "ee",
+  "old": "ru"
+ },
+ "pashkovskiy": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "pašilaičiai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "pašilė": {
+  "city": "ukmergė",
+  "new": "lt",
+  "old": "by"
+ },
+ "paŭnočny haradok": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "pažaislis": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "pervoe maja": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "pervomayka": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "pervomayskiy": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "peter metalnikov microdistrict": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "petrašiūnai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "piktmiškis": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "pilaitė": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "podgornoe": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "podkletnoe": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "polmon": {
+  "city": "кызыл-кыя",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ponarth": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "popovka": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "pramonė": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "pramonės rajonas": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "pregolskiy": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "prendzeliava": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "pribrezhnyy": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "pridacha": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "pridonskoy": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "privovrazhnyi": {
+  "city": "гуково",
+  "new": "ru",
+  "old": "ua"
+ },
+ "proletarskiy gorodok": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "prostokavshino": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "putinai": {
+  "city": "alytus",
+  "new": "lt",
+  "old": "by"
+ },
+ "pământeni": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "qaraçuxur": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "radio": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "rasos": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "rašė": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "repnoe": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "riscani": {
+  "city": "chișinău",
+  "new": "md",
+  "old": "ua"
+ },
+ "rokai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "rokeliai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "romainiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "rovnoye": {
+  "city": "новопокровская",
+  "new": "ru",
+  "old": "ua"
+ },
+ "rozentova": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "ruhiy-muras": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "russkoye pole": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ruģeļi": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "rîșcani": {
+  "city": "chișinău",
+  "new": "md",
+  "old": "ua"
+ },
+ "rėkyva": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "sadıllı": {
+  "city": "gəncə",
+  "new": "az",
+  "old": "ru"
+ },
+ "salos": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "sambek": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sargėnai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "satul nou": {
+  "city": "ungheni",
+  "new": "md",
+  "old": "ua"
+ },
+ "scimava": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "semilukskiye vyselki": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "senamiestis": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "severniy": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "severnyj": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "severnyy": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "severnyy rudnik": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sevinc": {
+  "city": "gəncə",
+  "new": "az",
+  "old": "ru"
+ },
+ "shengavit": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "sheynovka": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "shilovo": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sholkovyi": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "shubin": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sidorovo-kadamovskiy": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "skaisčiūnai": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "skaruliai": {
+  "city": "jonava",
+  "new": "lt",
+  "old": "by"
+ },
+ "skorodumovka": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "slobozia doamnei": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "smėliai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "smėlis": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "sobacheyevka": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sodai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "sokolovo-kundryuchenskiy": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "solnechnyy": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "solntsedar": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "solovki": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "somovo": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sompa": {
+  "city": "kohtla-järve",
+  "new": "ee",
+  "old": "ru"
+ },
+ "soroca nouă": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "south-east": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "south-west": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "southern": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "sovet-kvadzhe": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sportivny": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "sselki": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "stakhanovka": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "steponiškės": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "sultanaat": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "tabore": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "taloviy": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "tarpučiai": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "tavrovo": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "temernik": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "tenistyj": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "tikhonovka": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "tirkiliškiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "tolshi": {
+  "city": "усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "trakų vokė": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "triobiškiai": {
+  "city": "marijampolė",
+  "new": "lt",
+  "old": "by"
+ },
+ "tsemdolina": {
+  "city": "новороссийск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "tucaneasca": {
+  "city": "comrat",
+  "new": "md",
+  "old": "ua"
+ },
+ "uchkun": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "užkirkis": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "vai": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "vaišvydava": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "vecstropi": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "vecā forštate": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "verduliai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "verkiai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "veršvai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "viduspoguļanka": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "vilijampolė": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "vilkpėdė": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "vipinga": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "viršuliškės": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "vishnyovka": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "vizbuļi": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "vičiūnai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "vyturiai": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "vytėnai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "workers township": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "yachnevo": {
+  "city": "белгород",
+  "new": "ru",
+  "old": "ua"
+ },
+ "yamal": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "yasamal": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "yeni sumqayıt qəsəbəsi": {
+  "city": "sumqayıt",
+  "new": "az",
+  "old": "ru"
+ },
+ "yliškės": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "zadonje": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "zaialpujie": {
+  "city": "comrat",
+  "new": "md",
+  "old": "ua"
+ },
+ "zakrepostnaya slobodka": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "zamostje": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "zapadny": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "zapadnyi": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "zapadnyy": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "zastînca": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "zeynalabdin tağıyev": {
+  "city": "sumqayıt",
+  "new": "az",
+  "old": "ru"
+ },
+ "zheltye peski": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ziemeļu rajons": {
+  "city": "rēzekne",
+  "new": "lv",
+  "old": "ru"
+ },
+ "zmiyovka": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "zokniai": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "zığ": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "ąžuolija": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "čerepova": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "ķīmiķu ciemats": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "şubanı": {
+  "city": "lökbatan",
+  "new": "az",
+  "old": "ru"
+ },
+ "šeškinė": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "šilainiai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "šilinė": {
+  "city": "utena",
+  "new": "lt",
+  "old": "by"
+ },
+ "šimšė": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "šnipiškės": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "žaliakalnis": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "žaliūkės": {
+  "city": "šiauliai",
+  "new": "lt",
+  "old": "by"
+ },
+ "žemoji freda": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "žemutiniai kaniūkai": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "žirmūnai": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "žvėrynas": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "авиагородок": {
+  "city": "батайск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "авіатор": {
+  "city": "азов",
+  "new": "ru",
+  "old": "ua"
+ },
+ "адамкова": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "адамково": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "административный городок": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "азовка": {
+  "city": "бобров",
+  "new": "ru",
+  "old": "ua"
+ },
+ "айгуль-таш": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "айгүл-таш": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ак-босого": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ак-орго": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ак-өргө": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "аксерке": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "акташ": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "алмазний": {
+  "city": "зверево",
+  "new": "ru",
+  "old": "ua"
+ },
+ "алтын-ордо": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "альбрехтове": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "альбрехтово": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "альбрэхтава": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "анастасино": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "антакальнис": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "антакальніс": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "антиповка": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "арабкир": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "аргамач": {
+  "city": "елец",
+  "new": "ru",
+  "old": "ua"
+ },
+ "аркадыя": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "артемгрэс": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "арча-бешик": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "аска-таш": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "аскердик шаар": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "асылбек каримов айылы": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ачапняк": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "ачекей": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "аше": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "аютинский": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "бабри": {
+  "city": "мазыр",
+  "new": "by",
+  "old": "ua"
+ },
+ "бабяковский": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "бадамдар": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "баилово": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "байковский хутор": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "бакиханов": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "баравая": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "безымянная балка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "белявщина": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "берберовка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "бернады": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "берёзовая роща": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "берёзовка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "бирлик": {
+  "city": "нарын",
+  "new": "kg",
+  "old": "ru"
+ },
+ "богатяновка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "богудония": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "болгарстрой": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "борисовка": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "борисівка": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "бородинка": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "бородінка": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "бродок": {
+  "city": "разумное",
+  "new": "ru",
+  "old": "ua"
+ },
+ "бугултай": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "бужеровка": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "букурия": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "буркан": {
+  "city": "кочкор-ата",
+  "new": "kg",
+  "old": "ru"
+ },
+ "бяляўшчына": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "бярнады": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "бярозаўка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "бєлишев": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ваи": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "валатава": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "валынка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "вераси": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "верасы": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "вербенский": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "веркай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "вертолётное поле": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "верхнегниловской": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "верхний тюрк-абад": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "верхняя власовка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "визбули": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "вилкпеде": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "виршулишкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "волотова": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "вулька падгародская": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "вулька подгородская": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "вычулки": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "вычулкі": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "вязовенька": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "вяркяй": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "вясёлкавы": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "вілкпеде": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "віршулішкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "газ городок": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "гаёк": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "голанок": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "голубая бухта": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "голубая дача": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "городок строителей": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "городок энергетиков": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "граевка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "граеўка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "гринёвка": {
+  "city": "белгород",
+  "new": "ru",
+  "old": "ua"
+ },
+ "гузни": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "гузні": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "гуковская шахта": {
+  "city": "гуково",
+  "new": "ru",
+  "old": "ua"
+ },
+ "давташен": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "даниловка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "дарнагюль": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "дачия": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "доломановская слобода": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "дордой": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "достук": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "дп \"строитель\"": {
+  "city": "лабинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "дубинники": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "дуброўка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "дубіннікі": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "дуваново": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "жаман тукум": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "жамчужны": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "жаны достук": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "жаны-чек": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "жаңы достук": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "жаңы-чек": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "жверинас": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "жверінас": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "жилучасток": {
+  "city": "новочеркасск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "жирмунай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "жогорку түрк-абад": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "жёлтые пески": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "завадскі": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "закрепостная слободка": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "залессе": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "западный посёлок": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "заречная промзона": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "зарэчны": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "засосна": {
+  "city": "елец",
+  "new": "ru",
+  "old": "ua"
+ },
+ "застинка": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "застынка": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "зафортечна слобідка": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "заходні": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "західний": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "заялпужье": {
+  "city": "comrat",
+  "new": "md",
+  "old": "ua"
+ },
+ "зжм": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "змиёвка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "йотовка": {
+  "city": "губкин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "кавалёва": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "кавказ": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "казинка": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "казловічы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "калабатка": {
+  "city": "темрюк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "калинино": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "калкуны": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "калыков": {
+  "city": "кызыл-кыя",
+  "new": "kg",
+  "old": "ru"
+ },
+ "каменный карьер": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "кампирават": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "камышевахинский": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "канакер-зейтун": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "капани": {
+  "city": "елец",
+  "new": "ru",
+  "old": "ua"
+ },
+ "кара-дебе": {
+  "city": "кызыл-кыя",
+  "new": "kg",
+  "old": "ru"
+ },
+ "кара-дөбө": {
+  "city": "кызыл-кыя",
+  "new": "kg",
+  "old": "ru"
+ },
+ "карачухур": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "каролинишкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "каролінішкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "касперовка": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "касцюкоўка": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "касым": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "катинбор": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "кацінбор": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "келечек": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "киевка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "кирпичная слободка": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "киселёвка": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "клевцовский": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ковалёво": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "кожевенный кордон": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "кожо": {
+  "city": "кызыл-кыя",
+  "new": "kg",
+  "old": "ru"
+ },
+ "козловичи": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "койсуг": {
+  "city": "батайск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "кокон маала": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "кокон мааласы": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "колме": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "комбициевка": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "конный лужок": {
+  "city": "россошь",
+  "new": "ru",
+  "old": "ua"
+ },
+ "косарки": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "косоноговка": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "костюковка": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "крайнавічы": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "крайновичи": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "крайновичі": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "красичин": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "краснолесный": {
+  "city": "усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "красные казармы": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "красный город-сад": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "красный двор": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "красный маяк": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "красный шахтёр": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "красічын": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "крейда": {
+  "city": "белгород",
+  "new": "ru",
+  "old": "ua"
+ },
+ "крушына": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "кызыл куруучу": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "кызыл-аскер": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "кёк-джар": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "кіеўка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "көк-жар": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "көлмө": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "лаванда сити": {
+  "city": "սևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "лаздинай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "лаздінай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "лебедёвка": {
+  "city": "жлобін",
+  "new": "by",
+  "old": "ua"
+ },
+ "лебядзёўка": {
+  "city": "жлобін",
+  "new": "by",
+  "old": "ua"
+ },
+ "левый берег": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ленгородок": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ленинградский район": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "лес крайник": {
+  "city": "кобрын",
+  "new": "by",
+  "old": "ua"
+ },
+ "лес крайнік": {
+  "city": "кобрын",
+  "new": "by",
+  "old": "ua"
+ },
+ "липкани": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "липканы": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "лиховской": {
+  "city": "зверево",
+  "new": "ru",
+  "old": "ua"
+ },
+ "лиховський": {
+  "city": "зверево",
+  "new": "ru",
+  "old": "ua"
+ },
+ "луги": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "лугі": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "лукьяновка": {
+  "city": "губкин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "лупоайка": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "лысая гара": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "магилат": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "магри": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "мазардын-усту": {
+  "city": "базар-коргон",
+  "new": "kg",
+  "old": "ru"
+ },
+ "макопсе": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "малатия-себастия": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "маловласовский": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "малые верасы": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "малые стропы": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "малышево": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "малыя верасы": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "малі вераси": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "марцево": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "маскоўскі раён": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "масловка": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "матырский": {
+  "city": "грязи",
+  "new": "ru",
+  "old": "ua"
+ },
+ "машчонка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "медицинский городок": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "медыцынскі гарадок": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "мельников луг": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "мельнікаў луг": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "мефодиевка": {
+  "city": "новороссийск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "мефодіївка": {
+  "city": "новороссийск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "мечниково": {
+  "city": "балтийск",
+  "new": "ru",
+  "old": "pl"
+ },
+ "миловидово": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "михайло-леонтьевский": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "моква": {
+  "city": "курск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "молзавод": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "молодово": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "московский район": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "мостозавод": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "мощёнка": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "мсо": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "мурас-ордо": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "мясникован": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "мікрараён усходні": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "мікрараён энергетыкаў": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "міцькі": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "навабеліца": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "науйининкай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "науйойи-вильня": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "науйойї-вільня": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "науйінінкай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "науяместис": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "науяместіс": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "нахичевань": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нахічевань": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "несветаевский": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "несветай": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нефтекачка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нижнегниловской": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нижнее джемете": {
+  "city": "анапа",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нижнее макопсе": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нижний тюрк-абад": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "нижняя власовка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нижняя касперовка": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "николино парк": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нистрянэ": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "новае жыццё": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "новая жизнь": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "новая соколовка": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "нове життя": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "новоазовка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "новобелица": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "новогрэс": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "новое поселение": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "новознаменский": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "новые бельцы": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "новые задворцы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "новые козловичи": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "новые сороки": {
+  "city": "soroca",
+  "new": "md",
+  "old": "ua"
+ },
+ "новый городок": {
+  "city": "новочеркасск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "новый форштадт": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "новыя задворцы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "новыя казловічы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "нор норк": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "норк мараш": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "нубарашен": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "октябрьская шахта": {
+  "city": "гуково",
+  "new": "ru",
+  "old": "ua"
+ },
+ "олимпиадовка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ольшанец": {
+  "city": "елец",
+  "new": "ru",
+  "old": "ua"
+ },
+ "оргулу": {
+  "city": "өзгөн",
+  "new": "kg",
+  "old": "ru"
+ },
+ "ореховая роща": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "павлово": {
+  "city": "балтийск",
+  "new": "ru",
+  "old": "pl"
+ },
+ "падбярэззе": {
+  "city": "кобрын",
+  "new": "by",
+  "old": "ua"
+ },
+ "паджылі": {
+  "city": "кобрын",
+  "new": "by",
+  "old": "ua"
+ },
+ "пажайслис": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "пажайсліс": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "пакроўка": {
+  "city": "салігорск",
+  "new": "by",
+  "old": "ua"
+ },
+ "паран": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "парусинка": {
+  "city": "narva",
+  "new": "ee",
+  "old": "ru"
+ },
+ "пасово": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "пашилайчай": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "пашилайчяй": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "паўднёвы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "паўднёвы усход": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "паўночны гарадок": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "первое мая": {
+  "city": "семилуки",
+  "new": "ru",
+  "old": "ua"
+ },
+ "первомайка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "первомайский посёлок": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "перлинний": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "пески новые": {
+  "city": "бяроза",
+  "new": "by",
+  "old": "ua"
+ },
+ "пески старые": {
+  "city": "бяроза",
+  "new": "by",
+  "old": "ua"
+ },
+ "пескі новыя": {
+  "city": "бяроза",
+  "new": "by",
+  "old": "ua"
+ },
+ "пескі старыя": {
+  "city": "бяроза",
+  "new": "by",
+  "old": "ua"
+ },
+ "песчаный лог": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "пилайте": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "пишпек": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "плоска": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "подберезье": {
+  "city": "кобрын",
+  "new": "by",
+  "old": "ua"
+ },
+ "поджили": {
+  "city": "кобрын",
+  "new": "by",
+  "old": "ua"
+ },
+ "подскельный": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "покровка": {
+  "city": "салігорск",
+  "new": "by",
+  "old": "ua"
+ },
+ "полмон": {
+  "city": "кызыл-кыя",
+  "new": "kg",
+  "old": "ru"
+ },
+ "полубяновка": {
+  "city": "нововоронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "понарт": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "поповка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "поселок лавы": {
+  "city": "елец",
+  "new": "ru",
+  "old": "ua"
+ },
+ "поселок тихий": {
+  "city": "елец",
+  "new": "ru",
+  "old": "ua"
+ },
+ "посёлок гаджи зейналабдин": {
+  "city": "sumqayıt",
+  "new": "az",
+  "old": "ru"
+ },
+ "посёлок кирпичного завода": {
+  "city": "лабинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "прегольский": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "пролетарский городок": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "промзона каменка": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "промзона кирилловская": {
+  "city": "новороссийск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "промзона ковш": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "промзона сельмаш": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "пронькино": {
+  "city": "ярцево",
+  "new": "ru",
+  "old": "by"
+ },
+ "проспект победы": {
+  "city": "курск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "простоквашино": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "пугачова": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "пугачёво": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "пушкарная": {
+  "city": "курск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "пэмынтены": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "південний": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "північний городок": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "рабочий городок": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "рабочий городок ж/м": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "радіо": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "район амалиенау": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "район хуфен": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "раманавічы": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "расос": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "рачевка": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "речица": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "робоче містечко": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ростовская шахта": {
+  "city": "гуково",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ростовский выезд": {
+  "city": "новочеркасск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ругели": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "русское поле": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "руське поле": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "рухий-мурас": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "рыбная деревня": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "рышкановка": {
+  "city": "chișinău",
+  "new": "md",
+  "old": "ua"
+ },
+ "рэчыца": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "с/т \"агроном\"": {
+  "city": "курганинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "с/т \"берёзка\"": {
+  "city": "курганинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "с/т \"весна\"": {
+  "city": "курганинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "с/т \"дружба\"": {
+  "city": "курганинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "с/т \"россиянка\"": {
+  "city": "тихорецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "савино": {
+  "city": "белгород",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сай маала": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "сай мааласы": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "салтыково": {
+  "city": "губкин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "самбек": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "свабодная эканамічная зона брэст": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "свободная экономическая зона брест": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "севастопольский": {
+  "city": "балтийск",
+  "new": "ru",
+  "old": "pl"
+ },
+ "северный городок": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "северный рассвет": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "северный рудник": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "село им. асылбека каримова": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "семилукские выселки": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сжм": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сидорово- кадамовский": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "скелеватский": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "скородумовка": {
+  "city": "каменск-шахтинский",
+  "new": "ru",
+  "old": "ua"
+ },
+ "слобода садки": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "слободзея": {
+  "city": "bălți",
+  "new": "md",
+  "old": "ua"
+ },
+ "слобозия доамней": {
+  "city": "orhei",
+  "new": "md",
+  "old": "ua"
+ },
+ "смагин": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сныткино": {
+  "city": "щигры",
+  "new": "ru",
+  "old": "ua"
+ },
+ "собачеевка": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "собачіївка": {
+  "city": "таганрог",
+  "new": "ru",
+  "old": "ua"
+ },
+ "совет-квадже": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "соколово-кундрюченский": {
+  "city": "новошахтинск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "солдатская слобода": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "солнцедар": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сомово": {
+  "city": "новая усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сомпа": {
+  "city": "kohtla-järve",
+  "new": "ee",
+  "old": "ru"
+ },
+ "сонечны": {
+  "city": "пінск",
+  "new": "by",
+  "old": "ua"
+ },
+ "сонячний": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "соцпосёлок": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "средняя погулянка": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "сселки": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ст «локомотив»": {
+  "city": "тихорецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ст «химмаш»": {
+  "city": "тихорецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "старая мильча": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "старая мільча": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "староазовка": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "старокирпичный": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "старые задворцы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "старые каушаны": {
+  "city": "căușeni",
+  "new": "md",
+  "old": "ua"
+ },
+ "старый город": {
+  "city": "kaunas",
+  "new": "lt",
+  "old": "by"
+ },
+ "старый машмет": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "старый форштадт": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "старыя задворцы": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "стимово": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "стройгородок": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сукачи": {
+  "city": "бяроза",
+  "new": "by",
+  "old": "ua"
+ },
+ "сукачы": {
+  "city": "бяроза",
+  "new": "by",
+  "old": "ua"
+ },
+ "сулин": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сулинский": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сха": {
+  "city": "курск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "схи": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сцімава": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "сырский рудник": {
+  "city": "липецк",
+  "new": "ru",
+  "old": "ua"
+ },
+ "сэз брест": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "таврово": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "тамаша жай": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "темерник": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "тихая поляна": {
+  "city": "краснодар",
+  "new": "ru",
+  "old": "ua"
+ },
+ "тихвинка": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "тихоновка": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "толстый мыс": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "толши": {
+  "city": "усмань",
+  "new": "ru",
+  "old": "ua"
+ },
+ "тонкий мыс": {
+  "city": "геленджик",
+  "new": "ru",
+  "old": "ua"
+ },
+ "трепельный": {
+  "city": "курск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "тришин": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "трышын": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "туканяска": {
+  "city": "comrat",
+  "new": "md",
+  "old": "ua"
+ },
+ "тулку таш": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "туура таш": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "түндүк таң": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "төмөнкү түрк-абад": {
+  "city": "манас",
+  "new": "kg",
+  "old": "ru"
+ },
+ "учкун": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "фабиёнишкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "фабієнішкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "харьковская гора": {
+  "city": "белгород",
+  "new": "ru",
+  "old": "ua"
+ },
+ "хатлапе": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "хбк": {
+  "city": "шахты",
+  "new": "ru",
+  "old": "ua"
+ },
+ "химпосёлок": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "хомутяновка": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "хомутянівка": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "хотунок": {
+  "city": "новочеркасск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "хутор майский": {
+  "city": "разумное",
+  "new": "ru",
+  "old": "ua"
+ },
+ "цегляна слобідка": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "цемдолина": {
+  "city": "новороссийск",
+  "new": "ru",
+  "old": "ua"
+ },
+ "цемзаводская площадка": {
+  "city": "старый оскол",
+  "new": "ru",
+  "old": "ua"
+ },
+ "цэнтр": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "чапаево": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "чапаєве": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "червоні казарми": {
+  "city": "тирасполь",
+  "new": "md",
+  "old": "ua"
+ },
+ "черепово": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "чет-булак": {
+  "city": "баткен",
+  "new": "kg",
+  "old": "ru"
+ },
+ "чкалова": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "чырвоны двор": {
+  "city": "брэст",
+  "new": "by",
+  "old": "ua"
+ },
+ "чырвоны маяк": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "шамшит": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "шахта антрацит": {
+  "city": "гуково",
+  "new": "ru",
+  "old": "ua"
+ },
+ "шведская горка": {
+  "city": "гомель",
+  "new": "by",
+  "old": "ua"
+ },
+ "шебекино поле": {
+  "city": "шебекино",
+  "new": "ru",
+  "old": "ua"
+ },
+ "шейновка": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "шенгавит": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "шешкине": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "шилово": {
+  "city": "воронеж",
+  "new": "ru",
+  "old": "ua"
+ },
+ "шнипишкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "шніпішкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "шовковий": {
+  "city": "бендеры",
+  "new": "md",
+  "old": "ua"
+ },
+ "шхафит": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "щигорчик": {
+  "city": "щигры",
+  "new": "ru",
+  "old": "ua"
+ },
+ "щёткино": {
+  "city": "смоленск",
+  "new": "ru",
+  "old": "by"
+ },
+ "эзермала": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "энесай": {
+  "city": "бишкек",
+  "new": "kg",
+  "old": "ru"
+ },
+ "эребуни": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "юго-западная промзона": {
+  "city": "ростов-на-дону",
+  "new": "ru",
+  "old": "ua"
+ },
+ "юдовка": {
+  "city": "daugavpils",
+  "new": "lv",
+  "old": "by"
+ },
+ "южный парк": {
+  "city": "калининград",
+  "new": "ru",
+  "old": "pl"
+ },
+ "юркин кут": {
+  "city": "красный сулин",
+  "new": "ru",
+  "old": "ua"
+ },
+ "юстинишкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "юстинішкес": {
+  "city": "vilnius",
+  "new": "lt",
+  "old": "by"
+ },
+ "яковлево": {
+  "city": "ярцево",
+  "new": "ru",
+  "old": "by"
+ },
+ "ямал": {
+  "city": "туапсе",
+  "new": "ru",
+  "old": "ua"
+ },
+ "ясамал": {
+  "city": "bakı",
+  "new": "az",
+  "old": "ru"
+ },
+ "ячнево": {
+  "city": "белгород",
+  "new": "ru",
+  "old": "ua"
+ },
+ "աջափնյակ": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "ավան": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "արաբկիր": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "դավթաշեն": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "էրեբունի": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "լավանդա սիթի": {
+  "city": "սևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "մալաթիա-սեբաստիա": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "նոր նորք": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "նորք մարաշ": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "նուբարաշեն": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "շենգավիթ": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ },
+ "քանաքեռ-զեյթուն": {
+  "city": "երևան",
+  "new": "am",
+  "old": "ru"
+ }
+}
