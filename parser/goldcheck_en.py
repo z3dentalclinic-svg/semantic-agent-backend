@@ -36,7 +36,11 @@ import httpx
 from parser.keycheck_en import ladder, word_steps, seed_variants, seed_tokens, corrected_forms, verdict_for, norm
 
 # GOLDCHECK_BUILD = "goldcheck_en_0.1"   # ← до 12.12.2026 02:00 (только «каждое слово», все слова)
-GOLDCHECK_BUILD = "goldcheck_en_0.2"
+# GOLDCHECK_BUILD = "goldcheck_en_0.2"   # ← до 12.12.2026 03:00 (без режима geo)
+GOLDCHECK_BUILD = "goldcheck_en_0.3"
+# v0.3 режим geo: тот же естественный набор (prefix) из трёх «систем отсчёта» — gl=ie, us, gb.
+# Живой запрос из лога не зависит от наблюдателя; склейка «начало + местный хвост» (подтип 671) — зависит.
+GEO_FRAMES = ("ie", "us", "gb")
 
 GOOGLE_AGENTS = ("chrome", "firefox", "gws-wiz", "safari", "opera", "chrome-omni", "chrome-phone")
 BING_AGENTS = {"bing": "en-IE", "bing-us": "en-US"}
@@ -201,13 +205,14 @@ def prefix_steps(key: str) -> List[str]:
     return out
 
 
-async def prefix_recovery(f: _Fetcher, key: str, agent: str) -> dict:
+async def prefix_recovery(f: _Fetcher, key: str, agent: str, country: str = "") -> dict:
     """С какой доли набранного ключа Google впервые показывает его целиком (и на какой позиции, с каким типом).
     → {"found": bool, "frac": доля символов, "pos": позиция 1…, "type", "subtypes", "sent"}"""
     k = norm(key)
     sent = 0
     for q in prefix_steps(k):
-        r = await f.one(agent, q, len(q))
+        # r = await f.one(agent, q, len(q))   # v0.2: без gl
+        r = await f.one(agent, q, len(q), country)
         sent += 1
         if r["status"] == "fail":
             continue
@@ -259,6 +264,8 @@ async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List
                     out[k][a]["prefix"] = await prefix_recovery(f, k, a)
                 if "space" in modes:
                     out[k][a]["space"] = await space_probe(f, k, a)
+                if "geo" in modes and a in GOOGLE_AGENTS:
+                    out[k][a]["geo"] = {c: await prefix_recovery(f, k, a, c) for c in GEO_FRAMES}
             except Exception as e:                          # noqa: BLE001
                 out[k][a] = {"verdict": "error", "error": repr(e)}
             done += 1

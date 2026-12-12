@@ -27,7 +27,8 @@ from parser.goldcheck_en import GOLDCHECK_BUILD, ALL_AGENTS, run_goldcheck
 from parser.keycheck_en import norm
 
 # ENDPOINT_BUILD = "goldcheck_endpoint_en_0.1"   # ← до 12.12.2026 02:00 (без режимов)
-ENDPOINT_BUILD = "goldcheck_endpoint_en_0.2"
+# ENDPOINT_BUILD = "goldcheck_endpoint_en_0.2"   # ← до 12.12.2026 03:00 (без режима geo)
+ENDPOINT_BUILD = "goldcheck_endpoint_en_0.3"
 MAX_KEYS = 2000
 
 _state: Dict[str, object] = {"task": None, "job_id": None, "progress": {}, "stop": {"stop": False}}
@@ -127,7 +128,7 @@ def register_goldcheck_en_endpoint(app):
 
     @app.get("/api/goldcheck-en/start")
     async def goldcheck_start(job_id: str = Query(...), agents: str = Query(",".join(ALL_AGENTS)),
-                              modes: str = Query("everyword", description="everyword,prefix,space")):
+                              modes: str = Query("everyword", description="everyword,prefix,space,geo")):
         if _state["task"] is not None:
             return {"status": "busy", "job_id": _state["job_id"], "note": "перепроверка уже идёт"}
         busy = _pool_busy()
@@ -141,7 +142,8 @@ def register_goldcheck_en_endpoint(app):
         if not ag:
             return JSONResponse({"status": "error", "error": f"агенты: {','.join(ALL_AGENTS)}"}, status_code=400)
         _state.update(job_id=job_id, progress={}, stop={"stop": False})
-        md = tuple(m.strip() for m in modes.split(",") if m.strip() in ("everyword", "prefix", "space")) or ("everyword",)
+        # md = tuple(m.strip() for m in modes.split(",") if m.strip() in ("everyword", "prefix", "space")) or ("everyword",)   # v0.2
+        md = tuple(m.strip() for m in modes.split(",") if m.strip() in ("everyword", "prefix", "space", "geo")) or ("everyword",)
         _state["task"] = asyncio.create_task(_run(job_id, ag, md))
         return {"status": "running", "job_id": job_id, "keys": job["keys"], "agents": list(ag), "modes": list(md)}
 
