@@ -154,6 +154,14 @@ try:
 except Exception as _keycheck_en_err:  # noqa: BLE001
     print(f"[keycheck-en] не подключён: {_keycheck_en_err!r}")
 
+# ═══ GOLDCHECK EN (перепроверка эталонных ключей всеми агентами Google и Bing): /api/goldcheck-en/... ═══
+# Отдельный модуль (решение Andrew 12.12.2026): парсеры и keycheck не меняются. Сбой импорта — только лог.
+try:
+    from parser.goldcheck_endpoint_en import register_goldcheck_en_endpoint
+    register_goldcheck_en_endpoint(app)
+except Exception as _goldcheck_en_err:  # noqa: BLE001
+    print(f"[goldcheck-en] не подключён: {_goldcheck_en_err!r}")
+
 # ═══ PREFIX MAP PARSER v1.0 ═══
 register_prefix_endpoint(app)
 
