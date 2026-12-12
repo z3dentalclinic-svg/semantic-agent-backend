@@ -1,0 +1,215 @@
+"""
+Goldcheck EN v0.1 — перепроверка эталонных ключей (разметка Andrew) подсказками Google и Bing по всем агентам.
+
+Решение Andrew 12.12.2026, 00:26: «прогоняй и через Bing, и через Google, и через другие агенты, чтобы точно
+убедиться, что всё работает правильно». Задача — для небольшого набора ключей (сотни) получить независимые
+свидетельства «живой / синтетика» и сверить их с ручной разметкой.
+
+Отдельный модуль: парсеры, генераторы, keycheck_en и их эндпоинты не меняются. Из них только читается:
+  • keycheck_en      — лестница шагов (ladder, word_steps), слова сида (seed_variants, seed_tokens), вердикт;
+  • suffix_parser_en — запрос подсказок Google с разбором типов и подтипов (fetch_suggestions_ex),
+                       параметры и User-Agent агентов (EXTRA_AGENT_PARAMS, EXTRA_AGENT_WIRE);
+  • utils.proxy_pool — список адресов.
+
+Агенты:
+  Google: chrome, firefox, gws-wiz, safari, opera, chrome-omni, chrome-phone — те же client=, параметры и
+          User-Agent, что в парсерах; гео не передаётся (как в keycheck: существует ли запрос вообще).
+  Bing:   bing (osjson.aspx, рынок en-IE) и bing-us (рынок en-US). Типов подсказок Bing не отдаёт.
+
+Что считается по каждому ключу и агенту (правило «каждое слово», как в keycheck v0.2):
+  • для каждого слова ключа, кроме слов сида, идёт лестница L-2, L-1, половина, 1, 0 букв (keycheck_en.word_steps);
+  • слово подтверждено агентом, если на каком-то шаге агент вернул сам ключ (или его правильное написание);
+  • ключ подтверждён агентом, если подтверждены все его слова; в ключе только слова сида — шаги по всему ключу
+    (keycheck_en.ladder), подтверждён по первому шагу, вернувшему ключ;
+  • для Google при подтверждении пишется тип и подтипы той подсказки, которой вернулся ключ (QUERY / TAIL …).
+Итог по ключу: число агентов Google и Bing, подтвердивших ключ, и типы Google.
+"""
+
+import asyncio
+import json
+import random
+import time
+from typing import Dict, List, Optional
+
+import httpx
+
+from parser.keycheck_en import ladder, word_steps, seed_variants, seed_tokens, corrected_forms, verdict_for, norm
+
+GOLDCHECK_BUILD = "goldcheck_en_0.1"
+
+GOOGLE_AGENTS = ("chrome", "firefox", "gws-wiz", "safari", "opera", "chrome-omni", "chrome-phone")
+BING_AGENTS = {"bing": "en-IE", "bing-us": "en-US"}
+ALL_AGENTS = GOOGLE_AGENTS + tuple(BING_AGENTS)
+
+PAUSE_SEC = (0.35, 0.40)          # пауза перед запросом на одном адресе (темп EN-прогонов)
+PER_IP = 1                        # одновременных запросов на адрес (меньше, чем в парсерах: набор маленький)
+MAX_TRIES = 3                     # запрос без ответа (429, сеть, 5xx) — повтор с другого адреса
+BING_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+           "Chrome/120.0.0.0 Safari/537.36 Edg/120.0.0.0")
+
+
+def _wire(agent: str):
+    """→ (client=, семейство User-Agent, доп. параметры) для агента Google — как в suffix_parser_en."""
+    from parser.suffix_parser_en import EXTRA_AGENT_PARAMS, EXTRA_AGENT_WIRE
+    client, fam = EXTRA_AGENT_WIRE.get(agent, (agent, None))
+    return client, fam, dict(EXTRA_AGENT_PARAMS.get(agent) or {})
+
+
+def parse_bing(text: str) -> Optional[List[str]]:
+    """osjson.aspx → ["q", ["s1", "s2", …], …]; None — ответ не разобран."""
+    try:
+        data = json.loads(text)
+    except Exception:
+        return None
+    if isinstance(data, list) and len(data) > 1 and isinstance(data[1], list):
+        return [str(s) for s in data[1] if isinstance(s, str)]
+    return None
+
+
+class _Fetcher:
+    """Запросы через пул адресов: на каждом адресе свой httpx-клиент, PER_IP одновременных, пауза PAUSE_SEC."""
+
+    def __init__(self, proxies: List[Optional[str]]):
+        from parser.suffix_parser_en import SuffixParserEN
+        self.sp = SuffixParserEN()
+        self.proxies = proxies or [None]
+        self.clients: Dict[int, httpx.AsyncClient] = {}
+        self.sems = {i: asyncio.Semaphore(PER_IP) for i in range(len(self.proxies))}
+        self.rr = 0
+        self.stats: Dict[str, int] = {}
+
+    def _next_ip(self) -> int:
+        self.rr = (self.rr + 1) % len(self.proxies)
+        return self.rr
+
+    def _client(self, i: int) -> httpx.AsyncClient:
+        if i not in self.clients:
+            p = self.proxies[i]
+            self.clients[i] = httpx.AsyncClient(proxy=p) if p else httpx.AsyncClient()
+        return self.clients[i]
+
+    async def close(self):
+        for c in self.clients.values():
+            try:
+                await c.aclose()
+            except Exception:
+                pass
+
+    async def one(self, agent: str, query: str, cp: int) -> dict:
+        """→ {"status": ok|empty|fail, "results": [...], "meta": [[тип, подтипы, релевантность], …]}"""
+        last = "fail"
+        for _ in range(MAX_TRIES):
+            i = self._next_ip()
+            async with self.sems[i]:
+                await asyncio.sleep(random.uniform(*PAUSE_SEC))
+                c = self._client(i)
+                if agent in BING_AGENTS:
+                    try:
+                        r = await c.get("https://www.bing.com/osjson.aspx",
+                                        params={"query": query, "market": BING_AGENTS[agent]},
+                                        headers={"User-Agent": BING_UA, "Accept-Language": "en"}, timeout=10.0)
+                        st = "ok" if r.status_code == 200 else f"http_{r.status_code}"
+                        res = parse_bing(r.text) if r.status_code == 200 else None
+                        if res is None and st == "ok":
+                            st = "parse_error"
+                    except Exception as e:                       # noqa: BLE001
+                        st, res = f"error:{type(e).__name__}", None
+                    self.stats[f"{agent}:{st}"] = self.stats.get(f"{agent}:{st}", 0) + 1
+                    if res is not None:
+                        return {"status": "ok" if res else "empty", "results": res, "meta": []}
+                    last = st
+                    continue
+                client, fam, params = _wire(agent)
+                res, st, _code = await self.sp.fetch_suggestions_ex(query, "", "en", c, client, cp,
+                                                                    extra_params=params or None, ua_family=fam)
+                self.stats[f"{agent}:{st}"] = self.stats.get(f"{agent}:{st}", 0) + 1
+                if st in ("ok", "empty"):
+                    return {"status": st, "results": list(res), "meta": list(getattr(res, "meta", []) or [])}
+                last = st
+        return {"status": "fail", "last": last, "results": [], "meta": []}
+
+
+def _hit_meta(key_forms: List[str], results: List[str], meta: list):
+    for i, r in enumerate(results):
+        if norm(r) in key_forms:
+            m = meta[i] if i < len(meta) else None
+            return {"type": m[0] if m else None, "subtypes": m[1] if m else None}
+    return {"type": None, "subtypes": None}
+
+
+async def check_key(f: _Fetcher, key: str, seed: str, agent: str, stok: set, variants: List[str]) -> dict:
+    """Проверка одного ключа одним агентом по правилу «каждое слово». Слова идут параллельно, шаги — по порядку."""
+    corr = corrected_forms(key, seed, variants)
+    forms = [norm(key)] + corr
+    plan = word_steps(key, stok)
+    words = norm(key).split()
+
+    async def word(steps) -> dict:
+        sent, fails = 0, 0
+        for st in steps:
+            r = await f.one(agent, st.query, st.cp)
+            sent += 1
+            if r["status"] == "fail":
+                fails += 1
+                continue
+            v = verdict_for(key, r["results"], corr)
+            if v:
+                return {"ok": True, "how": v[0], "query": st.query, "cp": st.cp, "keep": st.keep, "sent": sent,
+                        **_hit_meta(forms, r["results"], r["meta"])}
+        return {"ok": False, "sent": sent, "fails": fails}
+
+    if not plan:                                           # только слова сида — шаги по всему ключу
+        w = await word(ladder(key)[:5])
+        v = "live" if w["ok"] else ("no_answer" if w.get("fails", 0) == w.get("sent", 0) else "unconfirmed")
+        return {"verdict": v, "seed_only": True, "words": {"*": w},
+                "type": w.get("type"), "subtypes": w.get("subtypes"), "sent": w["sent"]}
+    res = await asyncio.gather(*[word(steps) for steps in plan.values()])
+    out = {words[wi]: r for wi, r in zip(plan.keys(), res)}
+    ok = all(r["ok"] for r in res)
+    failed_all = all((not r["ok"]) and r.get("fails", 0) == r.get("sent", 0) for r in res)
+    types = [r.get("type") for r in res if r["ok"]]
+    return {"verdict": "live" if ok else ("no_answer" if failed_all else "unconfirmed"),
+            "words": out, "type": "QUERY" if types and all(t == "QUERY" for t in types) else (types[0] if types else None),
+            "types": types, "sent": sum(r["sent"] for r in res)}
+
+
+async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List[Optional[str]],
+                        progress: Optional[dict] = None, stop: Optional[dict] = None) -> dict:
+    variants = seed_variants(seed)
+    stok = seed_tokens(seed, variants)
+    f = _Fetcher(proxies)
+    out: Dict[str, dict] = {k: {} for k in keys}
+    done = 0
+    total = len(keys) * len(agents)
+    t0 = time.time()
+    try:
+        async def one(k, a):
+            nonlocal done
+            if stop and stop.get("stop"):
+                return
+            try:
+                out[k][a] = await check_key(f, k, seed, a, stok, variants)
+            except Exception as e:                          # noqa: BLE001
+                out[k][a] = {"verdict": "error", "error": repr(e)}
+            done += 1
+            if progress is not None:
+                progress.update(done=done, total=total, seconds=round(time.time() - t0, 1), requests=dict(f.stats))
+        # агенты по очереди (как SEQUENTIAL_AGENTS в парсерах), ключи агента — параллельно по адресам
+        for a in agents:
+            if stop and stop.get("stop"):
+                break
+            if progress is not None:
+                progress["agent"] = a
+            await asyncio.gather(*[one(k, a) for k in keys])
+    finally:
+        await f.close()
+    summary = {}
+    for k, per in out.items():
+        g = [a for a in per if a in GOOGLE_AGENTS and per[a].get("verdict") == "live"]
+        b = [a for a in per if a in BING_AGENTS and per[a].get("verdict") == "live"]
+        gt = sorted({str(per[a].get("type")) for a in g})
+        summary[k] = {"google_live": g, "bing_live": b, "google_types": gt,
+                      "google_checked": [a for a in per if a in GOOGLE_AGENTS and per[a].get("verdict") != "no_answer"],
+                      "bing_checked": [a for a in per if a in BING_AGENTS and per[a].get("verdict") != "no_answer"]}
+    return {"build": GOLDCHECK_BUILD, "seed": seed, "agents": list(agents), "keys": len(keys),
+            "seconds": round(time.time() - t0, 1), "requests": f.stats, "summary": summary, "detail": out}
