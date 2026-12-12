@@ -37,7 +37,12 @@ from parser.keycheck_en import ladder, word_steps, seed_variants, seed_tokens, c
 
 # GOLDCHECK_BUILD = "goldcheck_en_0.1"   # ← до 12.12.2026 02:00 (только «каждое слово», все слова)
 # GOLDCHECK_BUILD = "goldcheck_en_0.2"   # ← до 12.12.2026 03:00 (без режима geo)
-GOLDCHECK_BUILD = "goldcheck_en_0.3"
+# GOLDCHECK_BUILD = "goldcheck_en_0.3"   # ← до 12.12.2026 04:00 (без режима tracer)
+GOLDCHECK_BUILD = "goldcheck_en_0.4"
+# v0.4 режим tracer (изотопная метка, совет ChatGPT 12.12): между головой ключа и первой буквой хвоста вставляем
+# случайную метку из 4 согласных. Метки нет ни в одном логе, значит, если Google вернёт «голова + метка + тот же хвост»,
+# хвост приклеивается к последнему фрагменту ввода независимо от головы (механизм Mitra & Craswell 2015).
+TRACER_MARKS = 3
 # v0.3 режим geo: тот же естественный набор (prefix) из трёх «систем отсчёта» — gl=ie, us, gb.
 # Живой запрос из лога не зависит от наблюдателя; склейка «начало + местный хвост» (подтип 671) — зависит.
 GEO_FRAMES = ("ie", "us", "gb")
@@ -240,6 +245,53 @@ async def space_probe(f: _Fetcher, key: str, agent: str) -> dict:
     return {"status": r["status"], "exact": k in rs, "ext": ext, "n": len(rs), "type": t}
 
 
+def tracer_split(key: str):
+    """Голова и хвост для метки: хвост — последнее слово; если оно из 1–2 знаков (dublin 1, gresham or) — два последних."""
+    w = norm(key).split()
+    if len(w) < 2:
+        return None
+    n = 2 if (len(w[-1]) <= 2 and len(w) >= 3) else 1
+    return w[:-n], w[-n:]
+
+
+def _marks(key: str, k: int) -> List[str]:
+    import zlib
+    rnd = random.Random(zlib.crc32(norm(key).encode("utf-8")))
+    cons = "bcdfghjklmnpqrstvwxz"
+    return ["".join(rnd.choice(cons) for _ in range(4)) for _ in range(k)]
+
+
+async def tracer(f: _Fetcher, key: str, agent: str, country: str = "") -> dict:
+    """→ {"tail", "hit0": ключ есть при вводе «голова + первая буква хвоста», "C": доля меток, с которыми Google
+    вернул «голова + метка + хвост», "dropped": доля, где Google выкинул метку и вернул сам ключ, "sent"}"""
+    sp = tracer_split(key)
+    if not sp:
+        return {"skipped": True}
+    head, tail = sp
+    k = norm(key)
+    tail_s = " ".join(tail)
+    first = tail[0][0]
+    sent = 0
+    r0 = await f.one(agent, " ".join(head + [first]), len(" ".join(head + [first])), country)
+    sent += 1
+    hit0 = k in [norm(x) for x in r0["results"]]
+    tr, dr, answered = 0, 0, 0
+    for m in _marks(k, TRACER_MARKS):
+        q = " ".join(head + [m, first])
+        r = await f.one(agent, q, len(q), country)
+        sent += 1
+        if r["status"] == "fail":
+            continue
+        answered += 1
+        rs = [norm(x) for x in r["results"]]
+        if any(m in x.split() and x.endswith(" " + tail_s) for x in rs):
+            tr += 1
+        elif k in rs:
+            dr += 1
+    return {"tail": tail_s, "hit0": hit0, "C": round(tr / answered, 3) if answered else None,
+            "dropped": round(dr / answered, 3) if answered else None, "answered": answered, "sent": sent}
+
+
 async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List[Optional[str]],
                         progress: Optional[dict] = None, stop: Optional[dict] = None,
                         modes: tuple = ("everyword",)) -> dict:
@@ -266,6 +318,8 @@ async def run_goldcheck(keys: List[str], seed: str, agents: tuple, proxies: List
                     out[k][a]["space"] = await space_probe(f, k, a)
                 if "geo" in modes and a in GOOGLE_AGENTS:
                     out[k][a]["geo"] = {c: await prefix_recovery(f, k, a, c) for c in GEO_FRAMES}
+                if "tracer" in modes and a in GOOGLE_AGENTS:
+                    out[k][a]["tracer"] = await tracer(f, k, a)
             except Exception as e:                          # noqa: BLE001
                 out[k][a] = {"verdict": "error", "error": repr(e)}
             done += 1
