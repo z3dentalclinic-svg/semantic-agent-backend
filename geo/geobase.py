@@ -172,3 +172,33 @@ def lookup(keys: Iterable[str]) -> Dict[str, List[dict]]:
     finally:
         con.close()
     return out
+
+_region_cache = None
+
+
+def region_index(fcodes: Tuple[str, ...] = ("ADM1",)) -> Dict[str, Dict[str, int]]:
+    """Регионы первого уровня всех стран (штаты, провинции, области, земли): название → {страна: население}.
+    Названия латиницей и кириллицей на всех языках базы, от 4 символов. Кэш на процесс."""
+    global _region_cache
+    with _city_index_lock:
+        if _region_cache is not None and _region_cache[0] == fcodes:
+            return _region_cache[1]
+        out: Dict[str, Dict[str, int]] = {}
+        con = connect()
+        try:
+            ph = ",".join("?" * len(fcodes))
+            for key, cc, pop in con.execute(
+                    f"SELECT n.key, p.cc, p.pop FROM place p JOIN name n ON n.gid = p.gid "
+                    f"WHERE p.fclass = 'A' AND p.fcode IN ({ph})", fcodes):
+                if not cc or len(key) < 4 or not _alpha_ok(key):
+                    continue
+                cc = cc.lower()
+                d = out.setdefault(key, {})
+                pop = int(pop or 0)
+                if pop > d.get(cc, -1):
+                    d[cc] = pop
+        finally:
+            con.close()
+        _region_cache = (fcodes, out)
+        logger.info("[GEOBASE] region_index(%s): %d названий", ",".join(fcodes), len(out))
+        return out
