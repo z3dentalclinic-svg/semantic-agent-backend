@@ -18,6 +18,11 @@ from filters._geo_context import (
 
 logger = logging.getLogger("BatchPostFilter")
 
+# bpr_0.1 (2026-12-13, Р4): русскоязычная зона — страны русской версии. Задаётся языком версии,
+# а не списком открытых стран: если в русскую версию добавится Франция, зона не меняется.
+_RU_LANG_AREA = frozenset({'ua', 'ru', 'by', 'kz', 'uz', 'kg', 'tj', 'tm', 'az', 'am', 'ge', 'md',
+                           'lt', 'lv', 'ee'})
+
 
 class BatchPostFilter:
     def __init__(self, 
@@ -209,6 +214,8 @@ class BatchPostFilter:
             'тыва': 'ru', 'хакасия': 'ru', 'алтай': 'ru', 'карелия': 'ru',
             'коми': 'ru', 'калмыкия': 'ru', 'адыгея': 'ru', 'кабардино-балкария': 'ru',
             'карачаево-черкесия': 'ru', 'северная осетия': 'ru', 'крым': 'ru',
+            # bpr_0.1 (Р4): полные названия Республики Алтай — «алтай» сам по себе в KZ теперь свой город
+            'республика алтай': 'ru', 'горный алтай': 'ru',
             'московская область': 'ru', 'ленинградская область': 'ru',
             'новосибирская область': 'ru', 'свердловская область': 'ru',
             'минская область': 'by', 'гомельская область': 'by',
@@ -421,8 +428,43 @@ class BatchPostFilter:
                 self._request_cache[cache_key] = True
                 return True
 
+        # bpr_0.1 (2026-12-13, Р4): свой тёзка от 30 тыс. — свой город, если более крупные тёзки только вне
+        # русскоязычной зоны. «истра» (RU, 33k) против Istres (FR, 44k), «алтай» (KZ, 45k) против Altay (CN, 190k).
+        # Тёзки внутри зоны решаются по-старому (порог 50k выше): «подольск» (UA 39k / RU 179k),
+        # «владимир» (UA 37k / RU 357k) в UA-прогоне режутся как раньше. Откат: BPF_AREA_OFF=1.
+        if (_own_big and os.environ.get("BPF_AREA_OFF", "").strip() != "1"
+                and getattr(self, "_req_language", "ru") == "ru"):
+            for _nm in dict.fromkeys(n for n in (word_lower, lemma) if n):
+                if self._own_beats_outside_area(_nm, target):
+                    self._request_cache[cache_key] = True
+                    return True
+
         self._request_cache[cache_key] = False
         return False
+
+    def _region_is_own_place(self, name: str, target: str) -> bool:
+        """bpr_0.1 (Р4): название региона чужой страны — свой город страны прогона только по населению:
+        тёзка ≥ 50 тыс. или правило русскоязычной зоны (≥ 30 тыс.). Без населения не считается: «чечня»
+        есть в базе городов как село UA без населения — регион РФ в UA-прогоне режется как раньше."""
+        pops = self._name_country_pop.get(name) or {}
+        if pops.get(target, 0) >= 50000:
+            return True
+        if os.environ.get("BPF_AREA_OFF", "").strip() == "1" or getattr(self, "_req_language", "ru") != "ru":
+            return False
+        return self._own_beats_outside_area(name, target)
+
+    def _own_beats_outside_area(self, name: str, target: str) -> bool:
+        """bpr_0.1 (Р4): тёзка в стране прогона ≥ 30 тыс., крупнее всех тёзок внутри русскоязычной
+        зоны, а самый крупный тёзка (победитель базы) — вне зоны."""
+        pops = self._name_country_pop.get(name) or {}
+        own = pops.get(target, 0)
+        if own < 30000:
+            return False
+        winner = self.all_cities_global.get(name)
+        if not winner or winner == target or winner in _RU_LANG_AREA:
+            return False
+        area_max = max((p for c, p in pops.items() if c in _RU_LANG_AREA and c != target), default=0)
+        return own > area_max
     
     def _is_real_city_not_brand(self, word: str, found_country: str) -> bool:
         """
@@ -686,6 +728,7 @@ class BatchPostFilter:
         # Сбрасываем только _request_cache — он зависит от country (ua/ru/by)
         # Остальные кэши персистентны: слова между запросами одинаковые
         self._request_cache = {}
+        self._req_language = (language or 'ru').lower()  # bpr_0.1 (Р4): правило зоны — только для ru
         self._lemmas_map = {}  # batch lemmas для текущего запроса
         self._last_search_stats = {}  # суммарная статистика search_items цикла
         self._geo_hit_cache = set()   # города реально найденные в этом батче
@@ -918,7 +961,11 @@ class BatchPostFilter:
                     return False, f"малый город '{w}' ({city_country})", f"{city_country}_small_cities", _p
 
             if w in self.regions:
-                if self.regions[w] != country_l:
+                # if self.regions[w] != country_l:  # до bpr_0.1
+                # bpr_0.1 (Р4): регион чужой страны, но в стране прогона есть свой город с тем же именем —
+                # не режем как регион: «ремонт телефонов алтай» (KZ) — город Алтай (KZ, 45k).
+                # «республика алтай», «горный алтай» режутся проверкой биграмм ниже.
+                if self.regions[w] != country_l and not self._region_is_own_place(w, country_l):
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"регион '{w}' ({self.regions[w]})", f"{self.regions[w]}_regions", _p
 
@@ -1097,7 +1144,12 @@ class BatchPostFilter:
                 is_our_city = self._find_in_country(item_normalized, country)
             if is_our_city:
                 continue
-            
+
+            # bpr_0.1 (2026-12-13, Р4): регион своей страны из списка регионов — не чужой город.
+            # «ремонт телефонов алтай» (RU): регион 'алтай' (ru) резался как «город в CN» (Altay, 190k).
+            if country_l in (self.regions.get(item), self.regions.get(item_normalized)):
+                continue
+
             # PRIORITY 2: ЧУЖОЙ ГОРОД (другая страна)
             found_country = self.all_cities_global.get(item_normalized) or self.all_cities_global.get(item)
 
