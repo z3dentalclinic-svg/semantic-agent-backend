@@ -234,6 +234,44 @@ class BatchPostFilter:
         except ImportError:
             self._has_morph = False
 
+        # gb_0.4 (2026-12-13, С1): регионы первого уровня ВСЕХ стран из общей гео-базы — штаты, провинции,
+        # области, земли («флорида», «онтарио», «бавария», «британская колумбия»). Раньше регионы были
+        # только в списке _get_regions (40 названий РФ/BY/KZ/UZ), и «флорида» резалась как город на Кубе.
+        # Регион из базы только признаёт своё гео; чужой регион из базы ключ не режет.
+        # Ручной список главнее: если он относит название (или слово в нём) к другой стране, название из базы
+        # не берётся («республика крым»: в базе UA, в ручном списке «крым» → ru).
+        # Однословное название, которое pymorphy знает как обычное слово без Geox, не берётся.
+        # Составное ищется и по леммам слов: «в британской колумбии» → «британский колумбия».
+        # Откат: GEOBASE_OFF=1 — регионов из базы нет.
+        self._gb_regions: Dict[str, Dict[str, int]] = {}
+        self._gb_region_lemma: Dict[str, str] = {}
+        try:
+            from geo import geobase as _geobase_r
+            if _geobase_r.enabled():
+                for _rk, _rcs in _geobase_r.region_index(("ADM1",)).items():
+                    if _rk in self.ignored_words:
+                        continue
+                    if self.regions.get(_rk) not in (None, *_rcs):
+                        continue  # ручной список относит название к другой стране — решает ручной список
+                    _multi = (' ' in _rk) or ('-' in _rk)
+                    if _multi:
+                        _parts = _rk.replace('-', ' ').split()
+                        _lparts = [self._get_lemma(_w, 'ru') for _w in _parts] if self._has_morph else _parts
+                        if any(self.regions.get(_w) not in (None, *_rcs) for _w in _parts + _lparts):
+                            continue  # часть названия — регион ручного списка другой страны («республика крым»)
+                    elif self._get_word_features(_rk, 'ru')['skip_geo']:
+                        continue
+                    self._gb_regions[_rk] = _rcs
+                    if _multi and self._has_morph:
+                        _lk = ' '.join(_lparts)
+                        if _lk != _rk.replace('-', ' ') and _lk not in self._gb_regions:
+                            self._gb_region_lemma[_lk] = _rk
+                logger.info("[BPF] регионы из общей гео-базы: %d названий, %d лемма-ключей",
+                            len(self._gb_regions), len(self._gb_region_lemma))
+        except Exception as _re:  # noqa: BLE001
+            logger.warning("[BPF] регионы из общей гео-базы не загружены: %s", _re)
+            self._gb_regions, self._gb_region_lemma = {}, {}
+
         # ═══ ИНДЕКСЫ для candidate generation (строятся один раз) ═══
 
         # explicit_geo_index: маленькие точные словари — всегда кандидат
@@ -683,6 +721,11 @@ class BatchPostFilter:
 
         def _city_country_match(token: str) -> bool:
             """True если token — город target-страны (в любой из гео-баз)."""
+            # gb_0.4 (С1): свой регион из общей гео-базы — раньше городов-тёзок: «флорида» в US-прогоне —
+            # штат, хотя в базе городов это город на Кубе. Без метки L0 резал ключ как «чужой город».
+            _grc = self._gb_regions.get(token)
+            if _grc is not None and country_l in _grc:
+                return True
             # all_cities_global: token → 'ua'/'ru'/...
             cc = self.all_cities_global.get(token)
             if cc is not None:
@@ -702,6 +745,11 @@ class BatchPostFilter:
             city_multi_index — это set составных имён; страна в all_cities_global."""
             if phrase in self.city_multi_index:
                 return self.all_cities_global.get(phrase)
+            # gb_0.4 (С1): свой составной регион из общей гео-базы («британская колумбия» в CA; по леммам —
+            # «в британской колумбии»). Чужой регион здесь не учитывается — метка «своё гео» как раньше.
+            _rk = phrase if phrase in self._gb_regions else self._gb_region_lemma.get(phrase.replace('-', ' '))
+            if _rk and (' ' in _rk or '-' in _rk) and country_l in (self._gb_regions.get(_rk) or {}):
+                return country_l
             return None
 
         for kw in keywords:
@@ -936,6 +984,7 @@ class BatchPostFilter:
                 w in self.all_cities_global or
                 w in self.districts or
                 w in self.regions or
+                w in self._gb_regions or  # gb_0.4 (С1)
                 w in self.countries or
                 w in self.city_abbreviations or
                 w in self.manual_small_cities
@@ -964,6 +1013,10 @@ class BatchPostFilter:
                     if any(bg in self.city_multi_index for bg in bg_variants):
                         has_any_geo = True
                         break
+                    # gb_0.4 (С1): составной регион («британская колумбия», «в британской колумбии»)
+                    if any(bg in self._gb_regions or bg in self._gb_region_lemma for bg in bg_variants):
+                        has_any_geo = True
+                        break
                 # Триграммы (если биграмма не нашлась)
                 if not has_any_geo and len(words) >= 3:
                     for i in range(len(words) - 2):
@@ -977,6 +1030,9 @@ class BatchPostFilter:
                             tg_variants.add(tg.replace(' ', '-'))
                         if any(tg in self.city_multi_index for tg in tg_variants):
                             has_any_geo = True
+                            break
+                        if any(tg in self._gb_regions or tg in self._gb_region_lemma for tg in tg_variants):
+                            has_any_geo = True  # gb_0.4 (С1): «новый южный уэльс»
                             break
             if not has_any_geo:
                 _p['precheck'] = time.perf_counter() - _t0
@@ -1014,8 +1070,37 @@ class BatchPostFilter:
                 _words_after_prep.add(_wd)
                 _words_after_prep.add(lemmas_map.get(_wd, _wd))
 
+        # gb_0.4 (С1): составные регионы из общей гео-базы ищутся целиком, до проверки отдельных слов:
+        # «британская колумбия» — провинция Канады, а не «колумбия» (город в США); «новый южный уэльс» —
+        # штат Австралии, а не «уэльс» (Британия). Свой регион — его слова дальше не проверяются как города.
+        _region_cover: set = set()
+        if self._gb_regions:
+            for _n in (3, 2):
+                for _i in range(len(words) - _n + 1):
+                    _raw = ' '.join(words[_i:_i + _n])
+                    _lem = ' '.join(keyword_lemmas[_i:_i + _n])
+                    _rk = None
+                    for _v in (_raw, _raw.replace(' ', '-'), _lem):
+                        if _v in self._gb_regions:
+                            _rk = _v
+                            break
+                        if _v in self._gb_region_lemma:
+                            _rk = self._gb_region_lemma[_v]
+                            break
+                    if _rk is None or any(_x in _region_cover for _x in words[_i:_i + _n]):
+                        continue
+                    _rcs = self._gb_regions.get(_rk, {})
+                    if country_l in _rcs or self._region_is_own_place(_rk, country_l):
+                        _region_cover.update(words[_i:_i + _n])
+                        _region_cover.update(keyword_lemmas[_i:_i + _n])
+                    # Чужой регион из базы сам по себе ключ не режет: названия регионов совпадают с моделями
+                    # и брендами («санта фе» — провинция Аргентины и Hyundai, «юкон» — территория Канады
+                    # и GMC). Чужое гео по-прежнему ловят проверки городов, стран и районов.
+
         # ОДИН проход по words_set: abbreviations, countries, manual_small_cities, regions
         for w in words_set:
+            if w in _region_cover:  # gb_0.4 (С1): слово своего составного региона
+                continue
             # G4/G6 guards: если слово — часть имени улицы или ЖК, не блокируем
             _lemma_w = lemmas_map.get(w, w)
             if _g_is_street(w, _lemma_w, _word_positions, words):
@@ -1054,6 +1139,14 @@ class BatchPostFilter:
                 if self.regions[w] != country_l and not self._region_is_own_place(w, country_l):
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"регион '{w}' ({self.regions[w]})", f"{self.regions[w]}_regions", _p
+            elif w in self._gb_regions:
+                # gb_0.4 (С1): регион из общей гео-базы. Свой — его слово дальше не проверяется как город
+                # («флорида» в US — штат, а не город на Кубе). Чужой сам по себе не режет (см. выше).
+                _rcs = self._gb_regions[w]
+                if country_l in _rcs or self._region_is_own_place(w, country_l):
+                    _region_cover.add(w)
+                    _region_cover.add(_lemma_w)
+                    continue
 
         # Districts и биграмы регионов — только если в ключе есть потенциальный district/region
         words_in_districts = [w for w in words if w in self.districts]
@@ -1081,6 +1174,8 @@ class BatchPostFilter:
         _seed_words_set = set(re.findall(r'[а-яёa-z0-9-]+', seed.lower())) if seed else set()
 
         for w in words_in_districts:
+            if w in _region_cover:  # gb_0.4 (С1): слово своего региона — не чужой район
+                continue
             dist_country = self.districts[w]
             if dist_country != country_l:
                 # Баг A: слово из seed → не район
@@ -1148,6 +1243,7 @@ class BatchPostFilter:
         # unigram «каменец» → Каменец (BY, 8 114) → срез. Части такого составного города не блокируем.
         # (В FAST PRE-CHECK дефисный вариант биграммы уже проверяется, здесь — нет.)
         _own_compound_parts = set()
+        _own_compound_parts.update(_region_cover)  # gb_0.4 (С1): слова своего региона — не города
         for _i in range(len(words) - 1):
             for _bg in (f"{words[_i]} {words[_i + 1]}", f"{keyword_lemmas[_i]} {keyword_lemmas[_i + 1]}"):
                 if self._find_in_country(_bg, country) or self._find_in_country(_bg.replace(' ', '-'), country):
