@@ -176,7 +176,36 @@ def _is_common_no_geox(word: str) -> bool:
 # пул ключей, результат — мини-словарь только по токенам текущего пула.
 # Несколько воркеров/юзеров делят файловый кэш ОС (mmap), не heap.
 # ═══════════════════════════════════════════════════════════════════
-GEO_SQLITE_PATH = os.environ.get("GEO_SQLITE_PATH", "/var/data/geo.sqlite")
+# GEO_SQLITE_PATH = os.environ.get("GEO_SQLITE_PATH", "/var/data/geo.sqlite")   # до gb_0.5
+# gb_0.5 (2026-12-13, общая гео-база, шаг 5): geo_garbage читает места из общей гео-базы
+# /var/data/geobase.sqlite — тех же строк (название, страна, население, admin1, класс), что у старой
+# geo.sqlite, по тем же правилам выбора. Явная переменная GEO_SQLITE_PATH главнее (указывает старую базу).
+# Откат: GEOBASE_OFF=1 или GEO_SQLITE_PATH=/var/data/geo.sqlite.
+_GEO_FROM_OLD = "geo"
+# Исторические названия (флаг 8: «калинин» — старое имя Твери) не берутся: в запросах такое слово —
+# фамилия или улица, а не город.
+_GEO_FROM_BASE = ("(SELECT n.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
+                  "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
+                  "FROM name n JOIN place p ON p.gid = n.gid "
+                  "WHERE p.fclass IN ('P', 'A', 'T') AND (n.flags & 8) = 0)")
+
+
+def _pick_geo_source():
+    _env = os.environ.get("GEO_SQLITE_PATH", "").strip()
+    if _env:
+        return _env, _GEO_FROM_OLD
+    try:
+        from geo import geobase as _gb5
+        if _gb5.enabled():
+            return _gb5.GEOBASE_PATH, _GEO_FROM_BASE
+    except Exception as _e:  # noqa: BLE001
+        logger.warning("[GEO_SQLITE] общая гео-база недоступна (%s) — старая geo.sqlite", _e)
+    return "/var/data/geo.sqlite", _GEO_FROM_OLD
+
+
+GEO_SQLITE_PATH, _GEO_FROM = _pick_geo_source()
+logger.info("[GEO_SQLITE] источник мест: %s (%s)", GEO_SQLITE_PATH,
+            "общая гео-база" if _GEO_FROM is _GEO_FROM_BASE else "таблица geo")
 _GEO_SQLITE_WARNED = False
 
 # Суффиксы для _resolve_oblast_adjective — вынесены в константы, т.к.
@@ -288,9 +317,12 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
             for i in range(0, len(keys), CHUNK):
                 chunk = keys[i:i + CHUNK]
                 ph = ",".join("?" * len(chunk))
+                # for name, country, pop, admin1, fclass in cur.execute(            # до gb_0.5
+                #         f"SELECT name, country, pop, admin1, fclass "
+                #         f"FROM geo WHERE name IN ({ph})", chunk):
                 for name, country, pop, admin1, fclass in cur.execute(
                         f"SELECT name, country, pop, admin1, fclass "
-                        f"FROM geo WHERE name IN ({ph})", chunk):
+                        f"FROM {_GEO_FROM} WHERE name IN ({ph})", chunk):
                     p = pop or 0
                     cc = (country or '').upper()
                     a1 = admin1 or ''
