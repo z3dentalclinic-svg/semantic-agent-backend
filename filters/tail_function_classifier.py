@@ -383,8 +383,11 @@ class TailFunctionClassifier:
             ('mixed_alpha',     lambda: detect_mixed_alphabet(tail, tp=tp)),
             ('standalone_num',  lambda: detect_standalone_number(tail, self.seed, tp=tp)),
             ('category_mismatch', lambda: detect_category_mismatch(self.seed, tail)),
-            ('truncated_geo',   lambda: detect_truncated_geo_fast(tail, self.geo_db, self._truncated_geo_index, tp=tp)),
-            ('truncated_geo_foreign', lambda: detect_truncated_geo_foreign(tail, self.geo_db, self._truncated_geo_index, self.target_country, tp=tp)),
+            # tg_0.2 (П14): seed передаётся для правила «латинский хвост в кириллическом запросе — не обрезок»
+            # ('truncated_geo',   lambda: detect_truncated_geo_fast(tail, self.geo_db, self._truncated_geo_index, tp=tp)),
+            # ('truncated_geo_foreign', lambda: detect_truncated_geo_foreign(tail, self.geo_db, self._truncated_geo_index, self.target_country, tp=tp)),
+            ('truncated_geo',   lambda: detect_truncated_geo_fast(tail, self.geo_db, self._truncated_geo_index, tp=tp, seed=self.seed)),
+            ('truncated_geo_foreign', lambda: detect_truncated_geo_foreign(tail, self.geo_db, self._truncated_geo_index, self.target_country, tp=tp, seed=self.seed)),
             ('retailer_foreign', lambda: detect_retailer_foreign(tail, self.retailer_db, self.target_country, tp=tp)),
             ('foreign_geo',     lambda: detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp)),
             ('orphan_genitive', lambda: detect_orphan_genitive(tail, self.seed, tp=tp)),
