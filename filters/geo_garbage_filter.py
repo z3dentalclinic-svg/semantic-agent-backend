@@ -182,12 +182,12 @@ def _is_common_no_geox(word: str) -> bool:
 # geo.sqlite, по тем же правилам выбора. Явная переменная GEO_SQLITE_PATH главнее (указывает старую базу).
 # Откат: GEOBASE_OFF=1 или GEO_SQLITE_PATH=/var/data/geo.sqlite.
 _GEO_FROM_OLD = "geo"
-# Исторические названия (флаг 8: «калинин» — старое имя Твери) не берутся: в запросах такое слово —
-# фамилия или улица, а не город.
+# Исторические названия берутся, как в старой geo.sqlite: «алма-ата», «ленинград», «днепропетровск»
+# в запросах встречаются часто.
 _GEO_FROM_BASE = ("(SELECT n.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
                   "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
                   "FROM name n JOIN place p ON p.gid = n.gid "
-                  "WHERE p.fclass IN ('P', 'A', 'T') AND (n.flags & 8) = 0)")
+                  "WHERE p.fclass IN ('P', 'A', 'T'))")
 # Падежные формы русских названий (таблица name_infl, gb_0.4): старая geo.sqlite хранила «москве», «одессы»,
 # «киевской области» — по ним geo_garbage узнаёт «в москве», «из одессы». Читаются вторым запросом.
 _GEO_FROM_BASE_INFL = ("(SELECT i.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
