@@ -395,6 +395,7 @@ class BatchPostFilter:
                 self._name_country_pop = _multi
                 # gb_0.7: слабые названия (кириллица одного языка у мест вне зоны) — только «своё гео»
                 self._weak_city = _geobase.weak_city_index(1000)
+                self._gb_best = _best  # население самого крупного места с названием (только общая база)
                 for _k, _p in _best.items():
                     if _p > (self.population_cache.get(_k, 0) or 0):
                         self.population_cache[_k] = _p
@@ -567,6 +568,13 @@ class BatchPostFilter:
         pops = self._name_country_pop.get(name) or {}
         if pops.get(target, 0) >= 50000:
             return True
+        # gb_0.7 (2026-12-13): название города только в стране прогона (тёзки в других странах — слабые
+        # транслитерации и в индекс не входят: «алтай» — город KZ, 45 тыс., а Алтай в Китае — слабое).
+        # Свой город — самый крупный с этим названием: от 30 тыс. в стране зоны, от 50 тыс. — в остальных.
+        if not pops and self.all_cities_global.get(name) == target:
+            _own = (getattr(self, "_gb_best", None) or {}).get(name, 0)
+            if _own >= (30000 if target in _RU_LANG_AREA else 50000):
+                return True
         if os.environ.get("BPF_AREA_OFF", "").strip() == "1" or getattr(self, "_req_language", "ru") != "ru":
             return False
         return self._own_beats_outside_area(name, target)
