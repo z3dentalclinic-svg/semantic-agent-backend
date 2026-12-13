@@ -501,6 +501,28 @@ def _pick_token_parse(token: str) -> Optional[Any]:
     return content_parses[0]
 
 
+def _is_seed_geo_token(token: str, parse) -> bool:
+    """gl_0.1 (2026-12-13, П4): токен сида — топоним (город, страна, район), а не предмет запроса.
+
+    Топоним узнаём по справочникам гео-фильтров (альт-имена городов GeoNames, страны, районы
+    districts.json) и только если это не обычное слово: у известного pymorphy слова должен быть
+    Geox-разбор («киев», «орёл»-город), неизвестное слово («юнусабад», «чиланзар») берём по справочнику.
+    «дом», «оболонь»-нарицательное без Geox — не топонимы.
+    """
+    try:
+        from .function_detectors import _CITY_NORMALIZE, _COUNTRIES, _DISTRICT_TO_CANONICAL
+    except Exception:
+        return False
+    forms = {token, parse.normal_form if parse is not None else token}
+    if not any(f in _CITY_NORMALIZE or f in _COUNTRIES or f in _DISTRICT_TO_CANONICAL for f in forms):
+        return False
+    if _morph is None:
+        return False
+    if not _morph.word_is_known(token):
+        return True
+    return any('Geox' in str(pp.tag) for pp in _parse_all(token))
+
+
 def _extract_seed_structure(seed: str) -> Dict[str, Any]:
     """
     Возвращает:
@@ -519,12 +541,23 @@ def _extract_seed_structure(seed: str) -> Dict[str, Any]:
     """
     tokens = _tokenize(seed)
     content_parses = []
+    _content_tokens = []  # gl_0.1: токены рядом с парсами — для проверки гео
     for tok in tokens:
         p = _pick_token_parse(tok)
         if p is None:
             continue
         if _is_content_word(p):
             content_parses.append(p)
+            _content_tokens.append(tok)
+
+    # gl_0.1 (2026-12-13, П4): гео-слова сида не участвуют в выборе якорей и не обязательны в ключе.
+    # Гео проверяют гео-фильтры (ключ гео-сида обязан содержать город, его район или страну).
+    # Раньше «доставка цветов киев» давал объект «киев», а «цветы в алмате с доставкой» резался:
+    # разговорная форма города не доказывала обязательную лемму «алматы».
+    # Если сид состоит только из гео — оставляем как было.
+    _non_geo = [p for p, tok in zip(content_parses, _content_tokens) if not _is_seed_geo_token(tok, p)]
+    if _non_geo and len(_non_geo) < len(content_parses):
+        content_parses = _non_geo
 
     content_lemmas = [p.normal_form for p in content_parses]
 
