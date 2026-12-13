@@ -1,0 +1,174 @@
+"""Общая гео-база (gb_0.2): единый источник географии для фильтров.
+
+База собирается сервером из дампов GeoNames (ops/geobase_build.sh → geo/geobase_build.py)
+в /var/data/geobase.sqlite (путь — переменная GEOBASE_PATH). Здесь — чтение базы и «виды»
+в тех структурах, которые фильтры уже используют, чтобы переход шёл по одному фильтру.
+
+Ключи названий в базе — нижний регистр с вариантами (ё и е, дефис и пробел, без апострофа),
+как было в индексе батч-фильтра: сырое слово запроса ищется напрямую.
+
+Откат: GEOBASE_OFF=1 (или отсутствие файла базы) — фильтры строят данные по-старому.
+"""
+import logging
+import os
+import sqlite3
+import threading
+from typing import Dict, FrozenSet, Iterable, List, Set, Tuple
+
+logger = logging.getLogger("geobase")
+
+GEOBASE_PATH = os.environ.get("GEOBASE_PATH", "/var/data/geobase.sqlite")
+
+# Части населённых пунктов (районы) не считаются городами: у них своё правило (задача Р2).
+_CITY_EXCLUDE_FCODES = ("PPLX",)
+
+
+def enabled() -> bool:
+    return os.environ.get("GEOBASE_OFF", "").strip() != "1" and os.path.exists(GEOBASE_PATH)
+
+
+def connect() -> sqlite3.Connection:
+    con = sqlite3.connect(f"file:{GEOBASE_PATH}?mode=ro&immutable=1", uri=True, check_same_thread=False)
+    con.execute("PRAGMA mmap_size=2147483648")
+    return con
+
+
+def meta() -> Dict[str, str]:
+    try:
+        con = connect()
+        try:
+            return dict(con.execute("SELECT k, v FROM meta").fetchall())
+        finally:
+            con.close()
+    except Exception as e:  # noqa: BLE001
+        return {"error": str(e)}
+
+
+def _alpha_ok(key: str) -> bool:
+    """Как у прежних индексов: только латиница/кириллица, от 3 до 50 символов, есть буква."""
+    if not (3 <= len(key) <= 50):
+        return False
+    has_alpha = False
+    for ch in key:
+        if ch.isalpha():
+            has_alpha = True
+            o = ord(ch)
+            if not (o < 0x80 or 0x0400 <= o <= 0x04FF):
+                return False
+        elif ch not in " -'0123456789":
+            return False
+    return has_alpha
+
+
+_city_index_cache = None
+_city_index_lock = threading.Lock()
+
+
+def city_index(min_pop: int = 1000):
+    """Индекс «название → страна крупнейшего места» для населённых пунктов от min_pop жителей
+    (районы — PPLX — не входят). Один раз на процесс (кэш), общий для батч-фильтра и L0.
+
+    Возвращает (winner, multi, best):
+      winner[name]  — страна (нижний регистр) самого населённого места с этим названием
+      multi[name]   — {страна: население крупнейшего места} только для названий из 2+ стран
+      best[name]    — население самого крупного места
+    """
+    global _city_index_cache
+    with _city_index_lock:
+        if _city_index_cache is not None and _city_index_cache[0] == min_pop:
+            return _city_index_cache[1]
+        winner: Dict[str, str] = {}
+        best: Dict[str, int] = {}
+        multi: Dict[str, Dict[str, int]] = {}
+        con = connect()
+        try:
+            ph = ",".join("?" * len(_CITY_EXCLUDE_FCODES))
+            cur = con.execute(
+                f"SELECT n.key, p.cc, p.pop FROM place p JOIN name n ON n.gid = p.gid "
+                f"WHERE p.fclass = 'P' AND p.pop >= ? AND p.fcode NOT IN ({ph})",
+                (min_pop, *_CITY_EXCLUDE_FCODES))
+            for key, cc, pop in cur:
+                if not cc or not _alpha_ok(key):
+                    continue
+                cc = cc.lower()
+                pop = int(pop or 0)
+                prev = winner.get(key)
+                if prev is None:
+                    winner[key] = cc
+                    best[key] = pop
+                    continue
+                m = multi.get(key)
+                if m is None and prev != cc:
+                    m = multi[key] = {prev: best[key]}
+                if m is not None and pop > m.get(cc, -1):
+                    m[cc] = pop
+                if pop > best[key]:
+                    winner[key] = cc
+                    best[key] = pop
+        finally:
+            con.close()
+        res = (winner, multi, best)
+        _city_index_cache = (min_pop, res)
+        logger.info("[GEOBASE] city_index(min_pop=%d): %d названий, из них в 2+ странах %d",
+                    min_pop, len(winner), len(multi))
+        return res
+
+
+def own_countries(name: str, winner: Dict[str, str], multi: Dict[str, Dict[str, int]],
+                  zone: FrozenSet[str] = frozenset()) -> Set[str]:
+    """Страны, для которых название — «свой» город, по тем же правилам, что в батч-фильтре:
+      — страна самого крупного места (winner);
+      — страна, где есть место с этим названием от 50 тыс. (FIX #B);
+      — правило русскоязычной зоны (Р4, bpr_0.1/0.2): страна зоны, место от 30 тыс., самое крупное
+        место — вне зоны, и в стране больше, чем в любой другой стране зоны.
+    """
+    w = winner.get(name)
+    out: Set[str] = {w} if w else set()
+    m = multi.get(name)
+    if not m:
+        return out
+    for cc, p in m.items():
+        if p >= 50000:
+            out.add(cc)
+    if zone and w and w not in zone:
+        for cc, p in m.items():
+            if cc in zone and p >= 30000:
+                area_max = max((q for c, q in m.items() if c in zone and c != cc), default=0)
+                if p > area_max:
+                    out.add(cc)
+    return out
+
+
+def l0_geo_db(min_pop: int = 15000, zone: FrozenSet[str] = frozenset()) -> Dict[str, Set[str]]:
+    """База городов для L0 (название → множество кодов стран ЗАГЛАВНЫМИ): названия мест от min_pop,
+    в множестве — все страны, для которых название «свой» город по правилам батч-фильтра.
+    Тогда L0 и батч-фильтр решают одинаково, а не по разным базам (С3)."""
+    winner, multi, best = city_index(1000)
+    db: Dict[str, Set[str]] = {}
+    for name, w in winner.items():
+        if best.get(name, 0) < min_pop:
+            continue
+        db[name] = {c.upper() for c in own_countries(name, winner, multi, zone)}
+    return db
+
+
+def lookup(keys: Iterable[str]) -> Dict[str, List[dict]]:
+    """Все места по набору названий одним запросом: {ключ: [{gid, fclass, fcode, cc, pop, city, lang, flags}]}."""
+    ks = sorted({k.lower().strip() for k in keys if k})
+    out: Dict[str, List[dict]] = {}
+    if not ks:
+        return out
+    con = connect()
+    try:
+        for i in range(0, len(ks), 700):
+            chunk = ks[i:i + 700]
+            ph = ",".join("?" * len(chunk))
+            for key, gid, lang, flags, fclass, fcode, cc, pop, city in con.execute(
+                    f"SELECT n.key, n.gid, n.lang, n.flags, p.fclass, p.fcode, p.cc, p.pop, p.city "
+                    f"FROM name n JOIN place p ON p.gid = n.gid WHERE n.key IN ({ph})", chunk):
+                out.setdefault(key, []).append({
+                    "gid": gid, "lang": lang, "flags": flags, "fclass": fclass, "fcode": fcode,
+                    "cc": (cc or "").lower(), "pop": int(pop or 0), "city": city})
+    finally:
+        con.close()
+    return out

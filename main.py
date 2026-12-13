@@ -283,9 +283,24 @@ ALL_CITIES_GLOBAL = generate_geo_blacklist_full()
 # Базы для L0 классификатора — используем то что УЖЕ загружено на сервере
 # GEO_DB: Dict[str, Set[str]] — город → множество ISO-кодов стран
 # detect_geo() проверяет geo_db[word] чтобы узнать в какой стране город
-GEO_DB = {}
-for city_name, country_code in ALL_CITIES_GLOBAL.items():
-    GEO_DB.setdefault(city_name, set()).add(country_code.upper())
+# gb_0.1 (2026-12-13, С3): города для L0 — из общей гео-базы и по тем же правилам, что у батч-фильтра:
+# у названия все страны, для которых оно «свой» город (самое крупное место; место от 50 тыс.; правило
+# русскоязычной зоны Р4). Раньше страна бралась из ALL_CITIES_GLOBAL — первая запись geonames, не по
+# населению: «гамильтон» → Бермуды, «умань» → Мексика, «алтай» → Китай, и L0 резал то, что пропустил
+# батч-фильтр. Охват прежний — места от 15 тыс. Откат: GEOBASE_OFF=1 (ниже прежняя сборка).
+_GEO_DB_FROM_BASE = False
+try:
+    from geo import geobase as _geobase
+    if _geobase.enabled():
+        from filters.batch_post_filter import _RU_LANG_AREA as _GB_ZONE
+        GEO_DB = _geobase.l0_geo_db(15000, _GB_ZONE)
+        _GEO_DB_FROM_BASE = True
+except Exception as _gb_e:  # noqa: BLE001
+    logger.warning(f"[L0] общая гео-база недоступна ({_gb_e}) — GEO_DB из ALL_CITIES_GLOBAL")
+if not _GEO_DB_FROM_BASE:
+    GEO_DB = {}
+    for city_name, country_code in ALL_CITIES_GLOBAL.items():
+        GEO_DB.setdefault(city_name, set()).add(country_code.upper())
 for district_name, country_code in DISTRICTS_EXTENDED.items():
     # Пропускаем записи с неопределённой страной (country='unknown' или '').
     # В districts.json таких ~13k записей — мусор из парсинга геоданных,
