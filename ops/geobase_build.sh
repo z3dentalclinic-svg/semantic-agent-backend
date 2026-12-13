@@ -68,7 +68,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.6"
+BUILD = "gb_0.7"
 T0 = time.time()
 
 
@@ -268,27 +268,45 @@ def build_inflections(con):
 GENERIC_TAIL_MIN_PLACES = 50
 
 
+# gb_0.7: кириллический родовой хвост на языке меньшинства («шаары» — ky, «қаласы» — kk, «хот» — xal)
+# убирается у ВСЕХ названий этого языка, а не только там, где без хвоста есть то же название: «жума шаары»
+# (город Джума, UZ) по-киргизски есть, а «жума» отдельно — нет, и L0 принимал «жума» (пятница, акция
+# «Kaspi Жұма») за обрезок города. Русские, украинские, белорусские и основные названия так не чистятся:
+# «шевченковский район» остаётся.
+_KEEP_TAIL_LANGS = {"ru", "uk", "be", ""}
+
+
 def drop_generic_tails(con):
-    rows = con.execute("SELECT key, gid FROM name WHERE key LIKE '% %'").fetchall()
+    rows = con.execute("SELECT key, gid, lang FROM name WHERE key LIKE '% %'").fetchall()
     q = "SELECT 1 FROM name WHERE key = ? AND gid = ? LIMIT 1"
-    cand, tail_places = [], {}
-    for key, gid in rows:
+    cand, tail_places, tail_lang_places = [], {}, {}
+    for key, gid, lang in rows:
         first, _, last = key.rpartition(" ")
         if not first or len(last) < 2:
             continue
         if con.execute(q, (first, gid)).fetchone():
             cand.append((key, gid, last))
             tail_places.setdefault(last, set()).add(gid)
+            tail_lang_places.setdefault((last, lang or ""), set()).add(gid)
     generic = {t for t, g in tail_places.items() if len(g) >= GENERIC_TAIL_MIN_PLACES}
     gone = 0
     for key, gid, last in cand:
         if last in generic:
             cur = con.execute("DELETE FROM name WHERE gid = ? AND key IN (?, ?)", (gid, key, key.replace(" ", "-")))
             gone += cur.rowcount
+    # кириллические хвосты на языках меньшинств — у всех названий этого языка
+    minority = sorted((t, lg) for (t, lg), g in tail_lang_places.items()
+                      if len(g) >= GENERIC_TAIL_MIN_PLACES and lg not in _KEEP_TAIL_LANGS
+                      and any("\u0400" <= ch <= "\u052f" for ch in t))
+    gone_m = 0
+    for t, lg in minority:
+        cur = con.execute("DELETE FROM name WHERE lang = ? AND (key LIKE ? OR key LIKE ?)", (lg, "% " + t, "%-" + t))
+        gone_m += cur.rowcount
     con.commit()
     top = sorted(generic, key=lambda t: -len(tail_places[t]))[:40]
     log(f"родовые хвосты: {len(generic)} слов, убрано названий {gone:,}; первые: {top}")
-    return gone
+    log(f"кириллические хвосты языков меньшинств: {minority[:40]}, убрано ещё {gone_m:,}")
+    return gone + gone_m
 
 
 def build(src: str, out: str, districts_path: str = None):
