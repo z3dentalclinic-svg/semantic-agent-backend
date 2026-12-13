@@ -285,10 +285,27 @@ class BatchPostFilter:
                 return s
             return ''.join(LAT_CYR_LOOKALIKES.get(ch, ch) for ch in s)
         
+        # gb_0.1 (2026-12-13): индекс из общей гео-базы (geo/geobase.py, /var/data/geobase.sqlite, GeoNames
+        # целиком) — один источник с L0. Правила те же: места от 1000 жителей, латиница/кириллица,
+        # страна по самому крупному месту, у названий из 2+ стран — население по странам (FIX #B).
+        # Районы (PPLX) сюда не входят, как и раньше. Откат: GEOBASE_OFF=1 — ниже прежняя сборка из geonamescache.
+        try:
+            from geo import geobase as _geobase
+            if _geobase.enabled():
+                _winner, _multi, _best = _geobase.city_index(1000)
+                self._name_country_pop = _multi
+                for _k, _p in _best.items():
+                    if _p > (self.population_cache.get(_k, 0) or 0):
+                        self.population_cache[_k] = _p
+                logger.info("[BPF] индекс городов из общей гео-базы: %d названий", len(_winner))
+                return _winner  # только читается: ниже копируется в base_index через update
+        except Exception as _e:  # noqa: BLE001
+            logger.warning("[BPF] общая гео-база недоступна (%s) — индекс из geonamescache", _e)
+
         try:
             import geonamescache
             gc = geonamescache.GeonamesCache()
-            
+
             # FIX v8.0: cities1000.json (161k городов) вместо cities5000.json (65k).
             # Раньше брали self.population_threshold (5000); теперь грузим максимум,
             # фильтр по threshold применяется отдельно ниже (если threshold > 1000).
