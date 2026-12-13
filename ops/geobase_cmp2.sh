@@ -55,9 +55,19 @@ for tag, title in (("all", "общая база"), ("nohist", "без истор
     print("  новые:", json.dumps([f"{a}:{b}:{c}" for a, b, c in add[:70]], ensure_ascii=False))
     print("  пропавшие:", json.dumps([f"{a}:{b}:{c}" for a, b, c in rem[:50]], ensure_ascii=False))
     print("  смена страны:", json.dumps([f"{a}: {b}:{c} → {d}:{e}" for a, b, c, d, e in chg[:90]], ensure_ascii=False))
+# то же — только места русскоязычной зоны и стран, куда RU-версия выходит первыми
+FOCUS = {"UA", "RU", "BY", "KZ", "UZ", "KG", "TJ", "TM", "AZ", "AM", "GE", "MD", "LT", "LV", "EE",
+         "PL", "DE", "IL", "US", "GB", "CA", "AU", "NZ", "FR", "ES", "IT", "CZ", "TR"}
+for tag, title in (("all", "общая база"),):
+    add, rem, chg = res[tag]
+    rem_f = [x for x in rem if x[1] in FOCUS]
+    chg_f = [x for x in chg if x[1] in FOCUS or x[3] in FOCUS]
+    print(f"== {title}, зона и первые страны: пропавшие {len(rem_f):,} | смена страны {len(chg_f):,}")
+    print("  пропавшие:", json.dumps([f"{a}:{b}:{c}" for a, b, c in rem_f[:150]], ensure_ascii=False))
+    print("  смена страны:", json.dumps([f"{a}: {b}:{c} → {d}:{e}" for a, b, c, d, e in chg_f[:150]], ensure_ascii=False))
 print(f"готово за {time.time()-t0:.0f} с")
 PY
 chmod 644 /tmp/gb_cmp2.py
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p Nice=15 -p IOSchedulingClass=idle -p MemoryMax=2000M \
-  /opt/fgs/venv/bin/python /tmp/gb_cmp2.py 2>&1 | tail -40
+  /opt/fgs/venv/bin/python /tmp/gb_cmp2.py 2>&1 | tail -60
 rm -f /tmp/gb_cmp2.py
