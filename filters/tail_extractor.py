@@ -153,6 +153,52 @@ def _strip_trailing_preps(words: list) -> list:
     return words
 
 
+def _drop_geo_seed_preps(query_words: list, tail, seed_ctx: dict):
+    """tp_0.1 (2026-12-13, П12): предлог перед гео-словом сида — часть сида, не хвост.
+
+    «доставка цветов по киеву» (сид «доставка цветов киев») давала хвост 'по' → L0 «Обрывок: PREP
+    на конце» → TRASH; так же «цветы в киеве доставка», «автобус от еревана до тбилиси».
+    Шаг 1 уже снимает предлоги перед сидом (_strip_trailing_preps); здесь то же для шагов 2–4:
+    предлог (PREP) из хвоста убирается, если в запросе сразу за ним стоит гео-слово сида
+    (город — альт-имена GeoNames, страна, район). Не-гео слова сида не трогаются («без ремонта»).
+    """
+    if not tail or not query_words:
+        return tail
+    try:
+        from .function_detectors import _CITY_NORMALIZE, _COUNTRIES, _DISTRICT_TO_CANONICAL
+    except ImportError:
+        return tail
+
+    def _is_geo(forms) -> bool:
+        return any(f in _CITY_NORMALIZE or f in _COUNTRIES or f in _DISTRICT_TO_CANONICAL for f in forms)
+
+    geo_seed_sets = []
+    for w, lset in zip(seed_ctx['words'], seed_ctx['lemmas_all']):
+        forms = set(lset) | {w.lower()}
+        if _is_geo(forms):
+            geo_seed_sets.append(forms)
+    if not geo_seed_sets:
+        return tail
+
+    drop = {}
+    q = [w.lower() for w in query_words]
+    for i in range(len(q) - 1):
+        if morph.parse(q[i])[0].tag.POS != 'PREP':
+            continue
+        nxt = set(_all_top_lemmas(q[i + 1])) | {q[i + 1]}
+        if any(nxt & g for g in geo_seed_sets):
+            drop[q[i]] = drop.get(q[i], 0) + 1
+    if not drop:
+        return tail
+    out = []
+    for t in tail.split():
+        if drop.get(t.lower(), 0) > 0:
+            drop[t.lower()] -= 1
+            continue
+        out.append(t)
+    return ' '.join(out).strip()
+
+
 def _extract_geo_first(
     query_words: list,
     query_lemmas_all: list,
@@ -501,7 +547,8 @@ def extract_tail(
     _EXTRACT_STAGE_TIMINGS['step2_fuzzy_ordered'] += _time.perf_counter() - _t3
     if result is not None:
         _EXTRACT_STAGE_COUNTS['step2_returned'] += 1
-        return result
+        # return result  # до tp_0.1
+        return _drop_geo_seed_preps(query_words, result, seed_ctx)
 
     # === Шаг 3: Неупорядоченный поиск (fallback) ===
     _t4 = _time.perf_counter()
@@ -509,7 +556,8 @@ def extract_tail(
     _EXTRACT_STAGE_TIMINGS['step3_unordered'] += _time.perf_counter() - _t4
     if result is not None:
         _EXTRACT_STAGE_COUNTS['step3_returned'] += 1
-        return result
+        # return result  # до tp_0.1
+        return _drop_geo_seed_preps(query_words, result, seed_ctx)
 
     # === Шаг 4: Частичный матч ===
     _t5 = _time.perf_counter()
@@ -517,6 +565,7 @@ def extract_tail(
     _EXTRACT_STAGE_TIMINGS['step4_partial'] += _time.perf_counter() - _t5
     if result is not None:
         _EXTRACT_STAGE_COUNTS['step4_returned'] += 1
+        result = _drop_geo_seed_preps(query_words, result, seed_ctx)  # tp_0.1 (П12)
     else:
         _EXTRACT_STAGE_COUNTS['returned_none'] += 1
     return result
