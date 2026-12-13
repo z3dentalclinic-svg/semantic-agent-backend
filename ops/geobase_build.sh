@@ -1,0 +1,348 @@
+#!/usr/bin/env bash
+# Общая гео-база (gb_0.1): скачать дампы GeoNames и собрать /var/data/geobase.sqlite.
+# Сборка идёт в фоне (systemd-unit geobase-build), скрипт сразу возвращается.
+# Ход сборки: Actions → Server task → ops/geobase_status.sh
+# Приложение эту базу пока НЕ читает — ничего не меняет в работе сервиса.
+set -uo pipefail
+SRC=/var/data/geobase_src
+mkdir -p "$SRC" /var/data/geobase_export
+chown fgs:fgs /var/data/geobase_export 2>/dev/null || true
+if systemctl is-active --quiet geobase-build; then echo "сборка уже идёт"; systemctl status geobase-build --no-pager | head -5; exit 0; fi
+cat > "$SRC/geobase_build.py" <<'GBPY_EOF'
+#!/usr/bin/env python3
+"""Общая гео-база (gb_0.1, 2026-12-13): одна база географии для всех фильтров.
+
+Источник — дампы GeoNames (download.geonames.org/export/dump):
+  allCountries.zip      — все места: класс, код, страна, admin1/admin2, население, координаты
+  alternateNamesV2.zip  — названия по языкам (ru, uk, en, …) с пометками «историческое», «разговорное»
+  countryInfo.txt       — страны
+  admin1CodesASCII.txt  — регионы первого уровня
+Плюс districts.json из репозитория (районы с городом) — отдельной таблицей.
+
+Что внутри geobase.sqlite:
+  place(gid, fclass, fcode, cc, a1, a2, pop, lat, lon, name, city, wd)
+        city — gid крупного города (от 50 тыс.) в пределах 25 км для районов (PPLX и ADM3+/ADMD)
+        wd   — Wikidata QID (для главного значения названия, задача С4)
+  name(key, gid, lang, flags)   key — нормализованное название (нижний регистр, ё→е, дефис→пробел)
+        flags: 1 preferred, 2 short, 4 colloquial, 8 historic, 16 main name, 32 ascii name
+  district(key, cc, city_key, city_gid, src)   районы из districts.json
+  country(cc, iso3, name, capital, pop, continent, gid)
+  admin1(code, name, ascii, gid)
+  meta(k, v)
+
+Берутся только названия латиницей и кириллицей. Классы мест: P (населённые пункты и их части),
+A (страны и административные единицы), T (горы, острова и т.п.), L только RGN* (регионы вроде Коста-Бланки).
+
+Запуск: python3 geobase_build.py <src_dir> <out.sqlite> [districts.json]
+"""
+import io
+import json
+import math
+import os
+import re
+import sqlite3
+import sys
+import time
+import unicodedata
+import zipfile
+
+BUILD = "gb_0.1"
+T0 = time.time()
+
+
+def log(*a):
+    print(f"[{time.time() - T0:7.1f}s]", *a, flush=True)
+
+
+# ── нормализация названий ─────────────────────────────────────────────────────
+_APOS = str.maketrans({"’": "'", "ʼ": "'", "`": "'", "ʹ": "'", "´": "'"})
+_DASH = re.compile(r"[\-‐-―]")
+_SPACES = re.compile(r"\s+")
+
+
+def norm(s: str) -> str:
+    s = s.lower().replace("ё", "е").translate(_APOS)
+    s = _DASH.sub(" ", s)
+    s = _SPACES.sub(" ", s).strip()
+    return s
+
+
+def keys_for(name: str):
+    """Ключи для одного названия: основной + без апострофа + латиница без диакритики."""
+    k = norm(name)
+    if not k:
+        return []
+    out = [k]
+    if "'" in k:
+        out.append(k.replace("'", ""))
+    if any(0x80 <= ord(c) < 0x250 for c in k):
+        f = "".join(c for c in unicodedata.normalize("NFKD", k) if not unicodedata.combining(c))
+        if f != k:
+            out.append(f)
+    return list(dict.fromkeys(out))
+
+
+def script_ok(s: str) -> bool:
+    """Только латиница/кириллица (плюс цифры, пробелы, дефисы, апострофы, точки)."""
+    has_alpha = False
+    for ch in s:
+        if ch.isalpha():
+            has_alpha = True
+            o = ord(ch)
+            if o < 0x250:            # базовая и расширенная латиница
+                continue
+            if 0x0400 <= o <= 0x052F:  # кириллица
+                continue
+            return False
+    return has_alpha and 2 <= len(s) <= 60 and len(s.split()) <= 5
+
+
+KEEP_L = {"RGN", "RGNE", "RGNH"}
+SKIP_LANG = {"link", "wkdt", "post", "iata", "icao", "faac", "tcid", "unlc", "abbr", "fr_1793", "phon", "piny"}
+BIG_CITY = {"PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4", "PPL", "PPLG"}
+DISTRICT_CODES = {"PPLX", "ADM3", "ADM4", "ADM5", "ADMD", "ADM3H", "ADM4H", "ADMDH"}
+
+
+def build(src: str, out: str, districts_path: str = None):
+    if os.path.exists(out):
+        os.remove(out)
+    con = sqlite3.connect(out)
+    con.execute("PRAGMA journal_mode=OFF")
+    con.execute("PRAGMA synchronous=OFF")
+    con.execute("PRAGMA temp_store=MEMORY")
+    con.execute("PRAGMA cache_size=-400000")
+    con.executescript("""
+        CREATE TABLE place(gid INTEGER PRIMARY KEY, fclass TEXT, fcode TEXT, cc TEXT, a1 TEXT, a2 TEXT,
+                           pop INTEGER, lat REAL, lon REAL, name TEXT, city INTEGER, wd TEXT);
+        CREATE TABLE name(key TEXT NOT NULL, gid INTEGER NOT NULL, lang TEXT, flags INTEGER);
+        CREATE TABLE district(key TEXT NOT NULL, cc TEXT, city_key TEXT, city_gid INTEGER, src TEXT);
+        CREATE TABLE country(cc TEXT PRIMARY KEY, iso3 TEXT, name TEXT, capital TEXT, pop INTEGER,
+                             continent TEXT, gid INTEGER);
+        CREATE TABLE admin1(code TEXT PRIMARY KEY, name TEXT, ascii TEXT, gid INTEGER);
+        CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT);
+    """)
+
+    # ── 1. allCountries: места ─────────────────────────────────────────────────
+    kept = bytearray(14_000_000)  # бит «место оставлено» по gid (gid < 14 млн)
+    n_rows = n_kept = 0
+    places, names = [], []
+    with zipfile.ZipFile(os.path.join(src, "allCountries.zip")) as z:
+        with z.open("allCountries.txt") as fh:
+            for raw in io.TextIOWrapper(fh, encoding="utf-8"):
+                n_rows += 1
+                f = raw.rstrip("\n").split("\t")
+                if len(f) < 15:
+                    continue
+                fclass, fcode = f[6], f[7]
+                if fclass not in ("P", "A", "T") and not (fclass == "L" and fcode in KEEP_L):
+                    continue
+                gid = int(f[0])
+                if gid >= len(kept):
+                    kept.extend(bytearray(gid - len(kept) + 1_000_000))
+                kept[gid] = 1
+                n_kept += 1
+                try:
+                    pop = int(f[14] or 0)
+                except ValueError:
+                    pop = 0
+                places.append((gid, fclass, fcode, f[8], f[10], f[11], pop,
+                               float(f[4] or 0), float(f[5] or 0), f[1]))
+                for nm, fl in ((f[1], 16), (f[2], 32)):
+                    if fl == 32 and norm(f[2]) == norm(f[1]):
+                        continue
+                    if nm and script_ok(nm):
+                        for k in keys_for(nm):
+                            names.append((k, gid, "", fl))
+                if len(places) >= 200_000:
+                    con.executemany("INSERT INTO place(gid,fclass,fcode,cc,a1,a2,pop,lat,lon,name) "
+                                    "VALUES(?,?,?,?,?,?,?,?,?,?)", places)
+                    con.executemany("INSERT INTO name VALUES(?,?,?,?)", names)
+                    places.clear(); names.clear()
+                if n_rows % 2_000_000 == 0:
+                    log(f"allCountries: {n_rows:,} строк, оставлено {n_kept:,}")
+    con.executemany("INSERT INTO place(gid,fclass,fcode,cc,a1,a2,pop,lat,lon,name) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?)", places)
+    con.executemany("INSERT INTO name VALUES(?,?,?,?)", names)
+    places.clear(); names.clear()
+    con.commit()
+    log(f"allCountries готово: {n_rows:,} строк, мест {n_kept:,}")
+
+    # ── 2. alternateNamesV2: названия по языкам + Wikidata ─────────────────────
+    n_alt = n_alt_kept = 0
+    wd = []
+    with zipfile.ZipFile(os.path.join(src, "alternateNamesV2.zip")) as z:
+        with z.open("alternateNamesV2.txt") as fh:
+            for raw in io.TextIOWrapper(fh, encoding="utf-8"):
+                n_alt += 1
+                f = raw.rstrip("\n").split("\t")
+                if len(f) < 4:
+                    continue
+                try:
+                    gid = int(f[1])
+                except ValueError:
+                    continue
+                if gid >= len(kept) or not kept[gid]:
+                    continue
+                lang, nm = f[2], f[3]
+                if lang == "wkdt":
+                    wd.append((nm, gid))
+                    continue
+                if lang in SKIP_LANG or not nm or not script_ok(nm):
+                    continue
+                flags = 0
+                if len(f) > 4 and f[4] == "1": flags |= 1
+                if len(f) > 5 and f[5] == "1": flags |= 2
+                if len(f) > 6 and f[6] == "1": flags |= 4
+                if len(f) > 7 and f[7] == "1": flags |= 8
+                for k in keys_for(nm):
+                    names.append((k, gid, lang, flags))
+                    n_alt_kept += 1
+                if len(names) >= 500_000:
+                    con.executemany("INSERT INTO name VALUES(?,?,?,?)", names)
+                    names.clear()
+                if n_alt % 4_000_000 == 0:
+                    log(f"alternateNames: {n_alt:,} строк, оставлено {n_alt_kept:,}")
+    con.executemany("INSERT INTO name VALUES(?,?,?,?)", names)
+    names.clear()
+    con.executemany("UPDATE place SET wd=? WHERE gid=?", wd)
+    con.commit()
+    log(f"alternateNames готово: {n_alt:,} строк, названий {n_alt_kept:,}, wikidata {len(wd):,}")
+
+    # ── 3. страны и регионы первого уровня ─────────────────────────────────────
+    rows = []
+    with open(os.path.join(src, "countryInfo.txt"), encoding="utf-8") as fh:
+        for line in fh:
+            if line.startswith("#"):
+                continue
+            f = line.rstrip("\n").split("\t")
+            if len(f) > 16:
+                try:
+                    pop = int(f[7] or 0)
+                except ValueError:
+                    pop = 0
+                rows.append((f[0].lower(), f[1], f[4], f[5], pop, f[8], int(f[16] or 0)))
+    con.executemany("INSERT OR REPLACE INTO country VALUES(?,?,?,?,?,?,?)", rows)
+    rows = []
+    with open(os.path.join(src, "admin1CodesASCII.txt"), encoding="utf-8") as fh:
+        for line in fh:
+            f = line.rstrip("\n").split("\t")
+            if len(f) >= 4:
+                rows.append((f[0], f[1], f[2], int(f[3] or 0)))
+    con.executemany("INSERT OR REPLACE INTO admin1 VALUES(?,?,?,?)", rows)
+    con.commit()
+    log(f"страны и admin1 готовы")
+
+    # ── 4. индексы ─────────────────────────────────────────────────────────────
+    con.execute("CREATE INDEX name_key ON name(key, gid, lang, flags)")
+    con.execute("CREATE INDEX name_gid ON name(gid)")
+    con.execute("CREATE INDEX place_cc ON place(cc, fcode)")
+    con.commit()
+    log("индексы готовы")
+
+    # ── 5. районы → крупный город рядом (до 25 км, город от 50 тыс.) ────────────
+    cities = con.execute("SELECT gid, cc, lat, lon, pop FROM place WHERE fclass='P' AND pop>=50000 "
+                         "AND fcode IN (%s)" % ",".join("?" * len(BIG_CITY)), sorted(BIG_CITY)).fetchall()
+    grid = {}
+    for gid, cc, lat, lon, pop in cities:
+        grid.setdefault((cc, int(math.floor(lat * 4)), int(math.floor(lon * 4))), []).append((gid, lat, lon, pop))
+    upd = []
+    q = con.execute("SELECT gid, cc, lat, lon, pop, fcode FROM place WHERE fcode IN (%s)"
+                    % ",".join("?" * len(DISTRICT_CODES)), sorted(DISTRICT_CODES))
+    for gid, cc, lat, lon, pop, fcode in q:
+        gy, gx = int(math.floor(lat * 4)), int(math.floor(lon * 4))
+        best = None
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for cg, clat, clon, cpop in grid.get((cc, gy + dy, gx + dx), ()):
+                    if cg == gid:
+                        continue
+                    d = _km(lat, lon, clat, clon)
+                    if d <= 25 and (best is None or d < best[0]):
+                        best = (d, cg)
+        if best:
+            upd.append((best[1], gid))
+    con.executemany("UPDATE place SET city=? WHERE gid=?", upd)
+    con.commit()
+    log(f"районы с городом: {len(upd):,}")
+
+    # ── 6. districts.json → district ───────────────────────────────────────────
+    n_d = 0
+    if districts_path and os.path.exists(districts_path):
+        d = json.load(open(districts_path, encoding="utf-8"))
+        city_cache = {}
+        rows = []
+        for nm, v in d.items():
+            if not isinstance(v, dict):
+                continue
+            cc = (v.get("country") or "").lower()
+            city = v.get("city") or ""
+            ck = norm(city) if city else ""
+            if (ck, cc) not in city_cache:
+                g = None
+                if ck and cc and cc != "unknown":
+                    r = con.execute("SELECT p.gid FROM name n JOIN place p ON p.gid=n.gid "
+                                    "WHERE n.key=? AND p.cc=? AND p.fclass IN ('P','A') "
+                                    "ORDER BY p.pop DESC LIMIT 1", (ck, cc.upper())).fetchone()
+                    g = r[0] if r else None
+                city_cache[(ck, cc)] = g
+            for k in keys_for(nm):
+                rows.append((k, cc, ck, city_cache[(ck, cc)], "districts.json"))
+                n_d += 1
+        con.executemany("INSERT INTO district VALUES(?,?,?,?,?)", rows)
+        con.execute("CREATE INDEX district_key ON district(key, cc)")
+        con.commit()
+    log(f"districts.json: {n_d:,} ключей")
+
+    # ── 7. meta ────────────────────────────────────────────────────────────────
+    meta = {
+        "build": BUILD,
+        "built_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "src_allCountries_bytes": str(os.path.getsize(os.path.join(src, "allCountries.zip"))),
+        "src_alternateNames_bytes": str(os.path.getsize(os.path.join(src, "alternateNamesV2.zip"))),
+        "places": str(n_kept), "name_rows_alt": str(n_alt_kept), "districts_json_keys": str(n_d),
+    }
+    for k, v in meta.items():
+        con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, v))
+    con.commit()
+    con.execute("ANALYZE")
+    con.close()
+    log("готово:", json.dumps(meta, ensure_ascii=False))
+
+
+def _km(lat1, lon1, lat2, lon2):
+    la1, lo1, la2, lo2 = map(math.radians, (lat1, lon1, lat2, lon2))
+    h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(min(1.0, h)))
+
+
+if __name__ == "__main__":
+    build(sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None)
+
+GBPY_EOF
+cat > "$SRC/run.sh" <<'RUN_EOF'
+#!/usr/bin/env bash
+set -uo pipefail
+SRC=/var/data/geobase_src
+cd "$SRC"
+echo "== $(date -u +%FT%TZ) старт сборки"
+for f in allCountries.zip alternateNamesV2.zip countryInfo.txt admin1CodesASCII.txt; do
+  if [ -s "$f" ] && [ -n "$(find "$f" -mmin -1440)" ]; then echo "есть свежий $f ($(stat -c %s "$f") байт)"; continue; fi
+  echo "качаю $f"
+  curl -fsSL --retry 3 --retry-delay 10 -o "$f.part" "https://download.geonames.org/export/dump/$f" && mv "$f.part" "$f" || { echo "ОШИБКА скачивания $f"; exit 1; }
+  echo "  $(stat -c %s "$f") байт"
+done
+cp /opt/fgs/app/districts.json "$SRC/districts.json"
+/opt/fgs/venv/bin/python "$SRC/geobase_build.py" "$SRC" /var/data/geobase.sqlite.tmp "$SRC/districts.json" || { echo "ОШИБКА сборки"; exit 1; }
+mv -f /var/data/geobase.sqlite.tmp /var/data/geobase.sqlite
+chown fgs:fgs /var/data/geobase.sqlite
+ls -la /var/data/geobase.sqlite
+echo "== $(date -u +%FT%TZ) сборка готова"
+RUN_EOF
+chmod 755 "$SRC/run.sh"
+rm -f /var/data/geobase_build.log
+systemd-run --unit=geobase-build --collect -p Nice=15 -p IOSchedulingClass=idle -p MemoryMax=3G \
+  -p StandardOutput=append:/var/data/geobase_build.log -p StandardError=append:/var/data/geobase_build.log \
+  /bin/bash "$SRC/run.sh"
+sleep 3
+systemctl status geobase-build --no-pager | head -8
+echo "== место"; df -h /var/data | tail -1
