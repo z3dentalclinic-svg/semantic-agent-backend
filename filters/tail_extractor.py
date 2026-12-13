@@ -291,6 +291,7 @@ def _extract_geo_first(
             _DISTRICT_TO_CANONICAL,
             _DISTRICT_TO_COUNTRY,
             _is_foreign_district_name,
+            _district_country,  # gb_0.3 (Р2)
             _COUNTRIES,
         )
     except ImportError:
@@ -298,6 +299,7 @@ def _extract_geo_first(
         _DISTRICT_TO_COUNTRY = {}
         _COUNTRIES = {}
         _is_foreign_district_name = lambda *a, **kw: False
+        _district_country = lambda name, target: _DISTRICT_TO_COUNTRY.get(name, '')
 
     geo_indices = None  # set позиций в query где гео (single/bigram/trigram)
 
@@ -341,7 +343,8 @@ def _extract_geo_first(
             # FOREIGN DISTRICT guard (задача "южное бутово")
             for v in variants:
                 if v in _DISTRICT_TO_CANONICAL:
-                    country = _DISTRICT_TO_COUNTRY.get(v, '')
+                    # country = _DISTRICT_TO_COUNTRY.get(v, '')  # до gb_0.3
+                    country = _district_country(v, target_lower)
                     if country and country.lower() != target_lower:
                         return None  # foreign district — не применяем Шаг 0
 

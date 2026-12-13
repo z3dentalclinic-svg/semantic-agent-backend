@@ -68,6 +68,12 @@ DISTRICT_TO_CANONICAL: Dict[str, str] = {}
 # Маппинг: район → country_code (прямо из districts.json — единственный источник гео-правды)
 _DISTRICT_TO_COUNTRY: Dict[str, str] = {}
 
+# gb_0.3 (Р2): страны и города района по всем источникам общей гео-базы (geo/districts.py)
+try:
+    from geo import districts as _gd_districts
+except Exception:  # noqa: BLE001
+    _gd_districts = None
+
 # Маппинг: country_name (ru/uk/en) → (country_code, 'country')
 COUNTRY_NAMES_MULTILINGUAL: Dict[str, tuple] = {}
 
@@ -1417,6 +1423,16 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     DISTRICT_TO_CANONICAL.get(word_norm)
                 )
                 if district_canonical_city and district_canonical_city not in seed_canonicals:
+                    # gb_0.3 (Р2): район с таким названием бывает в нескольких городах и странах.
+                    # Есть и в городе сида — свой; есть в стране прогона — отечественный; название
+                    # общее (3+ городов / 2+ стран) — по нему не понять, чей район: не блокируем.
+                    _dn = raw_word if raw_word in DISTRICT_TO_CANONICAL else word_norm
+                    if _gd_districts is not None and _gd_districts.source() == "geobase":
+                        _dcities = {CITY_CANONICAL_MAP.get(c, c) for c in _gd_districts.cities(_dn)}
+                        if _dcities & set(seed_canonicals):
+                            continue
+                        if _gd_districts.is_own(_dn, target_country) or _gd_districts.is_generic(_dn):
+                            continue
                     # Блокируем только если район принадлежит иностранному городу.
                     # UA район другого UA пригорода (жуляны→вишневе, нивки→коцюбинське) — пропускаем.
                     _dist_country = (
@@ -1522,6 +1538,14 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 # Есть в districts.json → проверяем страну
                 if dist_country == target_country.lower():
                     continue  # наша страна → разрешаем
+                # gb_0.3 (Р2): страны района — все, где район с таким названием есть; общее название
+                # (3+ городов / 2+ стран) без своего — не чужое гео
+                if _gd_districts is not None and _gd_districts.source() == "geobase":
+                    _dn6 = raw_word if _DISTRICT_TO_COUNTRY.get(raw_word) else word_norm
+                    if _gd_districts.is_own(_dn6, target_country) or _gd_districts.is_generic(_dn6):
+                        continue
+                    if any(c.upper() in seed_country_codes for c in _gd_districts.countries(_dn6)):
+                        continue
                 if dist_country == 'unknown':
                     continue  # неизвестная страна → не блокируем
 

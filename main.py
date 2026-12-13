@@ -293,6 +293,15 @@ if not _GEO_DB_FROM_BASE:
     GEO_DB = {}
     for city_name, country_code in ALL_CITIES_GLOBAL.items():
         GEO_DB.setdefault(city_name, set()).add(country_code.upper())
+_gb_districts = None
+if _GEO_DB_FROM_BASE:
+    try:
+        from geo import districts as _gb_districts
+        if _gb_districts.source() != "geobase":
+            _gb_districts = None
+    except Exception as _gbd_e:  # noqa: BLE001
+        logger.warning(f"[L0] районы общей гео-базы недоступны ({_gbd_e})")
+        _gb_districts = None
 for district_name, country_code in DISTRICTS_EXTENDED.items():
     # Пропускаем записи с неопределённой страной (country='unknown' или '').
     # В districts.json таких ~13k записей — мусор из парсинга геоданных,
@@ -302,6 +311,11 @@ for district_name, country_code in DISTRICTS_EXTENDED.items():
     if not cc or cc == 'unknown':
         continue
     GEO_DB.setdefault(district_name, set()).add(country_code.upper())
+    # gb_0.3 (Р2): район с таким названием может быть в нескольких странах — добавляем все
+    # («шевченковский»: был только RU/Новосибирск, теперь и UA — районы Киева, Харькова и др.).
+    if _gb_districts is not None:
+        for _dcc in _gb_districts.countries(district_name):
+            GEO_DB[district_name].add(_dcc.upper())
 logger.info(f"[L0] GEO_DB: {len(GEO_DB)} записей (cities: {len(ALL_CITIES_GLOBAL)}, districts: {len(DISTRICTS_EXTENDED)})")
 
 # BRAND_DB: грузим отдельно (маленькая, ~100 записей)
