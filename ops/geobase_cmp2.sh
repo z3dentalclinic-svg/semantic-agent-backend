@@ -25,13 +25,21 @@ nb = top(con, f"SELECT DISTINCT n.key FROM place p JOIN name n ON n.gid = p.gid 
 print(f"общая база: {len(nb):,} ({time.time()-t0:.0f} с)")
 names |= nb
 QO = "SELECT country, MAX(pop) FROM geo WHERE name = ? AND fclass IN ('P','T')"
-QN = "SELECT p.cc, MAX(p.pop) FROM name n JOIN place p ON p.gid = n.gid WHERE n.key = ? AND p.fclass IN ('P','T')"
-QH = QN + " AND (n.flags & 8) = 0"
+HAS_INFL = bool(con.execute("SELECT 1 FROM sqlite_master WHERE name = 'name_infl'").fetchone())
+print("падежные формы в базе:", HAS_INFL)
+# общая база = названия (+ падежные формы из name_infl, если есть) — как читает geo_garbage
+_INF = (" UNION ALL SELECT p.cc AS cc, p.pop AS pop FROM name_infl i JOIN place p ON p.gid = i.gid "
+        "WHERE i.key = ? AND p.fclass IN ('P','T')") if HAS_INFL else ""
+QN = ("SELECT cc, MAX(pop) FROM (SELECT p.cc AS cc, p.pop AS pop FROM name n JOIN place p ON p.gid = n.gid "
+      "WHERE n.key = ? AND p.fclass IN ('P','T')" + _INF + ")")
+QH = ("SELECT cc, MAX(pop) FROM (SELECT p.cc AS cc, p.pop AS pop FROM name n JOIN place p ON p.gid = n.gid "
+      "WHERE n.key = ? AND p.fclass IN ('P','T') AND (n.flags & 8) = 0" + _INF + ")")
+NARGS = 2 if HAS_INFL else 1
 res = {"all": ([], [], []), "nohist": ([], [], [])}
 for i, nm in enumerate(sorted(names)):
     ow = o.execute(QO, (nm,)).fetchone()
     for tag, q in (("all", QN), ("nohist", QH)):
-        nw = con.execute(q, (nm,)).fetchone()
+        nw = con.execute(q, (nm,) * NARGS).fetchone()
         add, rem, chg = res[tag]
         if ow[0] is None and nw[0] is not None and (nw[1] or 0) >= THR:
             add.append((nm, nw[0], nw[1] or 0))

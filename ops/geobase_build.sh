@@ -45,7 +45,9 @@ cat > "$SRC/geobase_build.py" <<'GBPY_EOF'
         wd   — Wikidata QID (для главного значения названия, задача С4)
   name(key, gid, lang, flags)   key — название в нижнем регистре и его варианты (ё→е, дефис↔пробел, без апострофа)
         flags: 1 preferred, 2 short, 4 colloquial, 8 historic, 16 main name, 32 ascii name
-  district(key, cc, city_key, city_gid, src)   районы из districts.json
+  district(key, cc, city_key, city_gid, src)   районы из districts.json и из GeoNames
+  name_infl(key, gid)   падежные формы русских названий («москве», «киевской области») — только для geo_garbage
+  вид geo(name, country, pop, admin1, fclass)  — формат старой /var/data/geo.sqlite
   country(cc, iso3, name, capital, pop, continent, gid)
   admin1(code, name, ascii, gid)
   meta(k, v)
@@ -66,7 +68,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.3"
+BUILD = "gb_0.4"
 T0 = time.time()
 
 
@@ -156,6 +158,103 @@ def strip_generic(key: str):
                 rest = key[: -len(suf)].strip(" -")
                 return rest if len(rest) >= 4 else None
     return None
+
+
+# ── падежные формы русских названий (gb_0.4, для geo_garbage) ─────────────────────────────────────
+# Старая /var/data/geo.sqlite хранила падежные формы названий («москве», «одессы», «киевской области»),
+# и geo_garbage узнаёт по ним «в москве», «из одессы». Здесь те же формы строятся pymorphy3 для русских
+# названий мест (город от 1000 жителей, регионы ADM1/ADM2, страны) в отдельной таблице name_infl —
+# остальные фильтры её не читают. Только формы ё→е: geo_garbage ищет ключи без «ё».
+INFL_CASES = ("gent", "datv", "accs", "ablt", "loct", "loc2")
+_INFL_RX = re.compile(r"^[а-я]{3,}( [а-я]{2,})?$")
+
+
+def _infl_noun_parses(morph, word):
+    ps = morph.parse(word)
+    geo = [p for p in ps if "Geox" in p.tag and p.tag.case == "nomn"]
+    if geo:
+        return geo[:1]
+    known = [p for p in ps if p.tag.POS == "NOUN" and p.tag.case == "nomn" and p.is_known]
+    if known:
+        return known[:1]
+    return [p for p in ps if p.tag.POS == "NOUN" and p.tag.case == "nomn"][:3]  # догадки: до трёх склонений
+
+
+def _infl_adj(pa, case, fb):
+    num = fb.tag.number or "sing"
+    gr = {case, num}
+    if num == "sing" and fb.tag.gender:
+        gr.add(fb.tag.gender)
+    fa = pa.inflect(gr | {fb.tag.animacy}) if (case == "accs" and fb.tag.animacy) else None
+    return fa or pa.inflect(gr)
+
+
+def infl_forms(morph, key):
+    """Падежные формы названия из одного слова или из двух («белая церковь» → «белой церкви»; «нью йорк» →
+    «нью йорке» и «нью-йорке»). Прилагательное согласуется, если его знает словарь; иначе слово не меняется."""
+    words = key.split(" ")
+    out = set()
+    if len(words) == 1:
+        for p in _infl_noun_parses(morph, words[0]):
+            for c in INFL_CASES:
+                f = p.inflect({c})
+                if f:
+                    out.add(f.word.replace("ё", "е"))
+    elif len(words) == 2:
+        a, b = words
+        pa = next((p for p in morph.parse(a) if p.tag.POS == "ADJF" and p.tag.case == "nomn" and p.is_known), None)
+        for pb in _infl_noun_parses(morph, b):
+            for c in INFL_CASES:
+                fb = pb.inflect({c})
+                if not fb:
+                    continue
+                wa = a
+                if pa is not None:
+                    fa = _infl_adj(pa, c, fb)
+                    if fa:
+                        wa = fa.word
+                s2 = f"{wa} {fb.word}".replace("ё", "е")
+                out.add(s2)
+                out.add(s2.replace(" ", "-"))
+    out.discard(key)
+    out.discard(key.replace(" ", "-"))
+    return out
+
+
+def build_inflections(con):
+    try:
+        import pymorphy3
+    except ImportError:
+        log("pymorphy3 не установлен — падежные формы не строятся")
+        return 0
+    morph = pymorphy3.MorphAnalyzer()
+    con.execute("CREATE TABLE name_infl(key TEXT NOT NULL, gid INTEGER NOT NULL)")
+    src = con.execute(
+        "SELECT DISTINCT n.key, n.gid FROM name n JOIN place p ON p.gid = n.gid "
+        "WHERE n.lang IN ('ru', '') AND (n.flags & 8) = 0 AND p.fclass IN ('P', 'A', 'T') "
+        "AND (p.pop >= 1000 OR p.fcode IN ('ADM1', 'ADM2') OR p.fcode LIKE 'PCL%')").fetchall()
+    cache, rows, n = {}, [], 0
+    for key, gid in src:
+        if not _INFL_RX.match(key):
+            continue
+        forms = cache.get(key)
+        if forms is None:
+            try:
+                forms = cache[key] = infl_forms(morph, key)
+            except Exception:  # noqa: BLE001
+                forms = cache[key] = set()
+        for f in forms:
+            rows.append((f, gid))
+        if len(rows) >= 500_000:
+            con.executemany("INSERT INTO name_infl VALUES(?,?)", rows)
+            n += len(rows)
+            rows.clear()
+    con.executemany("INSERT INTO name_infl VALUES(?,?)", rows)
+    n += len(rows)
+    con.execute("CREATE INDEX name_infl_key ON name_infl(key, gid)")
+    con.commit()
+    log(f"падежные формы: {n:,} строк, {len(cache):,} названий")
+    return n
 
 
 def build(src: str, out: str, districts_path: str = None):
@@ -397,6 +496,9 @@ def build(src: str, out: str, districts_path: str = None):
     con.commit()
     log("вид geo готов")
 
+    # ── 6г. падежные формы русских названий (для geo_garbage) ──────────────────
+    n_infl = build_inflections(con)
+
     # ── 7. meta ────────────────────────────────────────────────────────────────
     meta = {
         "build": BUILD,
@@ -404,7 +506,7 @@ def build(src: str, out: str, districts_path: str = None):
         "src_allCountries_bytes": str(os.path.getsize(os.path.join(src, "allCountries.zip"))),
         "src_alternateNames_bytes": str(os.path.getsize(os.path.join(src, "alternateNamesV2.zip"))),
         "places": str(n_kept), "name_rows_alt": str(n_alt_kept), "districts_json_keys": str(n_d),
-        "districts_geonames_keys": str(n_g),
+        "districts_geonames_keys": str(n_g), "name_infl_rows": str(n_infl),
     }
     for k, v in meta.items():
         con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, v))
