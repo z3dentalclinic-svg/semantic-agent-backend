@@ -280,11 +280,30 @@ def _call_gemini(api_key: str, model: str, user_prompt: str, timeout: int, think
     }
     if search:
         payload["tools"] = [{"google_search": {}}]
-    try:
-        r = requests.post(url, headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
-                          json=payload, timeout=timeout)
-    except requests.exceptions.RequestException as e:
-        raise Exception(f"GeoExist network error: {type(e).__name__}: {e}")
+    # try:
+    #     r = requests.post(url, headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+    #                       json=payload, timeout=timeout)
+    # except requests.exceptions.RequestException as e:
+    #     raise Exception(f"GeoExist network error: {type(e).__name__}: {e}")
+    # if r.status_code != 200:
+    #     raise Exception(f"GeoExist API error {r.status_code}: {r.text[:400]}")
+    # gx_0.1 (2026-12-13, П10): один повтор при сетевом сбое / таймауте / 429 / 5xx. Раньше таймаут
+    # Gemini на проходе CLASS молча выключал фильтр на весь прогон (fail-open, by-L03).
+    for _attempt in (1, 2):
+        try:
+            r = requests.post(url, headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                              json=payload, timeout=timeout)
+        except requests.exceptions.RequestException as e:
+            if _attempt == 1:
+                logger.warning(f"[GEO_EXIST] network error, retry: {type(e).__name__}")
+                time.sleep(2)
+                continue
+            raise Exception(f"GeoExist network error: {type(e).__name__}: {e}")
+        if r.status_code in (429, 500, 502, 503, 504) and _attempt == 1:
+            logger.warning(f"[GEO_EXIST] API {r.status_code}, retry")
+            time.sleep(2)
+            continue
+        break
     if r.status_code != 200:
         raise Exception(f"GeoExist API error {r.status_code}: {r.text[:400]}")
     d = r.json()
