@@ -3320,7 +3320,12 @@ def _extract_seed_city(seed: str, tp: dict = None) -> str:
         return _seed_city_cache[seed_words]
 
     result = ""
+    # sc_0.1 (2026-12-13, П15): в кириллическом сиде латинское слово — бренд/маркер, не город
+    # ('uzum market доставка': 'market' → 'marquette' давал seed-город и резал «…ташкент»).
+    _seed_cyr = any(not _w.isascii() for _w in seed_words)
     for w in seed_words:
+        if _seed_cyr and w.isascii():
+            continue
         # МОРФ-ГАРД (см. _extract_seed_cities): нарицательное NOUN без Geox
         # ('дом'→'dome') не город. Geox на raw (львов→лемма 'лев' теряет Geox).
         if not w.isascii():
@@ -3365,7 +3370,11 @@ def _extract_seed_cities(seed: str, tp: dict = None) -> frozenset:
         return _seed_cities_cache[seed_words]
 
     found = set()
+    # sc_0.1 (П15): в кириллическом сиде латинское слово — бренд/маркер, не город (см. _extract_seed_city)
+    _seed_cyr = any(not _w.isascii() for _w in seed_words)
     for w in seed_words:
+        if _seed_cyr and w.isascii():
+            continue
         # МОРФ-ГАРД: нарицательное слово (NOUN без Geox-разбора) не может быть
         # seed-городом. Без него alt-name-омонимы из geonamescache делают
         # обычные слова сида «городами»: 'дом' (из 'на дом') → canonical
