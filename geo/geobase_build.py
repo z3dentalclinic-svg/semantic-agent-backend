@@ -37,7 +37,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.5"
+BUILD = "gb_0.6"
 T0 = time.time()
 
 
@@ -227,6 +227,39 @@ def build_inflections(con):
     return n
 
 
+# ── родовые хвосты названий (gb_0.6) ─────────────────────────────────────────────────────────────
+# В GeoNames у многих мест есть названия вида «жума шаары», «жұма қаласы», «киев ош», «абиджан-хот» —
+# имя места плюс слово «город» на киргизском, казахском, калмыцком и т.п. Для фильтров это мусор:
+# «жума» в запросе «каспи рассрочка жума» L0 принимал за обрезок города «жума шаары». Правило без
+# списков слов: название «А Б» убирается, если «А» — тоже название того же места, а слово «Б» стоит
+# таким хвостом у 50+ разных мест (значит, оно родовое). «рио де жанейро», «нью йорк» не трогаются:
+# «рио», «нью» — не отдельные названия этих мест, а «жанейро» хвостом у других мест не бывает.
+GENERIC_TAIL_MIN_PLACES = 50
+
+
+def drop_generic_tails(con):
+    rows = con.execute("SELECT key, gid FROM name WHERE key LIKE '% %'").fetchall()
+    q = "SELECT 1 FROM name WHERE key = ? AND gid = ? LIMIT 1"
+    cand, tail_places = [], {}
+    for key, gid in rows:
+        first, _, last = key.rpartition(" ")
+        if not first or len(last) < 2:
+            continue
+        if con.execute(q, (first, gid)).fetchone():
+            cand.append((key, gid, last))
+            tail_places.setdefault(last, set()).add(gid)
+    generic = {t for t, g in tail_places.items() if len(g) >= GENERIC_TAIL_MIN_PLACES}
+    gone = 0
+    for key, gid, last in cand:
+        if last in generic:
+            cur = con.execute("DELETE FROM name WHERE gid = ? AND key IN (?, ?)", (gid, key, key.replace(" ", "-")))
+            gone += cur.rowcount
+    con.commit()
+    top = sorted(generic, key=lambda t: -len(tail_places[t]))[:40]
+    log(f"родовые хвосты: {len(generic)} слов, убрано названий {gone:,}; первые: {top}")
+    return gone
+
+
 def build(src: str, out: str, districts_path: str = None):
     if os.path.exists(out):
         os.remove(out)
@@ -363,6 +396,9 @@ def build(src: str, out: str, districts_path: str = None):
     con.commit()
     log("индексы готовы")
 
+    # ── 4б. родовые хвосты названий («жума шаары» при «жума») ──────────────────
+    n_tail = drop_generic_tails(con)
+
     # ── 5. районы → крупный город рядом (до 25 км, город от 50 тыс.) ────────────
     cities = con.execute("SELECT gid, cc, lat, lon, pop FROM place WHERE fclass='P' AND pop>=50000 "
                          "AND fcode IN (%s)" % ",".join("?" * len(BIG_CITY)), sorted(BIG_CITY)).fetchall()
@@ -476,7 +512,7 @@ def build(src: str, out: str, districts_path: str = None):
         "src_allCountries_bytes": str(os.path.getsize(os.path.join(src, "allCountries.zip"))),
         "src_alternateNames_bytes": str(os.path.getsize(os.path.join(src, "alternateNamesV2.zip"))),
         "places": str(n_kept), "name_rows_alt": str(n_alt_kept), "districts_json_keys": str(n_d),
-        "districts_geonames_keys": str(n_g), "name_infl_rows": str(n_infl),
+        "districts_geonames_keys": str(n_g), "name_infl_rows": str(n_infl), "generic_tail_names_dropped": str(n_tail),
     }
     for k, v in meta.items():
         con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, v))
