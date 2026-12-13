@@ -10,6 +10,7 @@ import time
 from typing import List, Dict, Set, Tuple, Optional
 from collections import Counter
 
+from filters.function_detectors import _COUNTRIES as _FD_COUNTRIES  # bpf_p3: названия стран (рус.)
 from filters._geo_context import (
     is_street_name_context as _g_is_street,
     is_complex_name_context as _g_is_complex,
@@ -1055,6 +1056,15 @@ class BatchPostFilter:
 
         for item in search_items:
             item_normalized = self._get_lemma(item, language)
+
+            # bpf_p3 (2026-12-13, П3): слово сида — якорь запроса, не чужой город (для районов то же
+            # правило — «П1 Баг A» выше). «каспи рассрочка айфон» (KZ): «каспи» = Каспи (GE, 12k) —
+            # резался весь прогон. Название целевой страны — своя страна, не одноимённый чужой город:
+            # «армения» = Armenia (CO, 304k) резала «имплантация зубов в армении» в AM-прогоне.
+            if item in _seed_words_set or item_normalized in _seed_words_set:
+                continue
+            if country_l.upper() in (_FD_COUNTRIES.get(item), _FD_COUNTRIES.get(item_normalized)):
+                continue
 
             # FIX (priority restructure): ранний лукап в all_cities_global ПЕРЕД pymorphy-эвристиками.
             # Если слово/лемма уже в БД с известной страной — это город по определению базы,
