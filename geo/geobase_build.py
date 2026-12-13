@@ -12,7 +12,7 @@
   place(gid, fclass, fcode, cc, a1, a2, pop, lat, lon, name, city, wd)
         city — gid крупного города (от 50 тыс.) в пределах 25 км для районов (PPLX и ADM3+/ADMD)
         wd   — Wikidata QID (для главного значения названия, задача С4)
-  name(key, gid, lang, flags)   key — нормализованное название (нижний регистр, ё→е, дефис→пробел)
+  name(key, gid, lang, flags)   key — название в нижнем регистре и его варианты (ё→е, дефис↔пробел, без апострофа)
         flags: 1 preferred, 2 short, 4 colloquial, 8 historic, 16 main name, 32 ascii name
   district(key, cc, city_key, city_gid, src)   районы из districts.json
   country(cc, iso3, name, capital, pop, continent, gid)
@@ -35,7 +35,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.1"
+BUILD = "gb_0.2"
 T0 = time.time()
 
 
@@ -50,25 +50,44 @@ _SPACES = re.compile(r"\s+")
 
 
 def norm(s: str) -> str:
+    """Простая нормализация для сравнения городов (districts.json): нижний регистр, ё→е, дефис→пробел."""
     s = s.lower().replace("ё", "е").translate(_APOS)
     s = _DASH.sub(" ", s)
     s = _SPACES.sub(" ", s).strip()
     return s
 
 
+_LAT2CYR = str.maketrans({"a": "а", "e": "е", "o": "о", "p": "р", "c": "с", "x": "х", "y": "у", "k": "к"})
+
+
 def keys_for(name: str):
-    """Ключи для одного названия: основной + без апострофа + латиница без диакритики."""
-    k = norm(name)
-    if not k:
+    """Ключи для одного названия — те же варианты, что были в индексе батч-фильтра, чтобы поиск
+    по сырому слову запроса работал как раньше: исходная форма в нижнем регистре (с ё и дефисами),
+    вариант ё→е, дефис↔пробел, без апострофа, латиница без диакритики. Смешанные латиница+кириллица:
+    похожие латинские буквы заменяются кириллицей («Тячeв» с латинской e → «тячев»), иначе имя отбрасывается."""
+    base = _SPACES.sub(" ", name.lower().translate(_APOS)).strip()
+    base = _DASH.sub("-", base)
+    if not base:
         return []
-    out = [k]
-    if "'" in k:
-        out.append(k.replace("'", ""))
-    if any(0x80 <= ord(c) < 0x250 for c in k):
-        f = "".join(c for c in unicodedata.normalize("NFKD", k) if not unicodedata.combining(c))
-        if f != k:
-            out.append(f)
-    return list(dict.fromkeys(out))
+    has_cyr = any("\u0400" <= ch <= "\u052f" for ch in base)
+    has_lat = any("a" <= ch <= "z" or 0xC0 <= ord(ch) < 0x250 for ch in base)
+    if has_cyr and has_lat:
+        base = base.translate(_LAT2CYR)
+        if any("a" <= ch <= "z" or 0xC0 <= ord(ch) < 0x250 for ch in base):
+            return []
+    cands = {base, base.replace("ё", "е")}
+    for c in list(cands):
+        if "-" in c:
+            cands.add(c.replace("-", " "))
+        if " " in c:
+            cands.add(c.replace(" ", "-"))
+    if "'" in base:
+        cands |= {c.replace("'", "") for c in list(cands)}
+    if any(0x80 <= ord(ch) < 0x250 for ch in base):
+        for c in list(cands):
+            f = "".join(ch for ch in unicodedata.normalize("NFKD", c) if not unicodedata.combining(ch))
+            cands.add(f)
+    return sorted(cands)
 
 
 def script_ok(s: str) -> bool:
@@ -137,7 +156,7 @@ def build(src: str, out: str, districts_path: str = None):
                 places.append((gid, fclass, fcode, f[8], f[10], f[11], pop,
                                float(f[4] or 0), float(f[5] or 0), f[1]))
                 for nm, fl in ((f[1], 16), (f[2], 32)):
-                    if fl == 32 and norm(f[2]) == norm(f[1]):
+                    if fl == 32 and f[2].lower() == f[1].lower():
                         continue
                     if nm and script_ok(nm):
                         for k in keys_for(nm):
