@@ -2335,8 +2335,23 @@ def _is_country_name(word: str, lemma: str) -> bool:
     return word in _COUNTRIES or lemma in _COUNTRIES
 
 
+def _is_latin_tail_in_cyr_seed(word: str, seed: str) -> bool:
+    """tg_0.2 (2026-12-13, П14): латинское слово в кириллическом запросе — не обрезок города.
+
+    Индекс обрезков содержит части латинских составных имён: 'pro' ← 'pro-hogar', 'plus' ←
+    'el condado plus', 'bosch' ← "'s bosch", 'dexter' ← 'mount dexter', 'iphone' ← 'iphone city'.
+    В RU-запросах однословный латинский хвост — модель или бренд («купить айфон 16 pro»,
+    «ремонт пылесосов bosch»), а Google не обрезает латинские составные города в кириллических
+    подсказках. При латинском сиде (EN-конвейер) проверка работает как раньше.
+    """
+    if not seed or _CYR_WORD_RE.search(word):
+        return False
+    return bool(_CYR_WORD_RE.search(seed.lower()))
+
+
 def detect_truncated_geo_foreign(tail: str, geo_db: dict, geo_index: dict,
-                                  target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:
+                                  target_country: str = "ua", tp: dict = None,
+                                  seed: str = "") -> Tuple[bool, str]:
     """
     Негативный HARD-детектор: обрезок составного ИНОСТРАННОГО города.
 
@@ -2372,6 +2387,9 @@ def detect_truncated_geo_foreign(tail: str, geo_db: dict, geo_index: dict,
     # tg_0.1 (П11): страна — не обрезок
     if _is_country_name(word, lemma):
         return False, ""
+    # tg_0.2 (П14): латинский хвост в кириллическом запросе — модель/бренд, не обрезок
+    if _is_latin_tail_in_cyr_seed(word, seed):
+        return False, ""
 
     city = geo_index.get(word) or geo_index.get(lemma)
     if not city:
@@ -2400,7 +2418,8 @@ def detect_truncated_geo_foreign(tail: str, geo_db: dict, geo_index: dict,
     return False, ""
 
 
-def detect_truncated_geo_fast(tail: str, geo_db: dict, geo_index: dict, tp: dict = None) -> Tuple[bool, str]:
+def detect_truncated_geo_fast(tail: str, geo_db: dict, geo_index: dict, tp: dict = None,
+                              seed: str = "") -> Tuple[bool, str]:
     """
     Быстрая версия detect_truncated_geo с pre-built индексом.
     geo_index строится один раз в TailFunctionClassifier.__init__.
@@ -2438,6 +2457,9 @@ def detect_truncated_geo_fast(tail: str, geo_db: dict, geo_index: dict, tp: dict
         return False, ""
     # tg_0.1 (П11): страна — не обрезок
     if _is_country_name(word, lemma):
+        return False, ""
+    # tg_0.2 (П14): латинский хвост в кириллическом запросе — модель/бренд, не обрезок
+    if _is_latin_tail_in_cyr_seed(word, seed):
         return False, ""
 
     # O(1) lookup из pre-built индекса (не вызывает _build_truncated_geo_index)
