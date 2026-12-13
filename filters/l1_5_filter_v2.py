@@ -555,9 +555,12 @@ def _extract_seed_structure(seed: str) -> Dict[str, Any]:
     # Раньше «доставка цветов киев» давал объект «киев», а «цветы в алмате с доставкой» резался:
     # разговорная форма города не доказывала обязательную лемму «алматы».
     # Если сид состоит только из гео — оставляем как было.
-    _non_geo = [p for p, tok in zip(content_parses, _content_tokens) if not _is_seed_geo_token(tok, p)]
-    if _non_geo and len(_non_geo) < len(content_parses):
-        content_parses = _non_geo
+    # gl_0.2 (2026-12-13): gl_0.1 ОТКЛЮЧЁН — прогон t7 показал регрессии. Гео-фильтр требует в ключе гео-сида
+    # любое гео, а не гео сида, поэтому без гео-якоря L1.5 пропустил «ремонт телефонов притыцкого 38» (сид
+    # «…юнусабад», улицы Минска) в VALID, а «доставка букетов в баку» ушла в TRASH. Вернуть: раскомментировать.
+    # _non_geo = [p for p, tok in zip(content_parses, _content_tokens) if not _is_seed_geo_token(tok, p)]
+    # if _non_geo and len(_non_geo) < len(content_parses):
+    #     content_parses = _non_geo
 
     content_lemmas = [p.normal_form for p in content_parses]
 
