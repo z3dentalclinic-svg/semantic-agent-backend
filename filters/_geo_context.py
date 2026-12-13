@@ -95,4 +95,12 @@ def is_complex_name_context(raw_word, word_positions, words):
     pos = word_positions.get(raw_word, -1)
     if pos <= 0:
         return False
-    return words[pos - 1] in COMPLEX_MARKERS
+    # return words[pos - 1] in COMPLEX_MARKERS  # до gc_0.1
+    if words[pos - 1] not in COMPLEX_MARKERS:
+        return False
+    # gc_0.1 (2026-12-13, П9): номерной микрорайон («524 микрорайон харьков», «12 мкр минск») назван
+    # числом — слово после маркера не его имя, а отдельный топоним. Раньше «харьков» здесь считался
+    # названием ЖК и проходил как свой в прогонах KG и RU.
+    if pos >= 2 and words[pos - 2].isdigit():
+        return False
+    return True
