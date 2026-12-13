@@ -998,7 +998,8 @@ class BatchPostFilter:
                 w in self.all_cities_global or
                 w in self.districts or
                 w in self.regions or
-                w in self._gb_regions or  # gb_0.4 (С1)
+                # w in self._gb_regions or  # gb_0.4 (С1)
+                country.lower() in self._gb_regions.get(w, ()) or  # gb_0.8: только свой регион из базы
                 w in self.countries or
                 w in self.city_abbreviations or
                 w in self.manual_small_cities
@@ -1028,7 +1029,12 @@ class BatchPostFilter:
                         has_any_geo = True
                         break
                     # gb_0.4 (С1): составной регион («британская колумбия», «в британской колумбии»)
-                    if any(bg in self._gb_regions or bg in self._gb_region_lemma for bg in bg_variants):
+                    # if any(bg in self._gb_regions or bg in self._gb_region_lemma for bg in bg_variants):  # до gb_0.8
+                    # gb_0.8: только свой регион. Чужой регион из базы ключ не режет, а включал полную проверку
+                    # остальных слов: «доставка цветов юго восток» (KZ) резалась за «восток» — посёлок в RU.
+                    if any(country.lower() in self._gb_regions.get(
+                            bg if bg in self._gb_regions else self._gb_region_lemma.get(bg, ''), ())
+                           for bg in bg_variants):
                         has_any_geo = True
                         break
                 # Триграммы (если биграмма не нашлась)
@@ -1045,8 +1051,11 @@ class BatchPostFilter:
                         if any(tg in self.city_multi_index for tg in tg_variants):
                             has_any_geo = True
                             break
-                        if any(tg in self._gb_regions or tg in self._gb_region_lemma for tg in tg_variants):
-                            has_any_geo = True  # gb_0.4 (С1): «новый южный уэльс»
+                        # if any(tg in self._gb_regions or tg in self._gb_region_lemma for tg in tg_variants):  # до gb_0.8
+                        if any(country.lower() in self._gb_regions.get(
+                                tg if tg in self._gb_regions else self._gb_region_lemma.get(tg, ''), ())
+                               for tg in tg_variants):
+                            has_any_geo = True  # gb_0.4 (С1): «новый южный уэльс»; gb_0.8 — только свой
                             break
             if not has_any_geo:
                 _p['precheck'] = time.perf_counter() - _t0
@@ -1444,6 +1453,13 @@ class BatchPostFilter:
                     if country.lower() in dist_variants:
                         continue
                     if any(d is not None for d in dist_variants):
+                        continue
+                    # gb_0.8 (2026-12-13, по повтору t11): общее название района (во многих городах) — тоже
+                    # район. Вид районов (_DistrictView) для таких названий отвечает «не район» (чтобы они не
+                    # считались чужими), а здесь вопрос другой: есть ли такой район вообще. Без этого
+                    # «купить квартиру на северном проспекте ереван» резалось как «город в RU».
+                    _rawd = getattr(self.districts, '_raw', None)
+                    if _rawd is not None and any(v in _rawd for v in (item, item_normalized, item_no_yo)):
                         continue
                     if not self._is_real_city_not_brand(item, found_country):
                         continue
