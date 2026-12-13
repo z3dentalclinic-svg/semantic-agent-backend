@@ -1,0 +1,132 @@
+{
+ "тирасполь": {
+  "record": {
+   "city": "віцебск",
+   "country": "by"
+  },
+  "pos": 26027,
+  "big_city": "Tiraspol",
+  "big_country": "md",
+  "pop": 157000
+ },
+ "витебск": {
+  "record": {
+   "city": "voronezh",
+   "country": "ru"
+  },
+  "pos": 207316,
+  "big_city": "Vitebsk",
+  "big_country": "by",
+  "pop": 358927
+ },
+ "карачи": {
+  "record": {
+   "city": "orenburg",
+   "country": "ru"
+  },
+  "pos": 209824,
+  "big_city": "Karachi",
+  "big_country": "pk",
+  "pop": 11624219
+ },
+ "черкассы": {
+  "record": {
+   "city": "тверь",
+   "country": "ru"
+  },
+  "pos": 210326,
+  "big_city": "Cherkasy",
+  "big_country": "ua",
+  "pop": 269836
+ },
+ "бомбей": {
+  "record": {
+   "city": "voronezh",
+   "country": "ru"
+  },
+  "pos": 214114,
+  "big_city": "Mumbai",
+  "big_country": "in",
+  "pop": 12691836
+ },
+ "кострома": {
+  "record": {
+   "city": "кременчук",
+   "country": "ua"
+  },
+  "pos": 230776,
+  "big_city": "Kostroma",
+  "big_country": "ru",
+  "pop": 277280
+ },
+ "софия": {
+  "record": {
+   "city": "пушкин",
+   "country": "ru"
+  },
+  "pos": 265654,
+  "big_city": "Sofia",
+  "big_country": "bg",
+  "pop": 1152556
+ },
+ "париж": {
+  "record": {
+   "city": "павловский посад",
+   "country": "ru"
+  },
+  "pos": 274771,
+  "big_city": "Paris",
+  "big_country": "fr",
+  "pop": 2138551
+ },
+ "шанхай": {
+  "record": {
+   "city": "нясвіж",
+   "country": "by"
+  },
+  "pos": 277137,
+  "big_city": "Shanghai",
+  "big_country": "cn",
+  "pop": 24874500
+ },
+ "басра": {
+  "record": {
+   "city": "ქობულეთი",
+   "country": "ge"
+  },
+  "pos": 281954,
+  "big_city": "Basrah",
+  "big_country": "iq",
+  "pop": 1326564
+ },
+ "варшава": {
+  "record": {
+   "city": "слов’янськ",
+   "country": "ua"
+  },
+  "pos": 282609,
+  "big_city": "Warsaw",
+  "big_country": "pl",
+  "pop": 1702139
+ },
+ "барселона": {
+  "record": {
+   "city": "чернівці",
+   "country": "ua"
+  },
+  "pos": 282983,
+  "big_city": "Barcelona",
+  "big_country": "es",
+  "pop": 1686208
+ },
+ "ташкент": {
+  "record": {
+   "city": "соль-илецк",
+   "country": "ru"
+  },
+  "pos": 288180,
+  "big_city": "Tashkent",
+  "big_country": "uz",
+  "pop": 1978028
+ }
+}
