@@ -59,4 +59,13 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
           SCRIPT: ${{ github.event.inputs.script }}
         run: |
+          # Сначала проверить, что сервер отвечает по SSH (до 4 попыток): изредка соединение
+          # не устанавливается по таймауту. Сам скрипт запускается один раз, после удачной проверки.
+          for i in 1 2 3 4; do
+            if ssh -i ~/.ssh/id_deploy -o BatchMode=yes -o ConnectTimeout=25 "$SSH_USER@$SSH_HOST" true; then
+              break
+            fi
+            if [ "$i" = 4 ]; then echo "Сервер не отвечает по SSH после 4 попыток"; exit 255; fi
+            echo "SSH не ответил (попытка $i), повтор через 30 с"; sleep 30
+          done
           ssh -i ~/.ssh/id_deploy -o BatchMode=yes "$SSH_USER@$SSH_HOST" 'sudo -n bash -s' < "$SCRIPT"
