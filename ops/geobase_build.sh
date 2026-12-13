@@ -4,6 +4,26 @@
 # Ход сборки: Actions → Server task → ops/geobase_status.sh
 # Приложение эту базу пока НЕ читает — ничего не меняет в работе сервиса.
 set -uo pipefail
+# ── Диагностика SSH-подключений (только чтение, на сборку не влияет) ─────────────────────────────
+# Иногда машины GitHub не могут подключиться к серверу по SSH (таймаут на порту 22). Смотрим, есть ли
+# на самом сервере то, что могло бы их блокировать. Печатаются только настройки и счётчики, без IP.
+{
+  echo "== диагностика SSH"
+  echo "ufw: $(ufw status 2>/dev/null | head -1)"; ufw status verbose 2>/dev/null | grep -E "^(Default|Logging)|22|OpenSSH|LIMIT" | head -8
+  for s in fail2ban crowdsec sshguard denyhosts; do printf "%s: %s\n" "$s" "$(systemctl is-active $s 2>/dev/null || true)"; done
+  echo "правила DROP/REJECT/limit в iptables: $(iptables -S 2>/dev/null | grep -cE 'DROP|REJECT|limit')"
+  echo "из них с портом 22: $(iptables -S 2>/dev/null | grep -E 'DROP|REJECT|limit' | grep -c -- '--dport 22')"
+  echo "nft-цепочек с drop: $(nft list ruleset 2>/dev/null | grep -c drop)"
+  echo "hosts.deny (непустых строк): $(grep -cvE '^\s*(#|$)' /etc/hosts.deny 2>/dev/null)"
+  sshd -T 2>/dev/null | grep -iE "^(port|maxstartups|logingracetime|perSourceMaxStartups|persourcepenalties|usedns) " | tr '\n' ';'; echo
+  echo "за 3 ч: входов по ключу $(journalctl -u ssh -u sshd --since '-3h' --no-pager 2>/dev/null | grep -c 'Accepted publickey')," \
+       "чужих попыток входа $(journalctl -u ssh -u sshd --since '-3h' --no-pager 2>/dev/null | grep -cE 'Invalid user|Failed password|preauth')," \
+       "«drop connections»/MaxStartups $(journalctl -u ssh -u sshd --since '-3h' --no-pager 2>/dev/null | grep -ciE 'beginning to drop|MaxStartups|penalt')," \
+       "UFW BLOCK на порт 22: $(journalctl -k --since '-3h' --no-pager 2>/dev/null | grep 'UFW BLOCK' | grep -c 'DPT=22 ')"
+  echo "SYN-очередь: syncookies=$(sysctl -n net.ipv4.tcp_syncookies 2>/dev/null) backlog=$(sysctl -n net.ipv4.tcp_max_syn_backlog 2>/dev/null) сейчас SYN-RECV на 22: $(ss -Htn state syn-recv '( sport = :22 )' 2>/dev/null | wc -l)"
+  echo "== конец диагностики"
+} || true
+
 SRC=/var/data/geobase_src
 mkdir -p "$SRC" /var/data/geobase_export
 chown fgs:fgs /var/data/geobase_export 2>/dev/null || true
