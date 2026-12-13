@@ -199,6 +199,14 @@ def _pick_geo_source():
     _env = os.environ.get("GEO_SQLITE_PATH", "").strip()
     if _env:
         return _env, (_GEO_FROM_OLD,)
+    # gb_0.7 (2026-12-13, по повтору t10): на общей базе geo_garbage резал на 470 ключей больше. База узнаёт
+    # крупные города правильно («москва» — Москва, а не город в США, как в старой geo.sqlite), и правила
+    # «2+ города» и «гео-сид» начали резать маршруты («автобус вильнюс рига» + третий город), запросы с другим
+    # городом («доставка цветов ереван москва» — вопрос С5) и родной город района-сида («купить квартиру
+    # в арабкире» → «ереван»). До решения по С5 и районам geo_garbage читает старую geo.sqlite.
+    # Включить общую базу: GEOBASE_GARBAGE=1.
+    if os.environ.get("GEOBASE_GARBAGE", "").strip() != "1":
+        return "/var/data/geo.sqlite", (_GEO_FROM_OLD,)
     try:
         from geo import geobase as _gb5
         if _gb5.enabled():

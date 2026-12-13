@@ -61,6 +61,20 @@ def _alpha_ok(key: str) -> bool:
 
 
 _city_index_cache = None
+_weak_city_cache = None
+# gb_0.7 (2026-12-13, по повтору t10): кириллическое название места вне русскоязычной зоны, которое есть
+# в базе только на одном языке (почти всегда — русская транслитерация, добавленная в GeoNames ботом:
+# «прадо», «чиа», «турбо» в Колумбии, «калифорния», «малибу», «дент» в США), — «слабое». По слабым
+# названиям ключ не режется как чужой город (их не было в прежнем индексе из geonamescache, а совпадают
+# они с моделями, брендами и словами: «тойота прадо», «семена чиа»). Известные города называются
+# одинаково на нескольких кириллических языках («окленд», «вроцлав», «сиэтл») и остаются сильными.
+# Места зоны — всегда сильные. Слабые названия годятся только как «своё гео» в своей стране.
+_RU_ZONE = frozenset({"ua", "ru", "by", "kz", "uz", "kg", "tj", "tm", "az", "am", "ge", "md", "lt", "lv", "ee"})
+_CYR_CHARS = frozenset("абвгдеёжзийклмнопрстуфхцчшщъыьэюяіїєґўқғүұңәөһ")
+
+
+def _is_cyr(key: str) -> bool:
+    return any(ch in _CYR_CHARS for ch in key)
 _city_index_lock = threading.Lock()
 
 
@@ -83,15 +97,25 @@ def city_index(min_pop: int = 1000):
         con = connect()
         try:
             ph = ",".join("?" * len(_CITY_EXCLUDE_FCODES))
+            # cur = con.execute(                                                   # до gb_0.7
+            #     f"SELECT n.key, p.cc, p.pop FROM place p JOIN name n ON n.gid = p.gid "
+            #     f"WHERE p.fclass = 'P' AND p.pop >= ? AND p.fcode NOT IN ({ph})",
+            #     (min_pop, *_CITY_EXCLUDE_FCODES))
             cur = con.execute(
-                f"SELECT n.key, p.cc, p.pop FROM place p JOIN name n ON n.gid = p.gid "
-                f"WHERE p.fclass = 'P' AND p.pop >= ? AND p.fcode NOT IN ({ph})",
+                f"SELECT n.key, p.cc, p.pop, COUNT(DISTINCT n.lang) FROM place p JOIN name n ON n.gid = p.gid "
+                f"WHERE p.fclass = 'P' AND p.pop >= ? AND p.fcode NOT IN ({ph}) GROUP BY n.key, n.gid",
                 (min_pop, *_CITY_EXCLUDE_FCODES))
-            for key, cc, pop in cur:
+            weak: Dict[str, Dict[str, int]] = {}
+            for key, cc, pop, n_lang in cur:
                 if not cc or not _alpha_ok(key):
                     continue
                 cc = cc.lower()
                 pop = int(pop or 0)
+                if n_lang < 2 and cc not in _RU_ZONE and _is_cyr(key):
+                    w0 = weak.setdefault(key, {})
+                    if pop > w0.get(cc, -1):
+                        w0[cc] = pop
+                    continue
                 prev = winner.get(key)
                 if prev is None:
                     winner[key] = cc
@@ -109,9 +133,18 @@ def city_index(min_pop: int = 1000):
             con.close()
         res = (winner, multi, best)
         _city_index_cache = (min_pop, res)
-        logger.info("[GEOBASE] city_index(min_pop=%d): %d названий, из них в 2+ странах %d",
-                    min_pop, len(winner), len(multi))
+        # слабые — только названия, которых нет среди сильных
+        global _weak_city_cache
+        _weak_city_cache = (min_pop, {k: v for k, v in weak.items() if k not in winner})
+        logger.info("[GEOBASE] city_index(min_pop=%d): %d названий, из них в 2+ странах %d; слабых %d",
+                    min_pop, len(winner), len(multi), len(_weak_city_cache[1]))
         return res
+
+
+def weak_city_index(min_pop: int = 1000) -> Dict[str, Dict[str, int]]:
+    """Слабые названия городов (см. _RU_ZONE выше): название → {страна: население}. Только для «своего гео»."""
+    city_index(min_pop)
+    return _weak_city_cache[1] if _weak_city_cache and _weak_city_cache[0] == min_pop else {}
 
 
 def own_countries(name: str, winner: Dict[str, str], multi: Dict[str, Dict[str, int]],
