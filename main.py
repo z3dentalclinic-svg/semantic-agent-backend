@@ -313,7 +313,11 @@ for district_name, country_code in DISTRICTS_EXTENDED.items():
     GEO_DB.setdefault(district_name, set()).add(country_code.upper())
     # gb_0.3 (Р2): район с таким названием может быть в нескольких странах — добавляем все
     # («шевченковский»: был только RU/Новосибирск, теперь и UA — районы Киева, Харькова и др.).
-    if _gb_districts is not None:
+    # gb_0.8 (2026-12-13, по повтору t11): кроме общих названий (районы в 3+ городах или 2+ странах:
+    # «октябрьский», «первомайский», «южный», «левобережный»). Для них страна прогона в GEO_DB делала
+    # название «другим городом своей страны» (П13), и «гомель октябрьская» (улица) уходила в TRASH.
+    # Общие названия районов чужими не считаются по правилам шага 3 в детекторах L0.
+    if _gb_districts is not None and not _gb_districts.is_generic(district_name):
         for _dcc in _gb_districts.countries(district_name):
             GEO_DB[district_name].add(_dcc.upper())
 logger.info(f"[L0] GEO_DB: {len(GEO_DB)} записей (cities: {len(ALL_CITIES_GLOBAL)}, districts: {len(DISTRICTS_EXTENDED)})")
