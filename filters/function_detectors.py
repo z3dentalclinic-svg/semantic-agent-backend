@@ -906,6 +906,36 @@ def _is_infix_between_seed_words(token: str, seed: str, kw: str) -> bool:
     return False
 
 
+# tp_0.3 (П12): части речи, которыми предлог управлять не может.
+_PREP_GOV_BAD_POS = frozenset({'INFN', 'VERB', 'GRND', 'PREP', 'CONJ', 'PRCL', 'INTJ'})
+
+
+def _prep_governs_seed_word(token: str, seed: str, kw: str, tp: dict = None) -> bool:
+    """tp_0.3 (2026-12-13, П12): предлог в kw стоит прямо перед словом сида в любой форме.
+
+    «кутаиси такси от жд до аэропорт» (seed «такси аэропорт кутаиси»): хвост «от жд до»,
+    «до» управляет словом сида «аэропорт» — предлог не висит, это не обрывок.
+    _is_infix_between_seed_words сравнивает только точные формы и только для хвоста из одного
+    предлога; «по киеву» при сиде «…киев» и «из в» в «…паром из хельсинки в таллин» он пропускал.
+    """
+    if not token or not seed or not kw:
+        return False
+    kw_words = kw.lower().split()
+    seed_words = seed.lower().split()
+    seed_forms = set(seed_words)
+    seed_lemmas = {p.normal_form for w in seed_words for p in _get_parses(w, tp)}
+    for i in range(len(kw_words) - 1):
+        if kw_words[i] != token:
+            continue
+        nxt = kw_words[i + 1]
+        parses = _get_parses(nxt, tp)
+        if parses[0].tag.POS in _PREP_GOV_BAD_POS:
+            continue
+        if nxt in seed_forms or any(p.normal_form in seed_lemmas for p in parses):
+            return True
+    return False
+
+
 def detect_fragment(tail: str, seed: str = "", tp: dict = None, kw: str = "") -> Tuple[bool, str]:
     """
     Детектор обрывка: хвост заканчивается на служебное слово,
@@ -975,6 +1005,11 @@ def detect_fragment(tail: str, seed: str = "", tp: dict = None, kw: str = "") ->
             # "без зубов". Это не обрывок, а изменение смысла запроса.
             # Выходим без блока — дальше сработает только soft category_mismatch,
             # ключ уйдёт в GREY, L3 разрулит по семантике.
+            pass
+        elif (last_parsed.tag.POS == 'PREP' and kw and seed
+              and _prep_governs_seed_word(last_word, seed, kw, tp)):
+            # tp_0.3 (П12): предлог на конце хвоста стоит в kw прямо перед словом сида
+            # (в любой форме) и управляет им — не висит. «от жд до [аэропорт]», «из в [таллин]».
             pass
         elif (last_word == 'ин' and len(words) >= 2):
             # Англицизм-идиома "трейд-ин", "чек-ин", "лог-ин", "плаг-ин".
