@@ -35,7 +35,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.2"
+BUILD = "gb_0.3"
 T0 = time.time()
 
 
@@ -109,6 +109,22 @@ KEEP_L = {"RGN", "RGNE", "RGNH"}
 SKIP_LANG = {"link", "wkdt", "post", "iata", "icao", "faac", "tcid", "unlc", "abbr", "fr_1793", "phon", "piny"}
 BIG_CITY = {"PPLC", "PPLA", "PPLA2", "PPLA3", "PPLA4", "PPL", "PPLG"}
 DISTRICT_CODES = {"PPLX", "ADM3", "ADM4", "ADM5", "ADMD", "ADM3H", "ADM4H", "ADMDH"}
+# Районы городов, которые в GeoNames записаны вторым уровнем (районы Киева — ADM2 внутри «Misto Kyiv»):
+# ADM2 считается районом, если его центр ближе 15 км к городу от 300 тыс.
+CITY_ADM2_KM, CITY_ADM2_POP = 15, 300000
+# Родовые слова в конце названия района: «шевченковский район» ищется и как «шевченковский».
+_GENERIC_TAIL = ("район", "раён", "мікрорайон", "микрорайон", "округ", "district", "raion", "rayon", "rajon")
+
+
+def strip_generic(key: str):
+    """«шевченковский район» → «шевченковский»; None, если хвоста нет или остаток короче 4 букв."""
+    for t in _GENERIC_TAIL:
+        for sep in (" ", "-"):
+            suf = sep + t
+            if key.endswith(suf):
+                rest = key[: -len(suf)].strip(" -")
+                return rest if len(rest) >= 4 else None
+    return None
 
 
 def build(src: str, out: str, districts_path: str = None):
@@ -272,6 +288,23 @@ def build(src: str, out: str, districts_path: str = None):
     con.executemany("UPDATE place SET city=? WHERE gid=?", upd)
     con.commit()
     log(f"районы с городом: {len(upd):,}")
+    upd2 = []
+    for gid, cc, lat, lon in con.execute("SELECT gid, cc, lat, lon FROM place WHERE fcode IN ('ADM2','ADM2H')"):
+        gy, gx = int(math.floor(lat * 4)), int(math.floor(lon * 4))
+        best = None
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                for cg, clat, clon, cpop in grid.get((cc, gy + dy, gx + dx), ()):
+                    if cpop < CITY_ADM2_POP:
+                        continue
+                    d = _km(lat, lon, clat, clon)
+                    if d <= CITY_ADM2_KM and (best is None or d < best[0]):
+                        best = (d, cg)
+        if best:
+            upd2.append((best[1], gid))
+    con.executemany("UPDATE place SET city=? WHERE gid=?", upd2)
+    con.commit()
+    log(f"районы второго уровня в крупных городах: {len(upd2):,}")
 
     # ── 6. districts.json → district ───────────────────────────────────────────
     n_d = 0
@@ -293,13 +326,45 @@ def build(src: str, out: str, districts_path: str = None):
                                     "ORDER BY p.pop DESC LIMIT 1", (ck, cc.upper())).fetchone()
                     g = r[0] if r else None
                 city_cache[(ck, cc)] = g
-            for k in keys_for(nm):
+            ks = keys_for(nm)
+            ks += [x for x in (strip_generic(k) for k in ks) if x]
+            for k in dict.fromkeys(ks):
                 rows.append((k, cc, ck, city_cache[(ck, cc)], "districts.json"))
                 n_d += 1
         con.executemany("INSERT INTO district VALUES(?,?,?,?,?)", rows)
-        con.execute("CREATE INDEX district_key ON district(key, cc)")
-        con.commit()
     log(f"districts.json: {n_d:,} ключей")
+
+    # ── 6б. районы из GeoNames (места с привязкой к городу) → district ─────────
+    n_g = 0
+    rows = []
+    q = con.execute("""SELECT n.key, p.cc, c.name, p.city FROM place p
+                       JOIN name n ON n.gid = p.gid JOIN place c ON c.gid = p.city
+                       WHERE p.city IS NOT NULL""")
+    for key, cc, cname, cgid in q:
+        cc = (cc or "").lower()
+        ck = norm(cname or "")
+        for k in (key, strip_generic(key)):
+            if k:
+                rows.append((k, cc, ck, cgid, "geonames"))
+                n_g += 1
+        if len(rows) >= 200_000:
+            con.executemany("INSERT INTO district VALUES(?,?,?,?,?)", rows)
+            rows.clear()
+    con.executemany("INSERT INTO district VALUES(?,?,?,?,?)", rows)
+    con.execute("CREATE INDEX district_key ON district(key, cc)")
+    con.commit()
+    log(f"районы из GeoNames: {n_g:,} ключей")
+
+    # ── 6в. вид geo — тот же формат, что у /var/data/geo.sqlite (для geo_garbage) ─
+    con.executescript("""
+        CREATE VIEW geo AS
+        SELECT n.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1,
+               CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass
+        FROM name n JOIN place p ON p.gid = n.gid
+        WHERE p.fclass IN ('P', 'A', 'T');
+    """)
+    con.commit()
+    log("вид geo готов")
 
     # ── 7. meta ────────────────────────────────────────────────────────────────
     meta = {
@@ -308,6 +373,7 @@ def build(src: str, out: str, districts_path: str = None):
         "src_allCountries_bytes": str(os.path.getsize(os.path.join(src, "allCountries.zip"))),
         "src_alternateNames_bytes": str(os.path.getsize(os.path.join(src, "alternateNamesV2.zip"))),
         "places": str(n_kept), "name_rows_alt": str(n_alt_kept), "districts_json_keys": str(n_d),
+        "districts_geonames_keys": str(n_g),
     }
     for k, v in meta.items():
         con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, v))
