@@ -1228,7 +1228,17 @@ def _apply_run_region(cfg25, cfg3, country: str):
     if cfg25 is not None:
         cfg25.region = cc
     if cfg3 is not None:
-        cfg3.region = _COUNTRY_NAMES_RU.get(cc, cc.upper())
+        # cfg3.region = _COUNTRY_NAMES_RU.get(cc, cc.upper())   # до gb_0.6
+        # gb_0.6 (2026-12-13, общая гео-база, шаг 4): страны вне таблицы — русское название из общей гео-базы
+        # («Франция», «Канада») вместо кода страны («FR»). Таблица главнее: 21 страна не меняется ни на символ.
+        _name = _COUNTRY_NAMES_RU.get(cc)
+        if not _name:
+            try:
+                from geo import geobase as _gb_cn
+                _name = _gb_cn.country_name_ru(cc) if _gb_cn.enabled() else ""
+            except Exception:  # noqa: BLE001
+                _name = ""
+        cfg3.region = _name or cc.upper()
 
 
 def _run_l25_l3_fork(result: dict, seed: str, cfg25, cfg3):
