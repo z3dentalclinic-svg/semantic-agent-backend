@@ -114336,5 +114336,2791 @@
         "uule": "w+jUGVsemVyLFNvdXRoIENhcm9saW5hLFVuaXRlZCBTdGF0ZXM="
       }
     }
+  },
+  "UZ": {
+    "default": "Tashkent",
+    "cities": {
+      "Navoi": {
+        "canonical": "Navoi,Uzbekistan",
+        "uule": "w+QTmF2b2ksVXpiZWtpc3Rhbg=="
+      },
+      "Tashkent": {
+        "canonical": "Tashkent,Uzbekistan",
+        "uule": "w+TVGFzaGtlbnQsVXpiZWtpc3Rhbg=="
+      },
+      "Zarkent": {
+        "canonical": "Zarkent,Tashkent Region,Uzbekistan",
+        "uule": "w+iWmFya2VudCxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Piskent": {
+        "canonical": "Piskent,Tashkent Region,Uzbekistan",
+        "uule": "w+iUGlza2VudCxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Angren": {
+        "canonical": "Angren,Tashkent Region,Uzbekistan",
+        "uule": "w+hQW5ncmVuLFRhc2hrZW50IFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Qibray": {
+        "canonical": "Qibray,Tashkent Region,Uzbekistan",
+        "uule": "w+hUWlicmF5LFRhc2hrZW50IFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Qumqorgon": {
+        "canonical": "Qumqorgon,Surxondaryo Region,Uzbekistan",
+        "uule": "w+nUXVtcW9yZ29uLFN1cnhvbmRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Iskandar": {
+        "canonical": "Iskandar,Tashkent Region,Uzbekistan",
+        "uule": "w+jSXNrYW5kYXIsVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Ishtihan": {
+        "canonical": "Ishtihan,Samarqand Region,Uzbekistan",
+        "uule": "w+kSXNodGloYW4sU2FtYXJxYW5kIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Oqtosh": {
+        "canonical": "Oqtosh,Samarqand Region,Uzbekistan",
+        "uule": "w+iT3F0b3NoLFNhbWFycWFuZCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Sherabad": {
+        "canonical": "Sherabad,Surxondaryo Region,Uzbekistan",
+        "uule": "w+mU2hlcmFiYWQsU3VyeG9uZGFyeW8gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Shirin": {
+        "canonical": "Shirin,Sirdaryo Region,Uzbekistan",
+        "uule": "w+hU2hpcmluLFNpcmRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Takhiatash": {
+        "canonical": "Takhiatash,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+wVGFraGlhdGFzaCxSZXB1YmxpYyBvZiBLYXJha2FscGFrc3RhbixVemJla2lzdGFu"
+      },
+      "Tavaksay": {
+        "canonical": "Tavaksay,Tashkent Region,Uzbekistan",
+        "uule": "w+jVGF2YWtzYXksVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Uchqorgon": {
+        "canonical": "Uchqorgon,Namangan Region,Uzbekistan",
+        "uule": "w+kVWNocW9yZ29uLE5hbWFuZ2FuIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Chimyon": {
+        "canonical": "Chimyon,Fergana Region,Uzbekistan",
+        "uule": "w+hQ2hpbXlvbixGZXJnYW5hIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Paxtakor": {
+        "canonical": "Paxtakor,Jizzakh Region,Uzbekistan",
+        "uule": "w+iUGF4dGFrb3IsSml6emFraCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Kasan": {
+        "canonical": "Kasan,Qashqadaryo Region,Uzbekistan",
+        "uule": "w+jS2FzYW4sUWFzaHFhZGFyeW8gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Paytug": {
+        "canonical": "Paytug,Andijan region,Uzbekistan",
+        "uule": "w+gUGF5dHVnLEFuZGlqYW4gcmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Gallaorol": {
+        "canonical": "Gallaorol,Jizzakh Region,Uzbekistan",
+        "uule": "w+jR2FsbGFvcm9sLEppenpha2ggUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Qorasuv": {
+        "canonical": "Qorasuv,Andijan region,Uzbekistan",
+        "uule": "w+hUW9yYXN1dixBbmRpamFuIHJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Nazarbek": {
+        "canonical": "Nazarbek,Tashkent Region,Uzbekistan",
+        "uule": "w+jTmF6YXJiZWssVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Yangibozor": {
+        "canonical": "Yangibozor,Xorazm Region,Uzbekistan",
+        "uule": "w+jWWFuZ2lib3pvcixYb3Jhem0gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Ulugbek": {
+        "canonical": "Ulugbek,Tashkent Region,Uzbekistan",
+        "uule": "w+iVWx1Z2JlayxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Qamashi": {
+        "canonical": "Qamashi,Qashqadaryo Region,Uzbekistan",
+        "uule": "w+lUWFtYXNoaSxRYXNocWFkYXJ5byBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Yik-Ota": {
+        "canonical": "Yik-Ota,Tashkent Region,Uzbekistan",
+        "uule": "w+iWWlrLU90YSxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Yangirabod": {
+        "canonical": "Yangirabod,Uzbekistan",
+        "uule": "w+VWWFuZ2lyYWJvZCxVemJla2lzdGFu"
+      },
+      "Karakalpak": {
+        "canonical": "Karakalpak,Tashkent Region,Uzbekistan",
+        "uule": "w+lS2FyYWthbHBhayxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Ohangaron": {
+        "canonical": "Ohangaron,Tashkent Region,Uzbekistan",
+        "uule": "w+kT2hhbmdhcm9uLFRhc2hrZW50IFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Nurota": {
+        "canonical": "Nurota,Navoiy Region,Uzbekistan",
+        "uule": "w+fTnVyb3RhLE5hdm9peSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Sardaba": {
+        "canonical": "Sardaba,Sirdaryo Region,Uzbekistan",
+        "uule": "w+iU2FyZGFiYSxTaXJkYXJ5byBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Chirchik": {
+        "canonical": "Chirchik,Tashkent Region,Uzbekistan",
+        "uule": "w+jQ2hpcmNoaWssVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Ziadin": {
+        "canonical": "Ziadin,Samarqand Region,Uzbekistan",
+        "uule": "w+iWmlhZGluLFNhbWFycWFuZCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Moynaq": {
+        "canonical": "Moynaq,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+sTW95bmFxLFJlcHVibGljIG9mIEthcmFrYWxwYWtzdGFuLFV6YmVraXN0YW4="
+      },
+      "Dustlik": {
+        "canonical": "Dustlik,Jizzakh Region,Uzbekistan",
+        "uule": "w+hRHVzdGxpayxKaXp6YWtoIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Dahbed": {
+        "canonical": "Dahbed,Samarqand Region,Uzbekistan",
+        "uule": "w+iRGFoYmVkLFNhbWFycWFuZCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Zarbdor": {
+        "canonical": "Zarbdor,Jizzakh Region,Uzbekistan",
+        "uule": "w+hWmFyYmRvcixKaXp6YWtoIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Dostobod": {
+        "canonical": "Dostobod,Tashkent Region,Uzbekistan",
+        "uule": "w+jRG9zdG9ib2QsVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Shumanay": {
+        "canonical": "Shumanay,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+uU2h1bWFuYXksUmVwdWJsaWMgb2YgS2FyYWthbHBha3N0YW4sVXpiZWtpc3Rhbg=="
+      },
+      "Rishtan": {
+        "canonical": "Rishtan,Fergana Region,Uzbekistan",
+        "uule": "w+hUmlzaHRhbixGZXJnYW5hIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Shurchi": {
+        "canonical": "Shurchi,Surxondaryo Region,Uzbekistan",
+        "uule": "w+lU2h1cmNoaSxTdXJ4b25kYXJ5byBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Dashtobod": {
+        "canonical": "Dashtobod,Sirdaryo Region,Uzbekistan",
+        "uule": "w+kRGFzaHRvYm9kLFNpcmRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Kegeyli": {
+        "canonical": "Kegeyli,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+tS2VnZXlsaSxSZXB1YmxpYyBvZiBLYXJha2FscGFrc3RhbixVemJla2lzdGFu"
+      },
+      "Oktom": {
+        "canonical": "Oktom,Tashkent Region,Uzbekistan",
+        "uule": "w+gT2t0b20sVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Turagurkan": {
+        "canonical": "Turagurkan,Namangan Region,Uzbekistan",
+        "uule": "w+lVHVyYWd1cmthbixOYW1hbmdhbiBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Payshanba": {
+        "canonical": "Payshanba,Samarqand Region,Uzbekistan",
+        "uule": "w+lUGF5c2hhbmJhLFNhbWFycWFuZCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Keles": {
+        "canonical": "Keles,Tashkent Region,Uzbekistan",
+        "uule": "w+gS2VsZXMsVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Pitnak": {
+        "canonical": "Pitnak,Xorazm Region,Uzbekistan",
+        "uule": "w+fUGl0bmFrLFhvcmF6bSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Kogon": {
+        "canonical": "Kogon,Bukhara Region,Uzbekistan",
+        "uule": "w+fS29nb24sQnVraGFyYSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Mang'it": {
+        "canonical": "Mang'it,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+tTWFuZydpdCxSZXB1YmxpYyBvZiBLYXJha2FscGFrc3RhbixVemJla2lzdGFu"
+      },
+      "Kitab": {
+        "canonical": "Kitab,Qashqadaryo Region,Uzbekistan",
+        "uule": "w+jS2l0YWIsUWFzaHFhZGFyeW8gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Urgut": {
+        "canonical": "Urgut,Samarqand Region,Uzbekistan",
+        "uule": "w+hVXJndXQsU2FtYXJxYW5kIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Uchkuduk": {
+        "canonical": "Uchkuduk,Navoiy Region,Uzbekistan",
+        "uule": "w+hVWNoa3VkdWssTmF2b2l5IFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Kanimekh": {
+        "canonical": "Kanimekh,Navoiy Region,Uzbekistan",
+        "uule": "w+hS2FuaW1la2gsTmF2b2l5IFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Zarafshan": {
+        "canonical": "Zarafshan,Navoiy Region,Uzbekistan",
+        "uule": "w+iWmFyYWZzaGFuLE5hdm9peSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Khodjaobad": {
+        "canonical": "Khodjaobad,Andijan region,Uzbekistan",
+        "uule": "w+kS2hvZGphb2JhZCxBbmRpamFuIHJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Sharg'un": {
+        "canonical": "Sharg'un,Surxondaryo Region,Uzbekistan",
+        "uule": "w+mU2hhcmcndW4sU3VyeG9uZGFyeW8gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Beshariq": {
+        "canonical": "Beshariq,Fergana Region,Uzbekistan",
+        "uule": "w+iQmVzaGFyaXEsRmVyZ2FuYSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Galaasiya": {
+        "canonical": "Galaasiya,Bukhara Region,Uzbekistan",
+        "uule": "w+jR2FsYWFzaXlhLEJ1a2hhcmEgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Xonobod": {
+        "canonical": "Xonobod,Andijan region,Uzbekistan",
+        "uule": "w+hWG9ub2JvZCxBbmRpamFuIHJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Zafar": {
+        "canonical": "Zafar,Tashkent Region,Uzbekistan",
+        "uule": "w+gWmFmYXIsVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Haqqulobod": {
+        "canonical": "Haqqulobod,Andijan region,Uzbekistan",
+        "uule": "w+kSGFxcXVsb2JvZCxBbmRpamFuIHJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Kurgontepa": {
+        "canonical": "Kurgontepa,Andijan region,Uzbekistan",
+        "uule": "w+kS3VyZ29udGVwYSxBbmRpamFuIHJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Boysun": {
+        "canonical": "Boysun,Surxondaryo Region,Uzbekistan",
+        "uule": "w+kQm95c3VuLFN1cnhvbmRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Gagarin": {
+        "canonical": "Gagarin,Jizzakh Region,Uzbekistan",
+        "uule": "w+hR2FnYXJpbixKaXp6YWtoIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Olot": {
+        "canonical": "Olot,Bukhara Region,Uzbekistan",
+        "uule": "w+eT2xvdCxCdWtoYXJhIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Paxtaobod": {
+        "canonical": "Paxtaobod,Sirdaryo Region,Uzbekistan",
+        "uule": "w+kUGF4dGFvYm9kLFNpcmRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Malikrabot": {
+        "canonical": "Malikrabot,Navoiy Region,Uzbekistan",
+        "uule": "w+jTWFsaWtyYWJvdCxOYXZvaXkgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Qorovulbozor": {
+        "canonical": "Qorovulbozor,Bukhara Region,Uzbekistan",
+        "uule": "w+mUW9yb3Z1bGJvem9yLEJ1a2hhcmEgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Changikhisarak": {
+        "canonical": "Changikhisarak,Tashkent Region,Uzbekistan",
+        "uule": "w+pQ2hhbmdpa2hpc2FyYWssVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Nurobod": {
+        "canonical": "Nurobod,Samarqand Region,Uzbekistan",
+        "uule": "w+jTnVyb2JvZCxTYW1hcnFhbmQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Bogdon": {
+        "canonical": "Bogdon,Jizzakh Region,Uzbekistan",
+        "uule": "w+gQm9nZG9uLEppenpha2ggUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Dzharkurgan": {
+        "canonical": "Dzharkurgan,Surxondaryo Region,Uzbekistan",
+        "uule": "w+pRHpoYXJrdXJnYW4sU3VyeG9uZGFyeW8gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Sariasiya": {
+        "canonical": "Sariasiya,Surxondaryo Region,Uzbekistan",
+        "uule": "w+nU2FyaWFzaXlhLFN1cnhvbmRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Oltinkol": {
+        "canonical": "Oltinkol,Andijan region,Uzbekistan",
+        "uule": "w+iT2x0aW5rb2wsQW5kaWphbiByZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Bustan": {
+        "canonical": "Bustan,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+sQnVzdGFuLFJlcHVibGljIG9mIEthcmFrYWxwYWtzdGFuLFV6YmVraXN0YW4="
+      },
+      "Xonqa": {
+        "canonical": "Xonqa,Xorazm Region,Uzbekistan",
+        "uule": "w+eWG9ucWEsWG9yYXptIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Usmat": {
+        "canonical": "Usmat,Jizzakh Region,Uzbekistan",
+        "uule": "w+fVXNtYXQsSml6emFraCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Xovos": {
+        "canonical": "Xovos,Sirdaryo Region,Uzbekistan",
+        "uule": "w+gWG92b3MsU2lyZGFyeW8gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Shavat": {
+        "canonical": "Shavat,Xorazm Region,Uzbekistan",
+        "uule": "w+fU2hhdmF0LFhvcmF6bSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Parkent": {
+        "canonical": "Parkent,Tashkent Region,Uzbekistan",
+        "uule": "w+iUGFya2VudCxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Oqoltin": {
+        "canonical": "Oqoltin,Andijan region,Uzbekistan",
+        "uule": "w+hT3FvbHRpbixBbmRpamFuIHJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Koksaray": {
+        "canonical": "Koksaray,Tashkent Region,Uzbekistan",
+        "uule": "w+jS29rc2FyYXksVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Chorvoq": {
+        "canonical": "Chorvoq,Tashkent Region,Uzbekistan",
+        "uule": "w+iQ2hvcnZvcSxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Boz": {
+        "canonical": "Boz,Andijan region,Uzbekistan",
+        "uule": "w+dQm96LEFuZGlqYW4gcmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Akkurgan": {
+        "canonical": "Akkurgan,Tashkent Region,Uzbekistan",
+        "uule": "w+jQWtrdXJnYW4sVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Uchtepa": {
+        "canonical": "Uchtepa,Jizzakh Region,Uzbekistan",
+        "uule": "w+hVWNodGVwYSxKaXp6YWtoIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Urtaaul": {
+        "canonical": "Urtaaul,Tashkent Region,Uzbekistan",
+        "uule": "w+iVXJ0YWF1bCxUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Oltiariq": {
+        "canonical": "Oltiariq,Fergana Region,Uzbekistan",
+        "uule": "w+iT2x0aWFyaXEsRmVyZ2FuYSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Chust": {
+        "canonical": "Chust,Namangan Region,Uzbekistan",
+        "uule": "w+gQ2h1c3QsTmFtYW5nYW4gUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Jondor": {
+        "canonical": "Jondor,Bukhara Region,Uzbekistan",
+        "uule": "w+gSm9uZG9yLEJ1a2hhcmEgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Izboskan": {
+        "canonical": "Izboskan,Andijan region,Uzbekistan",
+        "uule": "w+iSXpib3NrYW4sQW5kaWphbiByZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Karmana": {
+        "canonical": "Karmana,Samarqand Region,Uzbekistan",
+        "uule": "w+jS2FybWFuYSxTYW1hcnFhbmQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Chimbay": {
+        "canonical": "Chimbay,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+tQ2hpbWJheSxSZXB1YmxpYyBvZiBLYXJha2FscGFrc3RhbixVemJla2lzdGFu"
+      },
+      "Yangi Nishon": {
+        "canonical": "Yangi Nishon,Qashqadaryo Region,Uzbekistan",
+        "uule": "w+qWWFuZ2kgTmlzaG9uLFFhc2hxYWRhcnlvIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Qonirat": {
+        "canonical": "Qonirat,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+tUW9uaXJhdCxSZXB1YmxpYyBvZiBLYXJha2FscGFrc3RhbixVemJla2lzdGFu"
+      },
+      "Krasnogorsk": {
+        "canonical": "Krasnogorsk,Tashkent Region,Uzbekistan",
+        "uule": "w+mS3Jhc25vZ29yc2ssVGFzaGtlbnQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Pop": {
+        "canonical": "Pop,Namangan Region,Uzbekistan",
+        "uule": "w+eUG9wLE5hbWFuZ2FuIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Aqmangit": {
+        "canonical": "Aqmangit,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+uQXFtYW5naXQsUmVwdWJsaWMgb2YgS2FyYWthbHBha3N0YW4sVXpiZWtpc3Rhbg=="
+      },
+      "Payariq": {
+        "canonical": "Payariq,Samarqand Region,Uzbekistan",
+        "uule": "w+jUGF5YXJpcSxTYW1hcnFhbmQgUmVnaW9uLFV6YmVraXN0YW4="
+      },
+      "Qanliko'l": {
+        "canonical": "Qanliko'l,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+vUWFubGlrbydsLFJlcHVibGljIG9mIEthcmFrYWxwYWtzdGFuLFV6YmVraXN0YW4="
+      },
+      "Muborak": {
+        "canonical": "Muborak,Qashqadaryo Region,Uzbekistan",
+        "uule": "w+lTXVib3JhayxRYXNocWFkYXJ5byBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Bulungur": {
+        "canonical": "Bulungur,Samarqand Region,Uzbekistan",
+        "uule": "w+kQnVsdW5ndXIsU2FtYXJxYW5kIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Qo'shko'pir": {
+        "canonical": "Qo'shko'pir,Xorazm Region,Uzbekistan",
+        "uule": "w+kUW8nc2hrbydwaXIsWG9yYXptIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Vobkent": {
+        "canonical": "Vobkent,Bukhara Region,Uzbekistan",
+        "uule": "w+hVm9ia2VudCxCdWtoYXJhIFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Taxtako'pir": {
+        "canonical": "Taxtako'pir,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+xVGF4dGFrbydwaXIsUmVwdWJsaWMgb2YgS2FyYWthbHBha3N0YW4sVXpiZWtpc3Rhbg=="
+      },
+      "Gurlen": {
+        "canonical": "Gurlen,Xorazm Region,Uzbekistan",
+        "uule": "w+fR3VybGVuLFhvcmF6bSBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Baht": {
+        "canonical": "Baht,Sirdaryo Region,Uzbekistan",
+        "uule": "w+fQmFodCxTaXJkYXJ5byBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Karauzyak": {
+        "canonical": "Karauzyak,Republic of Karakalpakstan,Uzbekistan",
+        "uule": "w+vS2FyYXV6eWFrLFJlcHVibGljIG9mIEthcmFrYWxwYWtzdGFuLFV6YmVraXN0YW4="
+      },
+      "G‘azalkent": {
+        "canonical": "G‘azalkent,Tashkent Region,Uzbekistan",
+        "uule": "w+lR+KAmGF6YWxrZW50LFRhc2hrZW50IFJlZ2lvbixVemJla2lzdGFu"
+      },
+      "Goliblar": {
+        "canonical": "Goliblar,Jizzakh Region,Uzbekistan",
+        "uule": "w+iR29saWJsYXIsSml6emFraCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      },
+      "Olmazor": {
+        "canonical": "Olmazor,Tashkent Region,Uzbekistan",
+        "uule": "w+iT2xtYXpvcixUYXNoa2VudCBSZWdpb24sVXpiZWtpc3Rhbg=="
+      }
+    }
+  },
+  "KG": {
+    "default": "Bishkek",
+    "cities": {
+      "Bishkek": {
+        "canonical": "Bishkek,Bishkek City,Kyrgyzstan",
+        "uule": "w+fQmlzaGtlayxCaXNoa2VrIENpdHksS3lyZ3l6c3Rhbg=="
+      },
+      "Osh": {
+        "canonical": "Osh,Osh Region,Kyrgyzstan",
+        "uule": "w+ZT3NoLE9zaCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Kara-Balta": {
+        "canonical": "Kara-Balta,Chuy Province,Kyrgyzstan",
+        "uule": "w+jS2FyYS1CYWx0YSxDaHV5IFByb3ZpbmNlLEt5cmd5enN0YW4="
+      },
+      "Dzhany Dzher": {
+        "canonical": "Dzhany Dzher,Chuy Province,Kyrgyzstan",
+        "uule": "w+lRHpoYW55IER6aGVyLENodXkgUHJvdmluY2UsS3lyZ3l6c3Rhbg=="
+      },
+      "Massy": {
+        "canonical": "Massy,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+iTWFzc3ksSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Bujum": {
+        "canonical": "Bujum,Batken Region,Kyrgyzstan",
+        "uule": "w+eQnVqdW0sQmF0a2VuIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Kant": {
+        "canonical": "Kant,Chuy Province,Kyrgyzstan",
+        "uule": "w+dS2FudCxDaHV5IFByb3ZpbmNlLEt5cmd5enN0YW4="
+      },
+      "Bosteri": {
+        "canonical": "Bosteri,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+jQm9zdGVyaSxJc3N5ay1LdWwgUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Myrza-Ake": {
+        "canonical": "Myrza-Ake,Osh Region,Kyrgyzstan",
+        "uule": "w+fTXlyemEtQWtlLE9zaCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Panfilovskoye": {
+        "canonical": "Panfilovskoye,Chuy Province,Kyrgyzstan",
+        "uule": "w+mUGFuZmlsb3Zza295ZSxDaHV5IFByb3ZpbmNlLEt5cmd5enN0YW4="
+      },
+      "Dmitriyevka": {
+        "canonical": "Dmitriyevka,Chuy Province,Kyrgyzstan",
+        "uule": "w+kRG1pdHJpeWV2a2EsQ2h1eSBQcm92aW5jZSxLeXJneXpzdGFu"
+      },
+      "Chaldybar": {
+        "canonical": "Chaldybar,Chuy Province,Kyrgyzstan",
+        "uule": "w+iQ2hhbGR5YmFyLENodXkgUHJvdmluY2UsS3lyZ3l6c3Rhbg=="
+      },
+      "Saruu": {
+        "canonical": "Saruu,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+hU2FydXUsSXNzeWstS3VsIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Jeti Oguz": {
+        "canonical": "Jeti Oguz,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+lSmV0aSBPZ3V6LElzc3lrLUt1bCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Ananyevo": {
+        "canonical": "Ananyevo,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+kQW5hbnlldm8sSXNzeWstS3VsIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Grigor'yevka": {
+        "canonical": "Grigor'yevka,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+oR3JpZ29yJ3lldmthLElzc3lrLUt1bCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Bakai-Ata": {
+        "canonical": "Bakai-Ata,Talas Region,Kyrgyzstan",
+        "uule": "w+hQmFrYWktQXRhLFRhbGFzIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Darkhan": {
+        "canonical": "Darkhan,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+jRGFya2hhbixJc3N5ay1LdWwgUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Tash-Komur": {
+        "canonical": "Tash-Komur,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+nVGFzaC1Lb211cixKYWxhbC1BYmFkIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Vostochnyy": {
+        "canonical": "Vostochnyy,Batken Region,Kyrgyzstan",
+        "uule": "w+jVm9zdG9jaG55eSxCYXRrZW4gUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Cholpon Ata": {
+        "canonical": "Cholpon Ata,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+nQ2hvbHBvbiBBdGEsSXNzeWstS3VsIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Jar-Kyshtak": {
+        "canonical": "Jar-Kyshtak,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+oSmFyLUt5c2h0YWssSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Orozbekov": {
+        "canonical": "Orozbekov,Batken Region,Kyrgyzstan",
+        "uule": "w+iT3JvemJla292LEJhdGtlbiBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Krasnaya Rechka": {
+        "canonical": "Krasnaya Rechka,Chuy Province,Kyrgyzstan",
+        "uule": "w+oS3Jhc25heWEgUmVjaGthLENodXkgUHJvdmluY2UsS3lyZ3l6c3Rhbg=="
+      },
+      "Nayman": {
+        "canonical": "Nayman,Osh Region,Kyrgyzstan",
+        "uule": "w+cTmF5bWFuLE9zaCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Gulcha": {
+        "canonical": "Gulcha,Osh Region,Kyrgyzstan",
+        "uule": "w+cR3VsY2hhLE9zaCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Yuryevka": {
+        "canonical": "Yuryevka,Chuy Province,Kyrgyzstan",
+        "uule": "w+hWXVyeWV2a2EsQ2h1eSBQcm92aW5jZSxLeXJneXpzdGFu"
+      },
+      "Kalinin": {
+        "canonical": "Kalinin,Chuy Province,Kyrgyzstan",
+        "uule": "w+gS2FsaW5pbixDaHV5IFByb3ZpbmNlLEt5cmd5enN0YW4="
+      },
+      "Tyup": {
+        "canonical": "Tyup,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+gVHl1cCxJc3N5ay1LdWwgUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Sretenka": {
+        "canonical": "Sretenka,Chuy Province,Kyrgyzstan",
+        "uule": "w+hU3JldGVua2EsQ2h1eSBQcm92aW5jZSxLeXJneXpzdGFu"
+      },
+      "Kashgar-Kyshtak": {
+        "canonical": "Kashgar-Kyshtak,Osh Region,Kyrgyzstan",
+        "uule": "w+lS2FzaGdhci1LeXNodGFrLE9zaCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Kurshab": {
+        "canonical": "Kurshab,Osh Region,Kyrgyzstan",
+        "uule": "w+dS3Vyc2hhYixPc2ggUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Suluktu‎": {
+        "canonical": "Suluktu‎,Batken Region,Kyrgyzstan",
+        "uule": "w+hU3VsdWt0deKAjixCYXRrZW4gUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Baetov": {
+        "canonical": "Baetov,Naryn Region,Kyrgyzstan",
+        "uule": "w+eQmFldG92LE5hcnluIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Kyzyl-Adyr": {
+        "canonical": "Kyzyl-Adyr,Talas Region,Kyrgyzstan",
+        "uule": "w+iS3l6eWwtQWR5cixUYWxhcyBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Sosnovka": {
+        "canonical": "Sosnovka,Chuy Province,Kyrgyzstan",
+        "uule": "w+hU29zbm92a2EsQ2h1eSBQcm92aW5jZSxLeXJneXpzdGFu"
+      },
+      "Kara-Kol": {
+        "canonical": "Kara-Kol,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+lS2FyYS1Lb2wsSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Lebedinovka": {
+        "canonical": "Lebedinovka,Bishkek City,Kyrgyzstan",
+        "uule": "w+jTGViZWRpbm92a2EsQmlzaGtlayBDaXR5LEt5cmd5enN0YW4="
+      },
+      "Teploklyuchenka": {
+        "canonical": "Teploklyuchenka,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+rVGVwbG9rbHl1Y2hlbmthLElzc3lrLUt1bCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Barskoon": {
+        "canonical": "Barskoon,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+kQmFyc2tvb24sSXNzeWstS3VsIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Kadamjay": {
+        "canonical": "Kadamjay,Batken Region,Kyrgyzstan",
+        "uule": "w+hS2FkYW1qYXksQmF0a2VuIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Batken": {
+        "canonical": "Batken,Batken Region,Kyrgyzstan",
+        "uule": "w+fQmF0a2VuLEJhdGtlbiBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Bazar-Korgon": {
+        "canonical": "Bazar-Korgon,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+pQmF6YXItS29yZ29uLEphbGFsLUFiYWQgUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Suzak": {
+        "canonical": "Suzak,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+iU3V6YWssSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Maylisuu": {
+        "canonical": "Maylisuu,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+lTWF5bGlzdXUsSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Razzakov": {
+        "canonical": "Razzakov,Batken Region,Kyrgyzstan",
+        "uule": "w+hUmF6emFrb3YsQmF0a2VuIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "Voenno-Antonovka": {
+        "canonical": "Voenno-Antonovka,Bishkek City,Kyrgyzstan",
+        "uule": "w+oVm9lbm5vLUFudG9ub3ZrYSxCaXNoa2VrIENpdHksS3lyZ3l6c3Rhbg=="
+      },
+      "Chaek": {
+        "canonical": "Chaek,Naryn Region,Kyrgyzstan",
+        "uule": "w+dQ2hhZWssTmFyeW4gUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Kazarman": {
+        "canonical": "Kazarman,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+lS2F6YXJtYW4sSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Orlovka": {
+        "canonical": "Orlovka,Chuy Province,Kyrgyzstan",
+        "uule": "w+gT3Jsb3ZrYSxDaHV5IFByb3ZpbmNlLEt5cmd5enN0YW4="
+      },
+      "Tokmok": {
+        "canonical": "Tokmok,Chuy Province,Kyrgyzstan",
+        "uule": "w+fVG9rbW9rLENodXkgUHJvdmluY2UsS3lyZ3l6c3Rhbg=="
+      },
+      "Novopokrovka": {
+        "canonical": "Novopokrovka,Chuy Province,Kyrgyzstan",
+        "uule": "w+lTm92b3Bva3JvdmthLENodXkgUHJvdmluY2UsS3lyZ3l6c3Rhbg=="
+      },
+      "Naryn": {
+        "canonical": "Naryn,Naryn Region,Kyrgyzstan",
+        "uule": "w+dTmFyeW4sTmFyeW4gUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Vasilyevka": {
+        "canonical": "Vasilyevka,Chuy Province,Kyrgyzstan",
+        "uule": "w+jVmFzaWx5ZXZrYSxDaHV5IFByb3ZpbmNlLEt5cmd5enN0YW4="
+      },
+      "Toktogul": {
+        "canonical": "Toktogul,Jalal-Abad Region,Kyrgyzstan",
+        "uule": "w+lVG9rdG9ndWwsSmFsYWwtQWJhZCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Kyzyl-Tuu": {
+        "canonical": "Kyzyl-Tuu,Chuy Province,Kyrgyzstan",
+        "uule": "w+iS3l6eWwtVHV1LENodXkgUHJvdmluY2UsS3lyZ3l6c3Rhbg=="
+      },
+      "Osh City": {
+        "canonical": "Osh City,Kyrgyzstan",
+        "uule": "w+TT3NoIENpdHksS3lyZ3l6c3Rhbg=="
+      },
+      "Ivanovka": {
+        "canonical": "Ivanovka,Chuy Province,Kyrgyzstan",
+        "uule": "w+hSXZhbm92a2EsQ2h1eSBQcm92aW5jZSxLeXJneXpzdGFu"
+      },
+      "Semetey": {
+        "canonical": "Semetey,Talas Region,Kyrgyzstan",
+        "uule": "w+fU2VtZXRleSxUYWxhcyBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Balykchy": {
+        "canonical": "Balykchy,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+kQmFseWtjaHksSXNzeWstS3VsIFJlZ2lvbixLeXJneXpzdGFu"
+      },
+      "At-Bashi": {
+        "canonical": "At-Bashi,Naryn Region,Kyrgyzstan",
+        "uule": "w+gQXQtQmFzaGksTmFyeW4gUmVnaW9uLEt5cmd5enN0YW4="
+      },
+      "Kochkor": {
+        "canonical": "Kochkor,Naryn Region,Kyrgyzstan",
+        "uule": "w+fS29jaGtvcixOYXJ5biBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Kyzyl Suu": {
+        "canonical": "Kyzyl Suu,Issyk-Kul Region,Kyrgyzstan",
+        "uule": "w+lS3l6eWwgU3V1LElzc3lrLUt1bCBSZWdpb24sS3lyZ3l6c3Rhbg=="
+      },
+      "Bishkek City": {
+        "canonical": "Bishkek City,Kyrgyzstan",
+        "uule": "w+XQmlzaGtlayBDaXR5LEt5cmd5enN0YW4="
+      }
+    }
+  },
+  "TJ": {
+    "default": "Dushanbe",
+    "cities": {
+      "Dushanbe": {
+        "canonical": "Dushanbe,Tajikistan",
+        "uule": "w+TRHVzaGFuYmUsVGFqaWtpc3Rhbg=="
+      },
+      "Shaydon": {
+        "canonical": "Shaydon,Sughd Province,Tajikistan",
+        "uule": "w+hU2hheWRvbixTdWdoZCBQcm92aW5jZSxUYWppa2lzdGFu"
+      },
+      "Dehmoy": {
+        "canonical": "Dehmoy,Sughd Province,Tajikistan",
+        "uule": "w+gRGVobW95LFN1Z2hkIFByb3ZpbmNlLFRhamlraXN0YW4="
+      },
+      "Qubodiyon": {
+        "canonical": "Qubodiyon,Khatlon Province,Tajikistan",
+        "uule": "w+lUXVib2RpeW9uLEtoYXRsb24gUHJvdmluY2UsVGFqaWtpc3Rhbg=="
+      },
+      "Ghulakandoz": {
+        "canonical": "Ghulakandoz,Sughd Province,Tajikistan",
+        "uule": "w+lR2h1bGFrYW5kb3osU3VnaGQgUHJvdmluY2UsVGFqaWtpc3Rhbg=="
+      },
+      "Murghab": {
+        "canonical": "Murghab,Gorno-Badakhshan Autonomous Province,Tajikistan",
+        "uule": "w+3TXVyZ2hhYixHb3Juby1CYWRha2hzaGFuIEF1dG9ub21vdXMgUHJvdmluY2UsVGFqaWtpc3Rhbg=="
+      },
+      "Isfisor": {
+        "canonical": "Isfisor,Sughd Province,Tajikistan",
+        "uule": "w+hSXNmaXNvcixTdWdoZCBQcm92aW5jZSxUYWppa2lzdGFu"
+      },
+      "Chorkuh": {
+        "canonical": "Chorkuh,Sughd Province,Tajikistan",
+        "uule": "w+hQ2hvcmt1aCxTdWdoZCBQcm92aW5jZSxUYWppa2lzdGFu"
+      },
+      "Faizobod": {
+        "canonical": "Faizobod,Districts of Republican Subordination,Tajikistan",
+        "uule": "w+5RmFpem9ib2QsRGlzdHJpY3RzIG9mIFJlcHVibGljYW4gU3Vib3JkaW5hdGlvbixUYWppa2lzdGFu"
+      },
+      "Zafarobod": {
+        "canonical": "Zafarobod,Sughd Province,Tajikistan",
+        "uule": "w+jWmFmYXJvYm9kLFN1Z2hkIFByb3ZpbmNlLFRhamlraXN0YW4="
+      },
+      "Mehrobod": {
+        "canonical": "Mehrobod,Sughd Province,Tajikistan",
+        "uule": "w+iTWVocm9ib2QsU3VnaGQgUHJvdmluY2UsVGFqaWtpc3Rhbg=="
+      },
+      "Hulbuk": {
+        "canonical": "Hulbuk,Khatlon Province,Tajikistan",
+        "uule": "w+iSHVsYnVrLEtoYXRsb24gUHJvdmluY2UsVGFqaWtpc3Rhbg=="
+      },
+      "Obburdon": {
+        "canonical": "Obburdon,Sughd Province,Tajikistan",
+        "uule": "w+iT2JidXJkb24sU3VnaGQgUHJvdmluY2UsVGFqaWtpc3Rhbg=="
+      },
+      "Dusti": {
+        "canonical": "Dusti,Khatlon Province,Tajikistan",
+        "uule": "w+hRHVzdGksS2hhdGxvbiBQcm92aW5jZSxUYWppa2lzdGFu"
+      },
+      "Sarband": {
+        "canonical": "Sarband,Khatlon Province,Tajikistan",
+        "uule": "w+jU2FyYmFuZCxLaGF0bG9uIFByb3ZpbmNlLFRhamlraXN0YW4="
+      }
+    }
+  },
+  "TM": {
+    "default": "Ashgabat",
+    "cities": {
+      "Ashgabat": {
+        "canonical": "Ashgabat,Ashgabat,Turkmenistan",
+        "uule": "w+eQXNoZ2FiYXQsQXNoZ2FiYXQsVHVya21lbmlzdGFu"
+      },
+      "Danew": {
+        "canonical": "Danew,Lebap,Turkmenistan",
+        "uule": "w+YRGFuZXcsTGViYXAsVHVya21lbmlzdGFu"
+      },
+      "Boldumsaz": {
+        "canonical": "Boldumsaz,Dasoguz Region,Turkmenistan",
+        "uule": "w+lQm9sZHVtc2F6LERhc29ndXogUmVnaW9uLFR1cmttZW5pc3Rhbg=="
+      },
+      "Garabogaz": {
+        "canonical": "Garabogaz,Balkan,Turkmenistan",
+        "uule": "w+dR2FyYWJvZ2F6LEJhbGthbixUdXJrbWVuaXN0YW4="
+      },
+      "Gorogly": {
+        "canonical": "Gorogly,Dasoguz Region,Turkmenistan",
+        "uule": "w+jR29yb2dseSxEYXNvZ3V6IFJlZ2lvbixUdXJrbWVuaXN0YW4="
+      },
+      "Serakhs": {
+        "canonical": "Serakhs,Ahal,Turkmenistan",
+        "uule": "w+ZU2VyYWtocyxBaGFsLFR1cmttZW5pc3Rhbg=="
+      },
+      "Sayat": {
+        "canonical": "Sayat,Lebap,Turkmenistan",
+        "uule": "w+YU2F5YXQsTGViYXAsVHVya21lbmlzdGFu"
+      },
+      "Gubadag": {
+        "canonical": "Gubadag,Dasoguz Region,Turkmenistan",
+        "uule": "w+jR3ViYWRhZyxEYXNvZ3V6IFJlZ2lvbixUdXJrbWVuaXN0YW4="
+      },
+      "Magtymguly": {
+        "canonical": "Magtymguly,Balkan,Turkmenistan",
+        "uule": "w+eTWFndHltZ3VseSxCYWxrYW4sVHVya21lbmlzdGFu"
+      },
+      "Halac": {
+        "canonical": "Halac,Lebap,Turkmenistan",
+        "uule": "w+YSGFsYWMsTGViYXAsVHVya21lbmlzdGFu"
+      },
+      "Gumdag": {
+        "canonical": "Gumdag,Balkan,Turkmenistan",
+        "uule": "w+aR3VtZGFnLEJhbGthbixUdXJrbWVuaXN0YW4="
+      },
+      "Turkmenbasy": {
+        "canonical": "Turkmenbasy,Balkan,Turkmenistan",
+        "uule": "w+fVHVya21lbmJhc3ksQmFsa2FuLFR1cmttZW5pc3Rhbg=="
+      },
+      "Murgap": {
+        "canonical": "Murgap,Mary,Turkmenistan",
+        "uule": "w+YTXVyZ2FwLE1hcnksVHVya21lbmlzdGFu"
+      },
+      "Garabekewul": {
+        "canonical": "Garabekewul,Lebap,Turkmenistan",
+        "uule": "w+eR2FyYWJla2V3dWwsTGViYXAsVHVya21lbmlzdGFu"
+      },
+      "Dushak": {
+        "canonical": "Dushak,Ahal,Turkmenistan",
+        "uule": "w+YRHVzaGFrLEFoYWwsVHVya21lbmlzdGFu"
+      },
+      "Jebel": {
+        "canonical": "Jebel,Balkan,Turkmenistan",
+        "uule": "w+ZSmViZWwsQmFsa2FuLFR1cmttZW5pc3Rhbg=="
+      },
+      "Serhetabat": {
+        "canonical": "Serhetabat,Mary,Turkmenistan",
+        "uule": "w+cU2VyaGV0YWJhdCxNYXJ5LFR1cmttZW5pc3Rhbg=="
+      },
+      "Farap": {
+        "canonical": "Farap,Lebap,Turkmenistan",
+        "uule": "w+YRmFyYXAsTGViYXAsVHVya21lbmlzdGFu"
+      },
+      "Seydi": {
+        "canonical": "Seydi,Lebap,Turkmenistan",
+        "uule": "w+YU2V5ZGksTGViYXAsVHVya21lbmlzdGFu"
+      },
+      "Kaakhka": {
+        "canonical": "Kaakhka,Ahal,Turkmenistan",
+        "uule": "w+ZS2Fha2hrYSxBaGFsLFR1cmttZW5pc3Rhbg=="
+      },
+      "Satlyk": {
+        "canonical": "Satlyk,Mary,Turkmenistan",
+        "uule": "w+YU2F0bHlrLE1hcnksVHVya21lbmlzdGFu"
+      },
+      "Tejen": {
+        "canonical": "Tejen,Ahal,Turkmenistan",
+        "uule": "w+XVGVqZW4sQWhhbCxUdXJrbWVuaXN0YW4="
+      },
+      "Sakar": {
+        "canonical": "Sakar,Lebap,Turkmenistan",
+        "uule": "w+YU2FrYXIsTGViYXAsVHVya21lbmlzdGFu"
+      }
+    }
+  },
+  "AZ": {
+    "default": "Baku",
+    "cities": {
+      "Baku": {
+        "canonical": "Baku,Baku,Azerbaijan",
+        "uule": "w+UQmFrdSxCYWt1LEF6ZXJiYWlqYW4="
+      },
+      "Khankendi": {
+        "canonical": "Khankendi,Azerbaijan",
+        "uule": "w+US2hhbmtlbmRpLEF6ZXJiYWlqYW4="
+      },
+      "Sumqayit": {
+        "canonical": "Sumqayit,Sumqayit,Azerbaijan",
+        "uule": "w+cU3VtcWF5aXQsU3VtcWF5aXQsQXplcmJhaWphbg=="
+      },
+      "Əyyublu": {
+        "canonical": "Əyyublu,Azerbaijan",
+        "uule": "w+Sxo95eXVibHUsQXplcmJhaWphbg=="
+      },
+      "Navahi": {
+        "canonical": "Navahi,Hajiqabul,Azerbaijan",
+        "uule": "w+bTmF2YWhpLEhhamlxYWJ1bCxBemVyYmFpamFu"
+      },
+      "Dəliməmmədli": {
+        "canonical": "Dəliməmmədli,Azerbaijan",
+        "uule": "w+XRMmZbGltyZltbcmZZGxpLEF6ZXJiYWlqYW4="
+      },
+      "Mingachevir": {
+        "canonical": "Mingachevir,Azerbaijan",
+        "uule": "w+WTWluZ2FjaGV2aXIsQXplcmJhaWphbg=="
+      },
+      "Ikinci Nugədi": {
+        "canonical": "Ikinci Nugədi,Quba,Azerbaijan",
+        "uule": "w+dSWtpbmNpIE51Z8mZZGksUXViYSxBemVyYmFpamFu"
+      },
+      "Asagi Seyfəli": {
+        "canonical": "Asagi Seyfəli,Azerbaijan",
+        "uule": "w+YQXNhZ2kgU2V5ZsmZbGksQXplcmJhaWphbg=="
+      },
+      "Bilasuvar": {
+        "canonical": "Bilasuvar,Azerbaijan",
+        "uule": "w+UQmlsYXN1dmFyLEF6ZXJiYWlqYW4="
+      },
+      "Ashaghy Aghjakend": {
+        "canonical": "Ashaghy Aghjakend,Azerbaijan",
+        "uule": "w+cQXNoYWdoeSBBZ2hqYWtlbmQsQXplcmJhaWphbg=="
+      },
+      "Julfa": {
+        "canonical": "Julfa,Julfa,Nakhchivan Autonomous Republic,Azerbaijan",
+        "uule": "w+1SnVsZmEsSnVsZmEsTmFraGNoaXZhbiBBdXRvbm9tb3VzIFJlcHVibGljLEF6ZXJiYWlqYW4="
+      },
+      "Qizilqaya": {
+        "canonical": "Qizilqaya,Azerbaijan",
+        "uule": "w+UUWl6aWxxYXlhLEF6ZXJiYWlqYW4="
+      },
+      "Sərkar": {
+        "canonical": "Sərkar,Azerbaijan",
+        "uule": "w+RU8mZcmthcixBemVyYmFpamFu"
+      },
+      "Goychay": {
+        "canonical": "Goychay,Azerbaijan",
+        "uule": "w+SR295Y2hheSxBemVyYmFpamFu"
+      },
+      "Goranboy": {
+        "canonical": "Goranboy,Azerbaijan",
+        "uule": "w+TR29yYW5ib3ksQXplcmJhaWphbg=="
+      },
+      "Ujar": {
+        "canonical": "Ujar,Azerbaijan",
+        "uule": "w+PVWphcixBemVyYmFpamFu"
+      },
+      "Naftalan": {
+        "canonical": "Naftalan,Azerbaijan",
+        "uule": "w+TTmFmdGFsYW4sQXplcmJhaWphbg=="
+      },
+      "Qobustan": {
+        "canonical": "Qobustan,Azerbaijan",
+        "uule": "w+TUW9idXN0YW4sQXplcmJhaWphbg=="
+      },
+      "Pirallahi": {
+        "canonical": "Pirallahi,Baku,Azerbaijan",
+        "uule": "w+ZUGlyYWxsYWhpLEJha3UsQXplcmJhaWphbg=="
+      },
+      "Qakh": {
+        "canonical": "Qakh,Azerbaijan",
+        "uule": "w+PUWFraCxBemVyYmFpamFu"
+      },
+      "Zardab": {
+        "canonical": "Zardab,Azerbaijan",
+        "uule": "w+RWmFyZGFiLEF6ZXJiYWlqYW4="
+      },
+      "Uchtapa": {
+        "canonical": "Uchtapa,Azerbaijan",
+        "uule": "w+SVWNodGFwYSxBemVyYmFpamFu"
+      },
+      "Duyərli": {
+        "canonical": "Duyərli,Azerbaijan",
+        "uule": "w+SRHV5yZlybGksQXplcmJhaWphbg=="
+      },
+      "Yevlakh": {
+        "canonical": "Yevlakh,Azerbaijan",
+        "uule": "w+SWWV2bGFraCxBemVyYmFpamFu"
+      },
+      "Gadabay": {
+        "canonical": "Gadabay,Azerbaijan",
+        "uule": "w+SR2FkYWJheSxBemVyYmFpamFu"
+      },
+      "Dubəndi": {
+        "canonical": "Dubəndi,Baku,Azerbaijan",
+        "uule": "w+XRHViyZluZGksQmFrdSxBemVyYmFpamFu"
+      },
+      "Horadiz": {
+        "canonical": "Horadiz,Azerbaijan",
+        "uule": "w+SSG9yYWRpeixBemVyYmFpamFu"
+      },
+      "Shabran": {
+        "canonical": "Shabran,Shabran,Azerbaijan",
+        "uule": "w+aU2hhYnJhbixTaGFicmFuLEF6ZXJiYWlqYW4="
+      },
+      "Beylagan": {
+        "canonical": "Beylagan,Azerbaijan",
+        "uule": "w+TQmV5bGFnYW4sQXplcmJhaWphbg=="
+      },
+      "Qizilhajili": {
+        "canonical": "Qizilhajili,Azerbaijan",
+        "uule": "w+WUWl6aWxoYWppbGksQXplcmJhaWphbg=="
+      },
+      "Aran": {
+        "canonical": "Aran,Azerbaijan",
+        "uule": "w+PQXJhbixBemVyYmFpamFu"
+      },
+      "Mughan": {
+        "canonical": "Mughan,Hajiqabul,Azerbaijan",
+        "uule": "w+bTXVnaGFuLEhhamlxYWJ1bCxBemVyYmFpamFu"
+      },
+      "Agdash": {
+        "canonical": "Agdash,Azerbaijan",
+        "uule": "w+RQWdkYXNoLEF6ZXJiYWlqYW4="
+      },
+      "Hajigabul": {
+        "canonical": "Hajigabul,Hajiqabul,Azerbaijan",
+        "uule": "w+eSGFqaWdhYnVsLEhhamlxYWJ1bCxBemVyYmFpamFu"
+      },
+      "Səmkir": {
+        "canonical": "Səmkir,Azerbaijan",
+        "uule": "w+RU8mZbWtpcixBemVyYmFpamFu"
+      },
+      "Tartar": {
+        "canonical": "Tartar,Azerbaijan",
+        "uule": "w+RVGFydGFyLEF6ZXJiYWlqYW4="
+      },
+      "Shusha": {
+        "canonical": "Shusha,Azerbaijan",
+        "uule": "w+RU2h1c2hhLEF6ZXJiYWlqYW4="
+      },
+      "Quzanli": {
+        "canonical": "Quzanli,Azerbaijan",
+        "uule": "w+SUXV6YW5saSxBemVyYmFpamFu"
+      },
+      "Khojavand": {
+        "canonical": "Khojavand,Azerbaijan",
+        "uule": "w+US2hvamF2YW5kLEF6ZXJiYWlqYW4="
+      },
+      "Kur": {
+        "canonical": "Kur,Azerbaijan",
+        "uule": "w+OS3VyLEF6ZXJiYWlqYW4="
+      },
+      "Siyazan": {
+        "canonical": "Siyazan,Azerbaijan",
+        "uule": "w+SU2l5YXphbixBemVyYmFpamFu"
+      },
+      "Ləki": {
+        "canonical": "Ləki,Azerbaijan",
+        "uule": "w+PTMmZa2ksQXplcmJhaWphbg=="
+      },
+      "Astara": {
+        "canonical": "Astara,Azerbaijan",
+        "uule": "w+RQXN0YXJhLEF6ZXJiYWlqYW4="
+      },
+      "Ordubad": {
+        "canonical": "Ordubad,Ordubad,Nakhchivan Autonomous Republic,Azerbaijan",
+        "uule": "w+5T3JkdWJhZCxPcmR1YmFkLE5ha2hjaGl2YW4gQXV0b25vbW91cyBSZXB1YmxpYyxBemVyYmFpamFu"
+      },
+      "Sutəmurdov": {
+        "canonical": "Sutəmurdov,Azerbaijan",
+        "uule": "w+VU3V0yZltdXJkb3YsQXplcmJhaWphbg=="
+      },
+      "Dzagam": {
+        "canonical": "Dzagam,Azerbaijan",
+        "uule": "w+RRHphZ2FtLEF6ZXJiYWlqYW4="
+      },
+      "Aliabad": {
+        "canonical": "Aliabad,Nakhchivan Autonomous Republic,Azerbaijan",
+        "uule": "w+xQWxpYWJhZCxOYWtoY2hpdmFuIEF1dG9ub21vdXMgUmVwdWJsaWMsQXplcmJhaWphbg=="
+      },
+      "Samukh": {
+        "canonical": "Samukh,Azerbaijan",
+        "uule": "w+RU2FtdWtoLEF6ZXJiYWlqYW4="
+      },
+      "Samur": {
+        "canonical": "Samur,Qusar,Azerbaijan",
+        "uule": "w+WU2FtdXIsUXVzYXIsQXplcmJhaWphbg=="
+      },
+      "Zaragan": {
+        "canonical": "Zaragan,Qabala,Azerbaijan",
+        "uule": "w+ZWmFyYWdhbixRYWJhbGEsQXplcmJhaWphbg=="
+      },
+      "Aghstafa": {
+        "canonical": "Aghstafa,Azerbaijan",
+        "uule": "w+TQWdoc3RhZmEsQXplcmJhaWphbg=="
+      },
+      "Sangachal": {
+        "canonical": "Sangachal,Baku,Azerbaijan",
+        "uule": "w+ZU2FuZ2FjaGFsLEJha3UsQXplcmJhaWphbg=="
+      },
+      "Shilavar": {
+        "canonical": "Shilavar,Azerbaijan",
+        "uule": "w+TU2hpbGF2YXIsQXplcmJhaWphbg=="
+      },
+      "Aghdara": {
+        "canonical": "Aghdara,Azerbaijan",
+        "uule": "w+SQWdoZGFyYSxBemVyYmFpamFu"
+      },
+      "Garajamirli": {
+        "canonical": "Garajamirli,Azerbaijan",
+        "uule": "w+WR2FyYWphbWlybGksQXplcmJhaWphbg=="
+      },
+      "Agsu": {
+        "canonical": "Agsu,Azerbaijan",
+        "uule": "w+PQWdzdSxBemVyYmFpamFu"
+      },
+      "Aghjabadi": {
+        "canonical": "Aghjabadi,Azerbaijan",
+        "uule": "w+UQWdoamFiYWRpLEF6ZXJiYWlqYW4="
+      },
+      "Kurdamir": {
+        "canonical": "Kurdamir,Azerbaijan",
+        "uule": "w+TS3VyZGFtaXIsQXplcmJhaWphbg=="
+      },
+      "Tovuz": {
+        "canonical": "Tovuz,Azerbaijan",
+        "uule": "w+QVG92dXosQXplcmJhaWphbg=="
+      }
+    }
+  },
+  "AM": {
+    "default": "Yerevan",
+    "cities": {
+      "Vanadzor": {
+        "canonical": "Vanadzor,Lori Province,Armenia",
+        "uule": "w+eVmFuYWR6b3IsTG9yaSBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Gyumri": {
+        "canonical": "Gyumri,Shirak Province,Armenia",
+        "uule": "w+eR3l1bXJpLFNoaXJhayBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Yerevan": {
+        "canonical": "Yerevan,Armenia",
+        "uule": "w+PWWVyZXZhbixBcm1lbmlh"
+      },
+      "Mkhchyan": {
+        "canonical": "Mkhchyan,Ararat Province,Armenia",
+        "uule": "w+gTWtoY2h5YW4sQXJhcmF0IFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Talin": {
+        "canonical": "Talin,Aragatsotn Province,Armenia",
+        "uule": "w+hVGFsaW4sQXJhZ2F0c290biBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Tashir": {
+        "canonical": "Tashir,Lori Province,Armenia",
+        "uule": "w+cVGFzaGlyLExvcmkgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Argel": {
+        "canonical": "Argel,Kotayk Province,Armenia",
+        "uule": "w+dQXJnZWwsS290YXlrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Armavir": {
+        "canonical": "Armavir,Armavir Province,Armenia",
+        "uule": "w+gQXJtYXZpcixBcm1hdmlyIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Artik": {
+        "canonical": "Artik,Shirak Province,Armenia",
+        "uule": "w+dQXJ0aWssU2hpcmFrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Koghb": {
+        "canonical": "Koghb,Tavush Province,Armenia",
+        "uule": "w+dS29naGIsVGF2dXNoIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Hayanist": {
+        "canonical": "Hayanist,Ararat Province,Armenia",
+        "uule": "w+gSGF5YW5pc3QsQXJhcmF0IFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Kajaran": {
+        "canonical": "Kajaran,Syunik Province,Armenia",
+        "uule": "w+fS2FqYXJhbixTeXVuaWsgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Berd": {
+        "canonical": "Berd,Tavush Province,Armenia",
+        "uule": "w+cQmVyZCxUYXZ1c2ggUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Byurakan": {
+        "canonical": "Byurakan,Aragatsotn Province,Armenia",
+        "uule": "w+kQnl1cmFrYW4sQXJhZ2F0c290biBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Karbi": {
+        "canonical": "Karbi,Aragatsotn Province,Armenia",
+        "uule": "w+hS2FyYmksQXJhZ2F0c290biBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Zovuni": {
+        "canonical": "Zovuni,Kotayk Province,Armenia",
+        "uule": "w+eWm92dW5pLEtvdGF5ayBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Lichk": {
+        "canonical": "Lichk,Gegharkunik Province,Armenia",
+        "uule": "w+iTGljaGssR2VnaGFya3VuaWsgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Akhuryan": {
+        "canonical": "Akhuryan,Shirak Province,Armenia",
+        "uule": "w+gQWtodXJ5YW4sU2hpcmFrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Agarak": {
+        "canonical": "Agarak,Syunik Province,Armenia",
+        "uule": "w+eQWdhcmFrLFN5dW5payBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Stepanavan": {
+        "canonical": "Stepanavan,Lori Province,Armenia",
+        "uule": "w+gU3RlcGFuYXZhbixMb3JpIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Metsamor": {
+        "canonical": "Metsamor,Armavir Province,Armenia",
+        "uule": "w+hTWV0c2Ftb3IsQXJtYXZpciBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Dilijan": {
+        "canonical": "Dilijan,Tavush Province,Armenia",
+        "uule": "w+fRGlsaWphbixUYXZ1c2ggUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Nerkin Getashen": {
+        "canonical": "Nerkin Getashen,Gegharkunik Province,Armenia",
+        "uule": "w+sTmVya2luIEdldGFzaGVuLEdlZ2hhcmt1bmlrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Maralik": {
+        "canonical": "Maralik,Shirak Province,Armenia",
+        "uule": "w+fTWFyYWxpayxTaGlyYWsgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Ashtarak": {
+        "canonical": "Ashtarak,Aragatsotn Province,Armenia",
+        "uule": "w+kQXNodGFyYWssQXJhZ2F0c290biBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Aramus": {
+        "canonical": "Aramus,Kotayk Province,Armenia",
+        "uule": "w+eQXJhbXVzLEtvdGF5ayBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Hrazdan": {
+        "canonical": "Hrazdan,Kotayk Province,Armenia",
+        "uule": "w+fSHJhemRhbixLb3RheWsgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Nor Geghi": {
+        "canonical": "Nor Geghi,Kotayk Province,Armenia",
+        "uule": "w+hTm9yIEdlZ2hpLEtvdGF5ayBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Alaverdi": {
+        "canonical": "Alaverdi,Lori Province,Armenia",
+        "uule": "w+eQWxhdmVyZGksTG9yaSBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Noyemberyan": {
+        "canonical": "Noyemberyan,Tavush Province,Armenia",
+        "uule": "w+jTm95ZW1iZXJ5YW4sVGF2dXNoIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Vardenis": {
+        "canonical": "Vardenis,Gegharkunik Province,Armenia",
+        "uule": "w+lVmFyZGVuaXMsR2VnaGFya3VuaWsgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Sisian": {
+        "canonical": "Sisian,Syunik Province,Armenia",
+        "uule": "w+eU2lzaWFuLFN5dW5payBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Jermuk": {
+        "canonical": "Jermuk,Vayots Dzor Province,Armenia",
+        "uule": "w+jSmVybXVrLFZheW90cyBEem9yIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Garni": {
+        "canonical": "Garni,Kotayk Province,Armenia",
+        "uule": "w+dR2FybmksS290YXlrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Chambarak": {
+        "canonical": "Chambarak,Gegharkunik Province,Armenia",
+        "uule": "w+mQ2hhbWJhcmFrLEdlZ2hhcmt1bmlrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Marmarashen": {
+        "canonical": "Marmarashen,Ararat Province,Armenia",
+        "uule": "w+jTWFybWFyYXNoZW4sQXJhcmF0IFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Vardenik": {
+        "canonical": "Vardenik,Gegharkunik Province,Armenia",
+        "uule": "w+lVmFyZGVuaWssR2VnaGFya3VuaWsgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Meghri": {
+        "canonical": "Meghri,Syunik Province,Armenia",
+        "uule": "w+eTWVnaHJpLFN5dW5payBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Oshakan": {
+        "canonical": "Oshakan,Aragatsotn Province,Armenia",
+        "uule": "w+jT3NoYWthbixBcmFnYXRzb3RuIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Zolakar": {
+        "canonical": "Zolakar,Gegharkunik Province,Armenia",
+        "uule": "w+kWm9sYWthcixHZWdoYXJrdW5payBQcm92aW5jZSxBcm1lbmlh"
+      },
+      "Tsaghkadzor": {
+        "canonical": "Tsaghkadzor,Kotayk Province,Armenia",
+        "uule": "w+jVHNhZ2hrYWR6b3IsS290YXlrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Vedi": {
+        "canonical": "Vedi,Ararat Province,Armenia",
+        "uule": "w+cVmVkaSxBcmFyYXQgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Spitak": {
+        "canonical": "Spitak,Lori Province,Armenia",
+        "uule": "w+cU3BpdGFrLExvcmkgUHJvdmluY2UsQXJtZW5pYQ=="
+      },
+      "Yeghvard": {
+        "canonical": "Yeghvard,Kotayk Province,Armenia",
+        "uule": "w+gWWVnaHZhcmQsS290YXlrIFByb3ZpbmNlLEFybWVuaWE="
+      },
+      "Kanakeravan": {
+        "canonical": "Kanakeravan,Armenia",
+        "uule": "w+TS2FuYWtlcmF2YW4sQXJtZW5pYQ=="
+      }
+    }
+  },
+  "GE": {
+    "default": "Tbilisi",
+    "cities": {
+      "Batumi": {
+        "canonical": "Batumi,Adjara,Georgia",
+        "uule": "w+VQmF0dW1pLEFkamFyYSxHZW9yZ2lh"
+      },
+      "Kutaisi": {
+        "canonical": "Kutaisi,Kutaisi,Imereti,Georgia",
+        "uule": "w+fS3V0YWlzaSxLdXRhaXNpLEltZXJldGksR2VvcmdpYQ=="
+      },
+      "Tbilisi": {
+        "canonical": "Tbilisi,Tbilisi,Georgia",
+        "uule": "w+XVGJpbGlzaSxUYmlsaXNpLEdlb3JnaWE="
+      },
+      "Ambrolauri": {
+        "canonical": "Ambrolauri,Racha-Lechkhumi and Lower Svaneti,Georgia",
+        "uule": "w+0QW1icm9sYXVyaSxSYWNoYS1MZWNoa2h1bWkgYW5kIExvd2VyIFN2YW5ldGksR2VvcmdpYQ=="
+      },
+      "Rustavi": {
+        "canonical": "Rustavi,Kvemo Kartli,Georgia",
+        "uule": "w+cUnVzdGF2aSxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Keshalo": {
+        "canonical": "Keshalo,Kvemo Kartli,Georgia",
+        "uule": "w+cS2VzaGFsbyxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Tsalka": {
+        "canonical": "Tsalka,Kvemo Kartli,Georgia",
+        "uule": "w+bVHNhbGthLEt2ZW1vIEthcnRsaSxHZW9yZ2lh"
+      },
+      "Martkopi": {
+        "canonical": "Martkopi,Kvemo Kartli,Georgia",
+        "uule": "w+dTWFydGtvcGksS3ZlbW8gS2FydGxpLEdlb3JnaWE="
+      },
+      "Sagarejo": {
+        "canonical": "Sagarejo,Kakheti,Georgia",
+        "uule": "w+YU2FnYXJlam8sS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Mughanlo": {
+        "canonical": "Mughanlo,Kakheti,Georgia",
+        "uule": "w+YTXVnaGFubG8sS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Kvakhvreli": {
+        "canonical": "Kvakhvreli,Shida Kartli,Georgia",
+        "uule": "w+fS3Zha2h2cmVsaSxTaGlkYSBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Tskaltubo": {
+        "canonical": "Tskaltubo,Imereti,Georgia",
+        "uule": "w+ZVHNrYWx0dWJvLEltZXJldGksR2VvcmdpYQ=="
+      },
+      "Dusheti": {
+        "canonical": "Dusheti,Mtskheta-Mtianeti,Georgia",
+        "uule": "w+hRHVzaGV0aSxNdHNraGV0YS1NdGlhbmV0aSxHZW9yZ2lh"
+      },
+      "Akhmeta": {
+        "canonical": "Akhmeta,Kakheti,Georgia",
+        "uule": "w+XQWtobWV0YSxLYWtoZXRpLEdlb3JnaWE="
+      },
+      "Sighnaghi": {
+        "canonical": "Sighnaghi,Kakheti,Georgia",
+        "uule": "w+ZU2lnaG5hZ2hpLEtha2hldGksR2VvcmdpYQ=="
+      },
+      "Tskhinvali": {
+        "canonical": "Tskhinvali,Shida Kartli,Georgia",
+        "uule": "w+fVHNraGludmFsaSxTaGlkYSBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Lagodekhi": {
+        "canonical": "Lagodekhi,Kakheti,Georgia",
+        "uule": "w+ZTGFnb2Rla2hpLEtha2hldGksR2VvcmdpYQ=="
+      },
+      "Tsalenjikha": {
+        "canonical": "Tsalenjikha,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+qVHNhbGVuamlraGEsU2FtZWdyZWxvLVplbW8gU3ZhbmV0aSxHZW9yZ2lh"
+      },
+      "Chumlaki": {
+        "canonical": "Chumlaki,Kakheti,Georgia",
+        "uule": "w+YQ2h1bWxha2ksS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Sartichala": {
+        "canonical": "Sartichala,Kvemo Kartli,Georgia",
+        "uule": "w+fU2FydGljaGFsYSxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Velistsikhe": {
+        "canonical": "Velistsikhe,Kakheti,Georgia",
+        "uule": "w+bVmVsaXN0c2lraGUsS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Kobuleti": {
+        "canonical": "Kobuleti,Adjara,Georgia",
+        "uule": "w+XS29idWxldGksQWRqYXJhLEdlb3JnaWE="
+      },
+      "Borjomi": {
+        "canonical": "Borjomi,Samtskhe-Javakheti,Georgia",
+        "uule": "w+iQm9yam9taSxTYW10c2toZS1KYXZha2hldGksR2VvcmdpYQ=="
+      },
+      "Gardabani": {
+        "canonical": "Gardabani,Kvemo Kartli,Georgia",
+        "uule": "w+eR2FyZGFiYW5pLEt2ZW1vIEthcnRsaSxHZW9yZ2lh"
+      },
+      "Manglisi": {
+        "canonical": "Manglisi,Kvemo Kartli,Georgia",
+        "uule": "w+dTWFuZ2xpc2ksS3ZlbW8gS2FydGxpLEdlb3JnaWE="
+      },
+      "Abasha": {
+        "canonical": "Abasha,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+lQWJhc2hhLFNhbWVncmVsby1aZW1vIFN2YW5ldGksR2VvcmdpYQ=="
+      },
+      "Nazarlo": {
+        "canonical": "Nazarlo,Kvemo Kartli,Georgia",
+        "uule": "w+cTmF6YXJsbyxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Dedoplistskaro": {
+        "canonical": "Dedoplistskaro,Kakheti,Georgia",
+        "uule": "w+eRGVkb3BsaXN0c2thcm8sS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Telavi": {
+        "canonical": "Telavi,Kakheti,Georgia",
+        "uule": "w+WVGVsYXZpLEtha2hldGksR2VvcmdpYQ=="
+      },
+      "Dzegvi": {
+        "canonical": "Dzegvi,Mtskheta-Mtianeti,Georgia",
+        "uule": "w+gRHplZ3ZpLE10c2toZXRhLU10aWFuZXRpLEdlb3JnaWE="
+      },
+      "Tkvarcheli": {
+        "canonical": "Tkvarcheli,Abkhazia,Georgia",
+        "uule": "w+bVGt2YXJjaGVsaSxBYmtoYXppYSxHZW9yZ2lh"
+      },
+      "Otarsheni": {
+        "canonical": "Otarsheni,Shida Kartli,Georgia",
+        "uule": "w+eT3RhcnNoZW5pLFNoaWRhIEthcnRsaSxHZW9yZ2lh"
+      },
+      "Norio": {
+        "canonical": "Norio,Kvemo Kartli,Georgia",
+        "uule": "w+aTm9yaW8sS3ZlbW8gS2FydGxpLEdlb3JnaWE="
+      },
+      "Martvili": {
+        "canonical": "Martvili,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+nTWFydHZpbGksU2FtZWdyZWxvLVplbW8gU3ZhbmV0aSxHZW9yZ2lh"
+      },
+      "Bolnisi": {
+        "canonical": "Bolnisi,Kvemo Kartli,Georgia",
+        "uule": "w+cQm9sbmlzaSxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Nakhshirghele": {
+        "canonical": "Nakhshirghele,Imereti,Georgia",
+        "uule": "w+dTmFraHNoaXJnaGVsZSxJbWVyZXRpLEdlb3JnaWE="
+      },
+      "Karajalari": {
+        "canonical": "Karajalari,Kvemo Kartli,Georgia",
+        "uule": "w+fS2FyYWphbGFyaSxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Saguramo": {
+        "canonical": "Saguramo,Mtskheta-Mtianeti,Georgia",
+        "uule": "w+iU2FndXJhbW8sTXRza2hldGEtTXRpYW5ldGksR2VvcmdpYQ=="
+      },
+      "Manavi": {
+        "canonical": "Manavi,Kakheti,Georgia",
+        "uule": "w+WTWFuYXZpLEtha2hldGksR2VvcmdpYQ=="
+      },
+      "Kumisi": {
+        "canonical": "Kumisi,Kvemo Kartli,Georgia",
+        "uule": "w+bS3VtaXNpLEt2ZW1vIEthcnRsaSxHZW9yZ2lh"
+      },
+      "Gori": {
+        "canonical": "Gori,Shida Kartli,Georgia",
+        "uule": "w+ZR29yaSxTaGlkYSBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Kaspi": {
+        "canonical": "Kaspi,Shida Kartli,Georgia",
+        "uule": "w+aS2FzcGksU2hpZGEgS2FydGxpLEdlb3JnaWE="
+      },
+      "Agara": {
+        "canonical": "Agara,Shida Kartli,Georgia",
+        "uule": "w+aQWdhcmEsU2hpZGEgS2FydGxpLEdlb3JnaWE="
+      },
+      "Gurjaani": {
+        "canonical": "Gurjaani,Kakheti,Georgia",
+        "uule": "w+YR3VyamFhbmksS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Akhaltsikhe": {
+        "canonical": "Akhaltsikhe,Samtskhe-Javakheti,Georgia",
+        "uule": "w+mQWtoYWx0c2lraGUsU2FtdHNraGUtSmF2YWtoZXRpLEdlb3JnaWE="
+      },
+      "Meore Sviri": {
+        "canonical": "Meore Sviri,Imereti,Georgia",
+        "uule": "w+bTWVvcmUgU3ZpcmksSW1lcmV0aSxHZW9yZ2lh"
+      },
+      "Ninotsminda": {
+        "canonical": "Ninotsminda,Samtskhe-Javakheti,Georgia",
+        "uule": "w+mTmlub3RzbWluZGEsU2FtdHNraGUtSmF2YWtoZXRpLEdlb3JnaWE="
+      },
+      "Senaki": {
+        "canonical": "Senaki,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+lU2VuYWtpLFNhbWVncmVsby1aZW1vIFN2YW5ldGksR2VvcmdpYQ=="
+      },
+      "Zugdidi": {
+        "canonical": "Zugdidi,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+mWnVnZGlkaSxTYW1lZ3JlbG8tWmVtbyBTdmFuZXRpLEdlb3JnaWE="
+      },
+      "Baghdati": {
+        "canonical": "Baghdati,Imereti,Georgia",
+        "uule": "w+YQmFnaGRhdGksSW1lcmV0aSxHZW9yZ2lh"
+      },
+      "Chiatura": {
+        "canonical": "Chiatura,Imereti,Georgia",
+        "uule": "w+YQ2hpYXR1cmEsSW1lcmV0aSxHZW9yZ2lh"
+      },
+      "Poti": {
+        "canonical": "Poti,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+jUG90aSxTYW1lZ3JlbG8tWmVtbyBTdmFuZXRpLEdlb3JnaWE="
+      },
+      "Samtredia": {
+        "canonical": "Samtredia,Imereti,Georgia",
+        "uule": "w+ZU2FtdHJlZGlhLEltZXJldGksR2VvcmdpYQ=="
+      },
+      "Badiauri": {
+        "canonical": "Badiauri,Kakheti,Georgia",
+        "uule": "w+YQmFkaWF1cmksS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Khashuri": {
+        "canonical": "Khashuri,Shida Kartli,Georgia",
+        "uule": "w+dS2hhc2h1cmksU2hpZGEgS2FydGxpLEdlb3JnaWE="
+      },
+      "Pitsunda": {
+        "canonical": "Pitsunda,Abkhazia,Georgia",
+        "uule": "w+ZUGl0c3VuZGEsQWJraGF6aWEsR2VvcmdpYQ=="
+      },
+      "Ruisi": {
+        "canonical": "Ruisi,Shida Kartli,Georgia",
+        "uule": "w+aUnVpc2ksU2hpZGEgS2FydGxpLEdlb3JnaWE="
+      },
+      "Mtskheta": {
+        "canonical": "Mtskheta,Mtskheta-Mtianeti,Georgia",
+        "uule": "w+iTXRza2hldGEsTXRza2hldGEtTXRpYW5ldGksR2VvcmdpYQ=="
+      },
+      "Ganisi": {
+        "canonical": "Ganisi,Mtskheta-Mtianeti,Georgia",
+        "uule": "w+gR2FuaXNpLE10c2toZXRhLU10aWFuZXRpLEdlb3JnaWE="
+      },
+      "Kvareli": {
+        "canonical": "Kvareli,Kakheti,Georgia",
+        "uule": "w+XS3ZhcmVsaSxLYWtoZXRpLEdlb3JnaWE="
+      },
+      "Tianeti": {
+        "canonical": "Tianeti,Mtskheta-Mtianeti,Georgia",
+        "uule": "w+hVGlhbmV0aSxNdHNraGV0YS1NdGlhbmV0aSxHZW9yZ2lh"
+      },
+      "Kareli": {
+        "canonical": "Kareli,Shida Kartli,Georgia",
+        "uule": "w+bS2FyZWxpLFNoaWRhIEthcnRsaSxHZW9yZ2lh"
+      },
+      "Bakuriani": {
+        "canonical": "Bakuriani,Samtskhe-Javakheti,Georgia",
+        "uule": "w+kQmFrdXJpYW5pLFNhbXRza2hlLUphdmFraGV0aSxHZW9yZ2lh"
+      },
+      "Khoni": {
+        "canonical": "Khoni,Imereti,Georgia",
+        "uule": "w+VS2hvbmksSW1lcmV0aSxHZW9yZ2lh"
+      },
+      "Chkhorotsku": {
+        "canonical": "Chkhorotsku,Samegrelo-Zemo Svaneti,Georgia",
+        "uule": "w+qQ2hraG9yb3Rza3UsU2FtZWdyZWxvLVplbW8gU3ZhbmV0aSxHZW9yZ2lh"
+      },
+      "Sadakhlo": {
+        "canonical": "Sadakhlo,Kvemo Kartli,Georgia",
+        "uule": "w+dU2FkYWtobG8sS3ZlbW8gS2FydGxpLEdlb3JnaWE="
+      },
+      "Akhalkalaki": {
+        "canonical": "Akhalkalaki,Samtskhe-Javakheti,Georgia",
+        "uule": "w+mQWtoYWxrYWxha2ksU2FtdHNraGUtSmF2YWtoZXRpLEdlb3JnaWE="
+      },
+      "Partskhanakanevi": {
+        "canonical": "Partskhanakanevi,Imereti,Georgia",
+        "uule": "w+gUGFydHNraGFuYWthbmV2aSxJbWVyZXRpLEdlb3JnaWE="
+      },
+      "Tsinandali": {
+        "canonical": "Tsinandali,Kakheti,Georgia",
+        "uule": "w+aVHNpbmFuZGFsaSxLYWtoZXRpLEdlb3JnaWE="
+      },
+      "Vaziani": {
+        "canonical": "Vaziani,Kvemo Kartli,Georgia",
+        "uule": "w+cVmF6aWFuaSxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      },
+      "Kachreti": {
+        "canonical": "Kachreti,Kakheti,Georgia",
+        "uule": "w+YS2FjaHJldGksS2FraGV0aSxHZW9yZ2lh"
+      },
+      "Gamarjveba": {
+        "canonical": "Gamarjveba,Kvemo Kartli,Georgia",
+        "uule": "w+fR2FtYXJqdmViYSxLdmVtbyBLYXJ0bGksR2VvcmdpYQ=="
+      }
+    }
+  },
+  "LT": {
+    "default": "Vilnius",
+    "cities": {
+      "Moletai": {
+        "canonical": "Moletai,Utena County,Lithuania",
+        "uule": "w+eTW9sZXRhaSxVdGVuYSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Taurage": {
+        "canonical": "Taurage,Taurage County,Lithuania",
+        "uule": "w+gVGF1cmFnZSxUYXVyYWdlIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Utena": {
+        "canonical": "Utena,Utena County,Lithuania",
+        "uule": "w+cVXRlbmEsVXRlbmEgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Vilnius": {
+        "canonical": "Vilnius,Vilnius County,Lithuania",
+        "uule": "w+gVmlsbml1cyxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Alytus": {
+        "canonical": "Alytus,Alytus County,Lithuania",
+        "uule": "w+eQWx5dHVzLEFseXR1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Marijampole": {
+        "canonical": "Marijampole,Marijampole County,Lithuania",
+        "uule": "w+oTWFyaWphbXBvbGUsTWFyaWphbXBvbGUgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Klaipeda": {
+        "canonical": "Klaipeda,Klaipeda County,Lithuania",
+        "uule": "w+iS2xhaXBlZGEsS2xhaXBlZGEgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Mazeikiai": {
+        "canonical": "Mazeikiai,Telsiai County,Lithuania",
+        "uule": "w+iTWF6ZWlraWFpLFRlbHNpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Siauliai": {
+        "canonical": "Siauliai,Siauliai County,Lithuania",
+        "uule": "w+iU2lhdWxpYWksU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Panevezys": {
+        "canonical": "Panevezys,Panevezys County,Lithuania",
+        "uule": "w+kUGFuZXZlenlzLFBhbmV2ZXp5cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Jonava": {
+        "canonical": "Jonava,Kaunas County,Lithuania",
+        "uule": "w+eSm9uYXZhLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kaunas": {
+        "canonical": "Kaunas,Kaunas County,Lithuania",
+        "uule": "w+eS2F1bmFzLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kaisiadorys": {
+        "canonical": "Kaisiadorys,Kaisiadorys District Municipality,Kaunas County,Lithuania",
+        "uule": "w+_S2Fpc2lhZG9yeXMsS2Fpc2lhZG9yeXMgRGlzdHJpY3QgTXVuaWNpcGFsaXR5LEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Visaginas": {
+        "canonical": "Visaginas,Utena County,Lithuania",
+        "uule": "w+gVmlzYWdpbmFzLFV0ZW5hIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Palanga": {
+        "canonical": "Palanga,Klaipeda County,Lithuania",
+        "uule": "w+hUGFsYW5nYSxLbGFpcGVkYSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Elektrenai": {
+        "canonical": "Elektrenai,Elektrenai Municipality,Vilnius County,Lithuania",
+        "uule": "w+7RWxla3RyZW5haSxFbGVrdHJlbmFpIE11bmljaXBhbGl0eSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Druskininkai": {
+        "canonical": "Druskininkai,Alytus County,Lithuania",
+        "uule": "w+kRHJ1c2tpbmlua2FpLEFseXR1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Rietavas": {
+        "canonical": "Rietavas,Telsiai County,Lithuania",
+        "uule": "w+hUmlldGF2YXMsVGVsc2lhaSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Vilkija": {
+        "canonical": "Vilkija,Kaunas County,Lithuania",
+        "uule": "w+fVmlsa2lqYSxLYXVuYXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Gargzdai": {
+        "canonical": "Gargzdai,Klaipeda County,Lithuania",
+        "uule": "w+iR2FyZ3pkYWksS2xhaXBlZGEgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Neveronys": {
+        "canonical": "Neveronys,Kaunas County,Lithuania",
+        "uule": "w+hTmV2ZXJvbnlzLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Joniskis": {
+        "canonical": "Joniskis,Siauliai County,Lithuania",
+        "uule": "w+iSm9uaXNraXMsU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Baltoji Voke": {
+        "canonical": "Baltoji Voke,Vilnius County,Lithuania",
+        "uule": "w+lQmFsdG9qaSBWb2tlLFZpbG5pdXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Ariogala": {
+        "canonical": "Ariogala,Kaunas County,Lithuania",
+        "uule": "w+gQXJpb2dhbGEsS2F1bmFzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Aviliai": {
+        "canonical": "Aviliai,Kaunas County,Lithuania",
+        "uule": "w+fQXZpbGlhaSxLYXVuYXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Karmelava": {
+        "canonical": "Karmelava,Kaunas County,Lithuania",
+        "uule": "w+hS2FybWVsYXZhLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Uzliedziai": {
+        "canonical": "Uzliedziai,Kaunas County,Lithuania",
+        "uule": "w+iVXpsaWVkemlhaSxLYXVuYXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Garliava": {
+        "canonical": "Garliava,Kaunas County,Lithuania",
+        "uule": "w+gR2FybGlhdmEsS2F1bmFzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Lapes": {
+        "canonical": "Lapes,Kaunas County,Lithuania",
+        "uule": "w+dTGFwZXMsS2F1bmFzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Kursenai": {
+        "canonical": "Kursenai,Siauliai County,Lithuania",
+        "uule": "w+iS3Vyc2VuYWksU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Rumsiskes": {
+        "canonical": "Rumsiskes,Kaunas County,Lithuania",
+        "uule": "w+hUnVtc2lza2VzLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Rudamina": {
+        "canonical": "Rudamina,Vilnius County,Lithuania",
+        "uule": "w+hUnVkYW1pbmEsVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Maisiagala": {
+        "canonical": "Maisiagala,Vilnius County,Lithuania",
+        "uule": "w+jTWFpc2lhZ2FsYSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Domeikava": {
+        "canonical": "Domeikava,Kaunas County,Lithuania",
+        "uule": "w+hRG9tZWlrYXZhLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Jasiunai": {
+        "canonical": "Jasiunai,Vilnius County,Lithuania",
+        "uule": "w+hSmFzaXVuYWksVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Radikiai": {
+        "canonical": "Radikiai,Kaunas County,Lithuania",
+        "uule": "w+gUmFkaWtpYWksS2F1bmFzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Venta": {
+        "canonical": "Venta,Siauliai County,Lithuania",
+        "uule": "w+fVmVudGEsU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Ukmerge": {
+        "canonical": "Ukmerge,Vilnius County,Lithuania",
+        "uule": "w+gVWttZXJnZSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Vezaiciai": {
+        "canonical": "Vezaiciai,Klaipeda County,Lithuania",
+        "uule": "w+jVmV6YWljaWFpLEtsYWlwZWRhIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Radviliskis": {
+        "canonical": "Radviliskis,Siauliai County,Lithuania",
+        "uule": "w+lUmFkdmlsaXNraXMsU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Nemezis": {
+        "canonical": "Nemezis,Vilnius County,Lithuania",
+        "uule": "w+gTmVtZXppcyxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Kalvarija": {
+        "canonical": "Kalvarija,Marijampole County,Lithuania",
+        "uule": "w+mS2FsdmFyaWphLE1hcmlqYW1wb2xlIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Naujoji Akmene": {
+        "canonical": "Naujoji Akmene,Siauliai County,Lithuania",
+        "uule": "w+oTmF1am9qaSBBa21lbmUsU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Anyksciai": {
+        "canonical": "Anyksciai,Utena County,Lithuania",
+        "uule": "w+gQW55a3NjaWFpLFV0ZW5hIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Raseiniai": {
+        "canonical": "Raseiniai,Kaunas County,Lithuania",
+        "uule": "w+hUmFzZWluaWFpLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Pakruojis": {
+        "canonical": "Pakruojis,Siauliai County,Lithuania",
+        "uule": "w+jUGFrcnVvamlzLFNpYXVsaWFpIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Birstonas": {
+        "canonical": "Birstonas,Kaunas County,Lithuania",
+        "uule": "w+hQmlyc3RvbmFzLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Dercekliai": {
+        "canonical": "Dercekliai,Klaipeda County,Lithuania",
+        "uule": "w+kRGVyY2VrbGlhaSxLbGFpcGVkYSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Senieji Trakai": {
+        "canonical": "Senieji Trakai,Vilnius County,Lithuania",
+        "uule": "w+nU2VuaWVqaSBUcmFrYWksVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Lazdijai": {
+        "canonical": "Lazdijai,Alytus County,Lithuania",
+        "uule": "w+gTGF6ZGlqYWksQWx5dHVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Didzioji Riese": {
+        "canonical": "Didzioji Riese,Vilnius County,Lithuania",
+        "uule": "w+nRGlkemlvamkgUmllc2UsVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Sirvintos": {
+        "canonical": "Sirvintos,Vilnius County,Lithuania",
+        "uule": "w+iU2lydmludG9zLFZpbG5pdXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Vievis": {
+        "canonical": "Vievis,Vilnius County,Lithuania",
+        "uule": "w+fVmlldmlzLFZpbG5pdXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Kupiskis": {
+        "canonical": "Kupiskis,Panevezys County,Lithuania",
+        "uule": "w+jS3VwaXNraXMsUGFuZXZlenlzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Tytuvenai": {
+        "canonical": "Tytuvenai,Siauliai County,Lithuania",
+        "uule": "w+jVHl0dXZlbmFpLFNpYXVsaWFpIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Suderve": {
+        "canonical": "Suderve,Vilnius County,Lithuania",
+        "uule": "w+gU3VkZXJ2ZSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Pagiriai": {
+        "canonical": "Pagiriai,Vilnius County,Lithuania",
+        "uule": "w+hUGFnaXJpYWksVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Pilviskiai": {
+        "canonical": "Pilviskiai,Marijampole County,Lithuania",
+        "uule": "w+nUGlsdmlza2lhaSxNYXJpamFtcG9sZSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Babtai": {
+        "canonical": "Babtai,Kaunas County,Lithuania",
+        "uule": "w+eQmFidGFpLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Sakiai": {
+        "canonical": "Sakiai,Marijampole County,Lithuania",
+        "uule": "w+jU2FraWFpLE1hcmlqYW1wb2xlIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Jurbarkas": {
+        "canonical": "Jurbarkas,Taurage County,Lithuania",
+        "uule": "w+iSnVyYmFya2FzLFRhdXJhZ2UgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Plunge": {
+        "canonical": "Plunge,Telsiai County,Lithuania",
+        "uule": "w+fUGx1bmdlLFRlbHNpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Pasvalys": {
+        "canonical": "Pasvalys,Panevezys County,Lithuania",
+        "uule": "w+jUGFzdmFseXMsUGFuZXZlenlzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Grigiskes": {
+        "canonical": "Grigiskes,Vilnius County,Lithuania",
+        "uule": "w+iR3JpZ2lza2VzLFZpbG5pdXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Salcininkai": {
+        "canonical": "Salcininkai,Vilnius County,Lithuania",
+        "uule": "w+kU2FsY2luaW5rYWksVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kybartai": {
+        "canonical": "Kybartai,Marijampole County,Lithuania",
+        "uule": "w+lS3liYXJ0YWksTWFyaWphbXBvbGUgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Ignalina": {
+        "canonical": "Ignalina,Utena County,Lithuania",
+        "uule": "w+fSWduYWxpbmEsVXRlbmEgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Rokiskis": {
+        "canonical": "Rokiskis,Panevezys County,Lithuania",
+        "uule": "w+jUm9raXNraXMsUGFuZXZlenlzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Riese": {
+        "canonical": "Riese,Vilnius County,Lithuania",
+        "uule": "w+eUmllc2UsVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Telsiai": {
+        "canonical": "Telsiai,Telsiai County,Lithuania",
+        "uule": "w+gVGVsc2lhaSxUZWxzaWFpIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Dievogala": {
+        "canonical": "Dievogala,Kaunas County,Lithuania",
+        "uule": "w+hRGlldm9nYWxhLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kazlu Ruda": {
+        "canonical": "Kazlu Ruda,Marijampole County,Lithuania",
+        "uule": "w+nS2F6bHUgUnVkYSxNYXJpamFtcG9sZSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Miklusenai": {
+        "canonical": "Miklusenai,Alytus County,Lithuania",
+        "uule": "w+iTWlrbHVzZW5haSxBbHl0dXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Ziezmariai": {
+        "canonical": "Ziezmariai,Kaunas County,Lithuania",
+        "uule": "w+iWmllem1hcmlhaSxLYXVuYXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Kuziai": {
+        "canonical": "Kuziai,Siauliai County,Lithuania",
+        "uule": "w+gS3V6aWFpLFNpYXVsaWFpIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Silale": {
+        "canonical": "Silale,Taurage County,Lithuania",
+        "uule": "w+fU2lsYWxlLFRhdXJhZ2UgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Svencionys": {
+        "canonical": "Svencionys,Vilnius County,Lithuania",
+        "uule": "w+jU3ZlbmNpb255cyxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Mokolai": {
+        "canonical": "Mokolai,Marijampole County,Lithuania",
+        "uule": "w+kTW9rb2xhaSxNYXJpamFtcG9sZSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Prienai": {
+        "canonical": "Prienai,Kaunas County,Lithuania",
+        "uule": "w+fUHJpZW5haSxLYXVuYXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Ramuciai": {
+        "canonical": "Ramuciai,Kaunas County,Lithuania",
+        "uule": "w+gUmFtdWNpYWksS2F1bmFzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Didziosios Lapes": {
+        "canonical": "Didziosios Lapes,Kaunas County,Lithuania",
+        "uule": "w+oRGlkemlvc2lvcyBMYXBlcyxLYXVuYXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Tirksliai": {
+        "canonical": "Tirksliai,Telsiai County,Lithuania",
+        "uule": "w+iVGlya3NsaWFpLFRlbHNpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Baisogala": {
+        "canonical": "Baisogala,Siauliai County,Lithuania",
+        "uule": "w+jQmFpc29nYWxhLFNpYXVsaWFpIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Svencioneliai": {
+        "canonical": "Svencioneliai,Vilnius County,Lithuania",
+        "uule": "w+mU3ZlbmNpb25lbGlhaSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Trakai": {
+        "canonical": "Trakai,Vilnius County,Lithuania",
+        "uule": "w+fVHJha2FpLFZpbG5pdXMgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Zarasai": {
+        "canonical": "Zarasai,Utena County,Lithuania",
+        "uule": "w+eWmFyYXNhaSxVdGVuYSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Rukla": {
+        "canonical": "Rukla,Kaunas County,Lithuania",
+        "uule": "w+dUnVrbGEsS2F1bmFzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Raudondvaris": {
+        "canonical": "Raudondvaris,Kaunas County,Lithuania",
+        "uule": "w+kUmF1ZG9uZHZhcmlzLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Skuodas": {
+        "canonical": "Skuodas,Klaipeda County,Lithuania",
+        "uule": "w+hU2t1b2RhcyxLbGFpcGVkYSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Avizieniai": {
+        "canonical": "Avizieniai,Vilnius County,Lithuania",
+        "uule": "w+jQXZpemllbmlhaSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Seduva": {
+        "canonical": "Seduva,Siauliai County,Lithuania",
+        "uule": "w+gU2VkdXZhLFNpYXVsaWFpIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Ringaudai": {
+        "canonical": "Ringaudai,Kaunas County,Lithuania",
+        "uule": "w+hUmluZ2F1ZGFpLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Birzai": {
+        "canonical": "Birzai,Panevezys County,Lithuania",
+        "uule": "w+hQmlyemFpLFBhbmV2ZXp5cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kedainiai": {
+        "canonical": "Kedainiai,Kaunas County,Lithuania",
+        "uule": "w+hS2VkYWluaWFpLEthdW5hcyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Vilkaviskis": {
+        "canonical": "Vilkaviskis,Marijampole County,Lithuania",
+        "uule": "w+oVmlsa2F2aXNraXMsTWFyaWphbXBvbGUgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Silute": {
+        "canonical": "Silute,Klaipeda County,Lithuania",
+        "uule": "w+gU2lsdXRlLEtsYWlwZWRhIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Pabrade": {
+        "canonical": "Pabrade,Vilnius County,Lithuania",
+        "uule": "w+gUGFicmFkZSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Eisiskes": {
+        "canonical": "Eisiskes,Vilnius County,Lithuania",
+        "uule": "w+hRWlzaXNrZXMsVmlsbml1cyBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kairiai": {
+        "canonical": "Kairiai,Siauliai County,Lithuania",
+        "uule": "w+hS2FpcmlhaSxTaWF1bGlhaSBDb3VudHksTGl0aHVhbmlh"
+      },
+      "Kelme": {
+        "canonical": "Kelme,Siauliai County,Lithuania",
+        "uule": "w+fS2VsbWUsU2lhdWxpYWkgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Kretinga": {
+        "canonical": "Kretinga,Klaipeda County,Lithuania",
+        "uule": "w+iS3JldGluZ2EsS2xhaXBlZGEgQ291bnR5LExpdGh1YW5pYQ=="
+      },
+      "Rastinenai": {
+        "canonical": "Rastinenai,Vilnius County,Lithuania",
+        "uule": "w+jUmFzdGluZW5haSxWaWxuaXVzIENvdW50eSxMaXRodWFuaWE="
+      },
+      "Varena": {
+        "canonical": "Varena,Alytus County,Lithuania",
+        "uule": "w+eVmFyZW5hLEFseXR1cyBDb3VudHksTGl0aHVhbmlh"
+      }
+    }
+  },
+  "LV": {
+    "default": "Riga",
+    "cities": {
+      "Kuldiga": {
+        "canonical": "Kuldiga,Kuldiga Municipality,Latvia",
+        "uule": "w+jS3VsZGlnYSxLdWxkaWdhIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Rezekne": {
+        "canonical": "Rezekne,Rezekne,Latvia",
+        "uule": "w+WUmV6ZWtuZSxSZXpla25lLExhdHZpYQ=="
+      },
+      "Daugavpils": {
+        "canonical": "Daugavpils,Daugavpils,Latvia",
+        "uule": "w+cRGF1Z2F2cGlscyxEYXVnYXZwaWxzLExhdHZpYQ=="
+      },
+      "Ogre": {
+        "canonical": "Ogre,Ogre Municipality,Latvia",
+        "uule": "w+dT2dyZSxPZ3JlIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Jekabpils": {
+        "canonical": "Jekabpils,Jekabpils,Jekabpils Municipality,Latvia",
+        "uule": "w+xSmVrYWJwaWxzLEpla2FicGlscyxKZWthYnBpbHMgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Valmiera": {
+        "canonical": "Valmiera,Valmiera Municipality,Latvia",
+        "uule": "w+lVmFsbWllcmEsVmFsbWllcmEgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Riga": {
+        "canonical": "Riga,Riga,Latvia",
+        "uule": "w+QUmlnYSxSaWdhLExhdHZpYQ=="
+      },
+      "Jurmala": {
+        "canonical": "Jurmala,Jurmala,Latvia",
+        "uule": "w+WSnVybWFsYSxKdXJtYWxhLExhdHZpYQ=="
+      },
+      "Jelgava": {
+        "canonical": "Jelgava,Jelgava,Latvia",
+        "uule": "w+WSmVsZ2F2YSxKZWxnYXZhLExhdHZpYQ=="
+      },
+      "Ventspils": {
+        "canonical": "Ventspils,Ventspils,Latvia",
+        "uule": "w+aVmVudHNwaWxzLFZlbnRzcGlscyxMYXR2aWE="
+      },
+      "Liepaja": {
+        "canonical": "Liepaja,City of Liepaja,Latvia",
+        "uule": "w+eTGllcGFqYSxDaXR5IG9mIExpZXBhamEsTGF0dmlh"
+      },
+      "Madona": {
+        "canonical": "Madona,Madona Municipality,Latvia",
+        "uule": "w+hTWFkb25hLE1hZG9uYSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Marupe": {
+        "canonical": "Marupe,Marupe Municipality,Latvia",
+        "uule": "w+hTWFydXBlLE1hcnVwZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Sigulda": {
+        "canonical": "Sigulda,Sigulda Municipality,Latvia",
+        "uule": "w+jU2lndWxkYSxTaWd1bGRhIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Cesis": {
+        "canonical": "Cesis,Cesis Municipality,Latvia",
+        "uule": "w+fQ2VzaXMsQ2VzaXMgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Salacgriva": {
+        "canonical": "Salacgriva,Limbazi Municipality,Latvia",
+        "uule": "w+mU2FsYWNncml2YSxMaW1iYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Jaunolaine": {
+        "canonical": "Jaunolaine,Olaine Municipality,Latvia",
+        "uule": "w+lSmF1bm9sYWluZSxPbGFpbmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Garciems": {
+        "canonical": "Garciems,Adazi Municipality,Latvia",
+        "uule": "w+iR2FyY2llbXMsQWRhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Zvejniekciems": {
+        "canonical": "Zvejniekciems,Saulkrasti Municipality,Latvia",
+        "uule": "w+sWnZlam5pZWtjaWVtcyxTYXVsa3Jhc3RpIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Livani": {
+        "canonical": "Livani,Livani Municipality,Latvia",
+        "uule": "w+hTGl2YW5pLExpdmFuaSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Upesciems": {
+        "canonical": "Upesciems,Ropazi Municipality,Latvia",
+        "uule": "w+kVXBlc2NpZW1zLFJvcGF6aSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Skrunda": {
+        "canonical": "Skrunda,Kuldiga Municipality,Latvia",
+        "uule": "w+jU2tydW5kYSxLdWxkaWdhIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Broceni": {
+        "canonical": "Broceni,Saldus Municipality,Latvia",
+        "uule": "w+iQnJvY2VuaSxTYWxkdXMgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Ligatne": {
+        "canonical": "Ligatne,Cesis Municipality,Latvia",
+        "uule": "w+hTGlnYXRuZSxDZXNpcyBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Kandava": {
+        "canonical": "Kandava,Tukums Municipality,Latvia",
+        "uule": "w+iS2FuZGF2YSxUdWt1bXMgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Mersrags": {
+        "canonical": "Mersrags,Talsi Municipality,Latvia",
+        "uule": "w+iTWVyc3JhZ3MsVGFsc2kgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Limbazi": {
+        "canonical": "Limbazi,Limbazi Municipality,Latvia",
+        "uule": "w+jTGltYmF6aSxMaW1iYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Incukalns": {
+        "canonical": "Incukalns,Sigulda Municipality,Latvia",
+        "uule": "w+lSW5jdWthbG5zLFNpZ3VsZGEgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Valmiermuiza": {
+        "canonical": "Valmiermuiza,Valmiera Municipality,Latvia",
+        "uule": "w+pVmFsbWllcm11aXphLFZhbG1pZXJhIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Vecumnieki": {
+        "canonical": "Vecumnieki,Bauska Municipality,Latvia",
+        "uule": "w+lVmVjdW1uaWVraSxCYXVza2EgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Gauja": {
+        "canonical": "Gauja,Adazi Municipality,Latvia",
+        "uule": "w+fR2F1amEsQWRhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Kadaga": {
+        "canonical": "Kadaga,Adazi Municipality,Latvia",
+        "uule": "w+gS2FkYWdhLEFkYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Koknese": {
+        "canonical": "Koknese,Aizkraukle Municipality,Latvia",
+        "uule": "w+mS29rbmVzZSxBaXprcmF1a2xlIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Saulkrasti": {
+        "canonical": "Saulkrasti,Saulkrasti Municipality,Latvia",
+        "uule": "w+pU2F1bGtyYXN0aSxTYXVsa3Jhc3RpIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Aluksne": {
+        "canonical": "Aluksne,Aluksne Municipality,Latvia",
+        "uule": "w+jQWx1a3NuZSxBbHVrc25lIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Ludza": {
+        "canonical": "Ludza,Ludza Municipality,Latvia",
+        "uule": "w+fTHVkemEsTHVkemEgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Adazi": {
+        "canonical": "Adazi,Adazi Municipality,Latvia",
+        "uule": "w+fQWRhemksQWRhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Skriveri": {
+        "canonical": "Skriveri,Aizkraukle Municipality,Latvia",
+        "uule": "w+nU2tyaXZlcmksQWl6a3JhdWtsZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Garkalne": {
+        "canonical": "Garkalne,Latvia",
+        "uule": "w+PR2Fya2FsbmUsTGF0dmlh"
+      },
+      "Olaine": {
+        "canonical": "Olaine,Olaine Municipality,Latvia",
+        "uule": "w+hT2xhaW5lLE9sYWluZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Sauriesi": {
+        "canonical": "Sauriesi,Ropazi Municipality,Latvia",
+        "uule": "w+jU2F1cmllc2ksUm9wYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Pinki": {
+        "canonical": "Pinki,Marupe Municipality,Latvia",
+        "uule": "w+gUGlua2ksTWFydXBlIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Rujiena": {
+        "canonical": "Rujiena,Valmiera Municipality,Latvia",
+        "uule": "w+kUnVqaWVuYSxWYWxtaWVyYSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Kegums": {
+        "canonical": "Kegums,Ogre Municipality,Latvia",
+        "uule": "w+fS2VndW1zLE9ncmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Kekava": {
+        "canonical": "Kekava,Kekava Municipality,Latvia",
+        "uule": "w+hS2VrYXZhLEtla2F2YSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Lielvarde": {
+        "canonical": "Lielvarde,Ogre Municipality,Latvia",
+        "uule": "w+iTGllbHZhcmRlLE9ncmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Jaunmarupe": {
+        "canonical": "Jaunmarupe,Marupe Municipality,Latvia",
+        "uule": "w+lSmF1bm1hcnVwZSxNYXJ1cGUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Tukums": {
+        "canonical": "Tukums,Tukums Municipality,Latvia",
+        "uule": "w+hVHVrdW1zLFR1a3VtcyBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Carnikava": {
+        "canonical": "Carnikava,Adazi Municipality,Latvia",
+        "uule": "w+jQ2FybmlrYXZhLEFkYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Grobina": {
+        "canonical": "Grobina,South Kurzeme Municipality,Latvia",
+        "uule": "w+pR3JvYmluYSxTb3V0aCBLdXJ6ZW1lIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Roja": {
+        "canonical": "Roja,Talsi Municipality,Latvia",
+        "uule": "w+eUm9qYSxUYWxzaSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Ulbroka": {
+        "canonical": "Ulbroka,Ropazi Municipality,Latvia",
+        "uule": "w+iVWxicm9rYSxSb3BhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Ikskile": {
+        "canonical": "Ikskile,Ogre Municipality,Latvia",
+        "uule": "w+gSWtza2lsZSxPZ3JlIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Kalngale": {
+        "canonical": "Kalngale,Adazi Municipality,Latvia",
+        "uule": "w+iS2FsbmdhbGUsQWRhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Ciemupe": {
+        "canonical": "Ciemupe,Ogre Municipality,Latvia",
+        "uule": "w+gQ2llbXVwZSxPZ3JlIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Augsligatne": {
+        "canonical": "Augsligatne,Cesis Municipality,Latvia",
+        "uule": "w+lQXVnc2xpZ2F0bmUsQ2VzaXMgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Aizkraukle": {
+        "canonical": "Aizkraukle,Aizkraukle Municipality,Latvia",
+        "uule": "w+pQWl6a3JhdWtsZSxBaXprcmF1a2xlIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Ragana": {
+        "canonical": "Ragana,Sigulda Municipality,Latvia",
+        "uule": "w+iUmFnYW5hLFNpZ3VsZGEgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Mezares": {
+        "canonical": "Mezares,Marupe Municipality,Latvia",
+        "uule": "w+iTWV6YXJlcyxNYXJ1cGUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Spilve": {
+        "canonical": "Spilve,Marupe Municipality,Latvia",
+        "uule": "w+hU3BpbHZlLE1hcnVwZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Vangazi": {
+        "canonical": "Vangazi,Ropazi Municipality,Latvia",
+        "uule": "w+iVmFuZ2F6aSxSb3BhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Ozolnieki": {
+        "canonical": "Ozolnieki,Jelgava Municipality,Latvia",
+        "uule": "w+lT3pvbG5pZWtpLEplbGdhdmEgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Bauska": {
+        "canonical": "Bauska,Bauska Municipality,Latvia",
+        "uule": "w+hQmF1c2thLEJhdXNrYSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Medemciems": {
+        "canonical": "Medemciems,Olaine Municipality,Latvia",
+        "uule": "w+lTWVkZW1jaWVtcyxPbGFpbmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Sunisi": {
+        "canonical": "Sunisi,Ropazi Municipality,Latvia",
+        "uule": "w+hU3VuaXNpLFJvcGF6aSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Balozi": {
+        "canonical": "Balozi,Kekava Municipality,Latvia",
+        "uule": "w+hQmFsb3ppLEtla2F2YSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Dreilini": {
+        "canonical": "Dreilini,Ropazi Municipality,Latvia",
+        "uule": "w+jRHJlaWxpbmksUm9wYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Ainazi": {
+        "canonical": "Ainazi,Limbazi Municipality,Latvia",
+        "uule": "w+iQWluYXppLExpbWJhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Pavilosta": {
+        "canonical": "Pavilosta,South Kurzeme Municipality,Latvia",
+        "uule": "w+rUGF2aWxvc3RhLFNvdXRoIEt1cnplbWUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Saldus": {
+        "canonical": "Saldus,Saldus Municipality,Latvia",
+        "uule": "w+hU2FsZHVzLFNhbGR1cyBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Vilani": {
+        "canonical": "Vilani,Rezekne Municipality,Latvia",
+        "uule": "w+iVmlsYW5pLFJlemVrbmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Valka": {
+        "canonical": "Valka,Valka Municipality,Latvia",
+        "uule": "w+fVmFsa2EsVmFsa2EgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Smiltene": {
+        "canonical": "Smiltene,Smiltene Municipality,Latvia",
+        "uule": "w+lU21pbHRlbmUsU21pbHRlbmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Parolaine": {
+        "canonical": "Parolaine,Olaine Municipality,Latvia",
+        "uule": "w+kUGFyb2xhaW5lLE9sYWluZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Plavinas": {
+        "canonical": "Plavinas,Aizkraukle Municipality,Latvia",
+        "uule": "w+nUGxhdmluYXMsQWl6a3JhdWtsZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Janupe": {
+        "canonical": "Janupe,Olaine Municipality,Latvia",
+        "uule": "w+hSmFudXBlLE9sYWluZSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Salaspils": {
+        "canonical": "Salaspils,Salaspils Municipality,Latvia",
+        "uule": "w+nU2FsYXNwaWxzLFNhbGFzcGlscyBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Talsi": {
+        "canonical": "Talsi,Talsi Municipality,Latvia",
+        "uule": "w+fVGFsc2ksVGFsc2kgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Balvi": {
+        "canonical": "Balvi,Balvi Municipality,Latvia",
+        "uule": "w+fQmFsdmksQmFsdmkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Kraslava": {
+        "canonical": "Kraslava,Kraslava Municipality,Latvia",
+        "uule": "w+lS3Jhc2xhdmEsS3Jhc2xhdmEgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Priekuli": {
+        "canonical": "Priekuli,Cesis Municipality,Latvia",
+        "uule": "w+iUHJpZWt1bGksQ2VzaXMgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Engure": {
+        "canonical": "Engure,Tukums Municipality,Latvia",
+        "uule": "w+hRW5ndXJlLFR1a3VtcyBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Baltezers": {
+        "canonical": "Baltezers,Adazi Municipality,Latvia",
+        "uule": "w+jQmFsdGV6ZXJzLEFkYXppIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Iecava": {
+        "canonical": "Iecava,Bauska Municipality,Latvia",
+        "uule": "w+hSWVjYXZhLEJhdXNrYSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      },
+      "Skulte": {
+        "canonical": "Skulte,Limbazi Municipality,Latvia",
+        "uule": "w+iU2t1bHRlLExpbWJhemkgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Stunisi": {
+        "canonical": "Stunisi,Olaine Municipality,Latvia",
+        "uule": "w+iU3R1bmlzaSxPbGFpbmUgTXVuaWNpcGFsaXR5LExhdHZpYQ=="
+      },
+      "Aizpute": {
+        "canonical": "Aizpute,South Kurzeme Municipality,Latvia",
+        "uule": "w+pQWl6cHV0ZSxTb3V0aCBLdXJ6ZW1lIE11bmljaXBhbGl0eSxMYXR2aWE="
+      },
+      "Preili": {
+        "canonical": "Preili,Preili Municipality,Latvia",
+        "uule": "w+hUHJlaWxpLFByZWlsaSBNdW5pY2lwYWxpdHksTGF0dmlh"
+      }
+    }
+  },
+  "EE": {
+    "default": "Tallinn",
+    "cities": {
+      "Keila": {
+        "canonical": "Keila,Harju County,Estonia",
+        "uule": "w+aS2VpbGEsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Lihula": {
+        "canonical": "Lihula,Parnu County,Estonia",
+        "uule": "w+bTGlodWxhLFBhcm51IENvdW50eSxFc3Rvbmlh"
+      },
+      "Paldiski": {
+        "canonical": "Paldiski,Harju County,Estonia",
+        "uule": "w+dUGFsZGlza2ksSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Torva": {
+        "canonical": "Torva,Valga County,Estonia",
+        "uule": "w+aVG9ydmEsVmFsZ2EgQ291bnR5LEVzdG9uaWE="
+      },
+      "Voru": {
+        "canonical": "Voru,Voru County,Estonia",
+        "uule": "w+YVm9ydSxWb3J1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Tallinn": {
+        "canonical": "Tallinn,Harju County,Estonia",
+        "uule": "w+cVGFsbGlubixIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Maardu": {
+        "canonical": "Maardu,Maardu,Harju County,Estonia",
+        "uule": "w+iTWFhcmR1LE1hYXJkdSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Rakvere": {
+        "canonical": "Rakvere,Laane-Viru County,Estonia",
+        "uule": "w+hUmFrdmVyZSxMYWFuZS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Narva": {
+        "canonical": "Narva,Ida-Viru County,Estonia",
+        "uule": "w+dTmFydmEsSWRhLVZpcnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Sillamae": {
+        "canonical": "Sillamae,Ida-Viru County,Estonia",
+        "uule": "w+gU2lsbGFtYWUsSWRhLVZpcnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Kohtla-Jarve": {
+        "canonical": "Kohtla-Jarve,Ida-Viru County,Estonia",
+        "uule": "w+kS29odGxhLUphcnZlLElkYS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Tartu": {
+        "canonical": "Tartu,Tartu City,Tartu County,Estonia",
+        "uule": "w+lVGFydHUsVGFydHUgQ2l0eSxUYXJ0dSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Viljandi": {
+        "canonical": "Viljandi,Viljandi County,Estonia",
+        "uule": "w+gVmlsamFuZGksVmlsamFuZGkgQ291bnR5LEVzdG9uaWE="
+      },
+      "Parnu": {
+        "canonical": "Parnu,Parnu County,Estonia",
+        "uule": "w+aUGFybnUsUGFybnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Kuressaare": {
+        "canonical": "Kuressaare,Saare County,Estonia",
+        "uule": "w+fS3VyZXNzYWFyZSxTYWFyZSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Loksa": {
+        "canonical": "Loksa,Harju County,Estonia",
+        "uule": "w+aTG9rc2EsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Valga": {
+        "canonical": "Valga,Valga County,Estonia",
+        "uule": "w+aVmFsZ2EsVmFsZ2EgQ291bnR5LEVzdG9uaWE="
+      },
+      "Paide": {
+        "canonical": "Paide,Jarva County,Estonia",
+        "uule": "w+aUGFpZGUsSmFydmEgQ291bnR5LEVzdG9uaWE="
+      },
+      "Polva": {
+        "canonical": "Polva,Polva County,Estonia",
+        "uule": "w+aUG9sdmEsUG9sdmEgQ291bnR5LEVzdG9uaWE="
+      },
+      "Haapsalu": {
+        "canonical": "Haapsalu,Laane County,Estonia",
+        "uule": "w+dSGFhcHNhbHUsTGFhbmUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Johvi": {
+        "canonical": "Johvi,Johvi Parish,Ida-Viru County,Estonia",
+        "uule": "w+qSm9odmksSm9odmkgUGFyaXNoLElkYS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Kivioli": {
+        "canonical": "Kivioli,Ida-Viru County,Estonia",
+        "uule": "w+fS2l2aW9saSxJZGEtVmlydSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Tapa": {
+        "canonical": "Tapa,Laane-Viru County,Estonia",
+        "uule": "w+eVGFwYSxMYWFuZS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Harku": {
+        "canonical": "Harku,Harju County,Estonia",
+        "uule": "w+aSGFya3UsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Juri": {
+        "canonical": "Juri,Harju County,Estonia",
+        "uule": "w+ZSnVyaSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Rannamoisa": {
+        "canonical": "Rannamoisa,Harju County,Estonia",
+        "uule": "w+fUmFubmFtb2lzYSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kose": {
+        "canonical": "Kose,Harju County,Estonia",
+        "uule": "w+ZS29zZSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Raadi": {
+        "canonical": "Raadi,Tartu County,Estonia",
+        "uule": "w+aUmFhZGksVGFydHUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Tamsalu": {
+        "canonical": "Tamsalu,Laane-Viru County,Estonia",
+        "uule": "w+hVGFtc2FsdSxMYWFuZS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Reiu": {
+        "canonical": "Reiu,Parnu County,Estonia",
+        "uule": "w+ZUmVpdSxQYXJudSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Mustvee": {
+        "canonical": "Mustvee,Jogeva County,Estonia",
+        "uule": "w+dTXVzdHZlZSxKb2dldmEgQ291bnR5LEVzdG9uaWE="
+      },
+      "Otepaa": {
+        "canonical": "Otepaa,Valga County,Estonia",
+        "uule": "w+bT3RlcGFhLFZhbGdhIENvdW50eSxFc3Rvbmlh"
+      },
+      "Rae": {
+        "canonical": "Rae,Harju County,Estonia",
+        "uule": "w+YUmFlLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Saue": {
+        "canonical": "Saue,Harju County,Estonia",
+        "uule": "w+ZU2F1ZSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kiili": {
+        "canonical": "Kiili,Harju County,Estonia",
+        "uule": "w+aS2lpbGksSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Elva": {
+        "canonical": "Elva,Tartu County,Estonia",
+        "uule": "w+ZRWx2YSxUYXJ0dSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Noo": {
+        "canonical": "Noo,Tartu County,Estonia",
+        "uule": "w+YTm9vLFRhcnR1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Kardla": {
+        "canonical": "Kardla,Hiiu County,Estonia",
+        "uule": "w+aS2FyZGxhLEhpaXUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Virtsu": {
+        "canonical": "Virtsu,Parnu County,Estonia",
+        "uule": "w+bVmlydHN1LFBhcm51IENvdW50eSxFc3Rvbmlh"
+      },
+      "Suurupi": {
+        "canonical": "Suurupi,Harju County,Estonia",
+        "uule": "w+cU3V1cnVwaSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Vihtra": {
+        "canonical": "Vihtra,Parnu County,Estonia",
+        "uule": "w+bVmlodHJhLFBhcm51IENvdW50eSxFc3Rvbmlh"
+      },
+      "Torremae": {
+        "canonical": "Torremae,Laane-Viru County,Estonia",
+        "uule": "w+iVG9ycmVtYWUsTGFhbmUtVmlydSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Sindi": {
+        "canonical": "Sindi,Parnu County,Estonia",
+        "uule": "w+aU2luZGksUGFybnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Jarvekula": {
+        "canonical": "Jarvekula,Harju County,Estonia",
+        "uule": "w+eSmFydmVrdWxhLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Muraste": {
+        "canonical": "Muraste,Harju County,Estonia",
+        "uule": "w+cTXVyYXN0ZSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Eametsa": {
+        "canonical": "Eametsa,Parnu County,Estonia",
+        "uule": "w+cRWFtZXRzYSxQYXJudSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Soodevahe": {
+        "canonical": "Soodevahe,Harju County,Estonia",
+        "uule": "w+eU29vZGV2YWhlLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Vaana-Joesuu": {
+        "canonical": "Vaana-Joesuu,Harju County,Estonia",
+        "uule": "w+hVmFhbmEtSm9lc3V1LEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Vanamoisa": {
+        "canonical": "Vanamoisa,Harju County,Estonia",
+        "uule": "w+eVmFuYW1vaXNhLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Aasmae": {
+        "canonical": "Aasmae,Harju County,Estonia",
+        "uule": "w+bQWFzbWFlLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Vosu": {
+        "canonical": "Vosu,Laane-Viru County,Estonia",
+        "uule": "w+eVm9zdSxMYWFuZS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Narva-Joesuu": {
+        "canonical": "Narva-Joesuu,Ida-Viru County,Estonia",
+        "uule": "w+kTmFydmEtSm9lc3V1LElkYS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Tabasalu": {
+        "canonical": "Tabasalu,Harju County,Estonia",
+        "uule": "w+dVGFiYXNhbHUsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Poltsamaa": {
+        "canonical": "Poltsamaa,Jogeva County,Estonia",
+        "uule": "w+fUG9sdHNhbWFhLEpvZ2V2YSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Jogeva": {
+        "canonical": "Jogeva,Jogeva County,Estonia",
+        "uule": "w+cSm9nZXZhLEpvZ2V2YSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Ahtme": {
+        "canonical": "Ahtme,Ida-Viru County,Estonia",
+        "uule": "w+dQWh0bWUsSWRhLVZpcnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Haabneeme": {
+        "canonical": "Haabneeme,Harju County,Estonia",
+        "uule": "w+eSGFhYm5lZW1lLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Randvere": {
+        "canonical": "Randvere,Harju County,Estonia",
+        "uule": "w+dUmFuZHZlcmUsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Paikuse": {
+        "canonical": "Paikuse,Parnu County,Estonia",
+        "uule": "w+cUGFpa3VzZSxQYXJudSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kilksama": {
+        "canonical": "Kilksama,Parnu County,Estonia",
+        "uule": "w+dS2lsa3NhbWEsUGFybnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Imavere": {
+        "canonical": "Imavere,Jarva County,Estonia",
+        "uule": "w+cSW1hdmVyZSxKYXJ2YSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kehra": {
+        "canonical": "Kehra,Harju County,Estonia",
+        "uule": "w+aS2VocmEsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Korvekula": {
+        "canonical": "Korvekula,Tartu County,Estonia",
+        "uule": "w+eS29ydmVrdWxhLFRhcnR1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Tanassilma": {
+        "canonical": "Tanassilma,Harju County,Estonia",
+        "uule": "w+fVGFuYXNzaWxtYSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Aespa": {
+        "canonical": "Aespa,Rapla County,Estonia",
+        "uule": "w+aQWVzcGEsUmFwbGEgQ291bnR5LEVzdG9uaWE="
+      },
+      "Rapina": {
+        "canonical": "Rapina,Polva County,Estonia",
+        "uule": "w+bUmFwaW5hLFBvbHZhIENvdW50eSxFc3Rvbmlh"
+      },
+      "Soinaste": {
+        "canonical": "Soinaste,Tartu County,Estonia",
+        "uule": "w+dU29pbmFzdGUsVGFydHUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Huuru": {
+        "canonical": "Huuru,Harju County,Estonia",
+        "uule": "w+aSHV1cnUsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Loo": {
+        "canonical": "Loo,Harju County,Estonia",
+        "uule": "w+YTG9vLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Marjamaa": {
+        "canonical": "Marjamaa,Rapla County,Estonia",
+        "uule": "w+dTWFyamFtYWEsUmFwbGEgQ291bnR5LEVzdG9uaWE="
+      },
+      "Kunda": {
+        "canonical": "Kunda,Laane-Viru County,Estonia",
+        "uule": "w+fS3VuZGEsTGFhbmUtVmlydSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kohila": {
+        "canonical": "Kohila,Rapla County,Estonia",
+        "uule": "w+bS29oaWxhLFJhcGxhIENvdW50eSxFc3Rvbmlh"
+      },
+      "Haljala": {
+        "canonical": "Haljala,Laane-Viru County,Estonia",
+        "uule": "w+hSGFsamFsYSxMYWFuZS1WaXJ1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Laulasmaa": {
+        "canonical": "Laulasmaa,Harju County,Estonia",
+        "uule": "w+eTGF1bGFzbWFhLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Lohkva": {
+        "canonical": "Lohkva,Tartu County,Estonia",
+        "uule": "w+bTG9oa3ZhLFRhcnR1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Liivamae": {
+        "canonical": "Liivamae,Harju County,Estonia",
+        "uule": "w+dTGlpdmFtYWUsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Papsaare": {
+        "canonical": "Papsaare,Parnu County,Estonia",
+        "uule": "w+dUGFwc2FhcmUsUGFybnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Kurna": {
+        "canonical": "Kurna,Harju County,Estonia",
+        "uule": "w+aS3VybmEsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Rummu": {
+        "canonical": "Rummu,Harju County,Estonia",
+        "uule": "w+aUnVtbXUsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Vandra": {
+        "canonical": "Vandra,Parnu County,Estonia",
+        "uule": "w+bVmFuZHJhLFBhcm51IENvdW50eSxFc3Rvbmlh"
+      },
+      "Jogisoo": {
+        "canonical": "Jogisoo,Harju County,Estonia",
+        "uule": "w+cSm9naXNvbyxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kulitse": {
+        "canonical": "Kulitse,Tartu County,Estonia",
+        "uule": "w+cS3VsaXRzZSxUYXJ0dSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Kiiu": {
+        "canonical": "Kiiu,Harju County,Estonia",
+        "uule": "w+ZS2lpdSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Tiskre": {
+        "canonical": "Tiskre,Harju County,Estonia",
+        "uule": "w+bVGlza3JlLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Luige": {
+        "canonical": "Luige,Harju County,Estonia",
+        "uule": "w+aTHVpZ2UsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Ulenurme": {
+        "canonical": "Ulenurme,Tartu County,Estonia",
+        "uule": "w+dVWxlbnVybWUsVGFydHUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Patika": {
+        "canonical": "Patika,Harju County,Estonia",
+        "uule": "w+bUGF0aWthLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Arukula": {
+        "canonical": "Arukula,Harju County,Estonia",
+        "uule": "w+cQXJ1a3VsYSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Laagri": {
+        "canonical": "Laagri,Harju County,Estonia",
+        "uule": "w+bTGFhZ3JpLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Rapla": {
+        "canonical": "Rapla,Rapla County,Estonia",
+        "uule": "w+aUmFwbGEsUmFwbGEgQ291bnR5LEVzdG9uaWE="
+      },
+      "Alliku": {
+        "canonical": "Alliku,Harju County,Estonia",
+        "uule": "w+bQWxsaWt1LEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Nurme": {
+        "canonical": "Nurme,Parnu County,Estonia",
+        "uule": "w+aTnVybWUsUGFybnUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Lubja": {
+        "canonical": "Lubja,Harju County,Estonia",
+        "uule": "w+aTHViamEsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Peetri": {
+        "canonical": "Peetri,Harju County,Estonia",
+        "uule": "w+bUGVldHJpLEhhcmp1IENvdW50eSxFc3Rvbmlh"
+      },
+      "Jalgimae": {
+        "canonical": "Jalgimae,Harju County,Estonia",
+        "uule": "w+dSmFsZ2ltYWUsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Uuemoisa": {
+        "canonical": "Uuemoisa,Laane County,Estonia",
+        "uule": "w+dVXVlbW9pc2EsTGFhbmUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Vaela": {
+        "canonical": "Vaela,Harju County,Estonia",
+        "uule": "w+aVmFlbGEsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Karla": {
+        "canonical": "Karla,Harju County,Estonia",
+        "uule": "w+aS2FybGEsSGFyanUgQ291bnR5LEVzdG9uaWE="
+      },
+      "Rani": {
+        "canonical": "Rani,Tartu County,Estonia",
+        "uule": "w+ZUmFuaSxUYXJ0dSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Turi": {
+        "canonical": "Turi,Jarva County,Estonia",
+        "uule": "w+ZVHVyaSxKYXJ2YSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Saku": {
+        "canonical": "Saku,Harju County,Estonia",
+        "uule": "w+ZU2FrdSxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      },
+      "Manniku": {
+        "canonical": "Manniku,Saku Parish,Harju County,Estonia",
+        "uule": "w+oTWFubmlrdSxTYWt1IFBhcmlzaCxIYXJqdSBDb3VudHksRXN0b25pYQ=="
+      }
+    }
   }
 }
