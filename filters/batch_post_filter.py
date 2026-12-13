@@ -18,10 +18,68 @@ from filters._geo_context import (
 
 logger = logging.getLogger("BatchPostFilter")
 
+# gb_0.3 (Р2): районы — все страны и города по общей гео-базе (geo/districts.py)
+try:
+    from geo import districts as _gd_districts
+except Exception:  # noqa: BLE001
+    _gd_districts = None
+
 # bpr_0.1 (2026-12-13, Р4): русскоязычная зона — страны русской версии. Задаётся языком версии,
 # а не списком открытых стран: если в русскую версию добавится Франция, зона не меняется.
 _RU_LANG_AREA = frozenset({'ua', 'ru', 'by', 'kz', 'uz', 'kg', 'tj', 'tm', 'az', 'am', 'ge', 'md',
                            'lt', 'lv', 'ee'})
+
+
+class _DistrictView:
+    """gb_0.3 (Р2): районы для батч-фильтра с учётом страны прогона.
+
+    Раньше self.districts = {район: одна страна из districts.json}: «шевченковский» — только RU
+    (Новосибирск), и в UA-прогоне «ремонт телефонов шевченковский район» резался как чужой район.
+    Теперь страны района — все, где он есть (geo/districts.py, общая гео-база). Для фильтра это
+    по-прежнему «район → страна», но страна зависит от прогона:
+      — район есть в стране прогона → страна прогона (свой);
+      — название общее (3+ городов / 2+ стран), своего нет → не район (не чужое гео);
+      — иначе → чужая страна.
+    Набор названий — прежний (districts.json); меняется только ответ о стране.
+    Откат: GEOBASE_OFF=1 — geo/districts.py читает тот же districts.json, ответы прежние.
+    """
+    __slots__ = ("_raw", "cc")
+
+    def __init__(self, raw):
+        self._raw = raw or {}
+        self.cc = ""
+
+    def _country(self, name):
+        if not name or name not in self._raw:
+            return None
+        cs = _gd_districts.countries(name)
+        if not cs:
+            old = self._raw.get(name)
+            return old if old else None
+        if self.cc in cs:
+            return self.cc
+        if _gd_districts.is_generic(name):
+            return None
+        return sorted(cs)[0]
+
+    def get(self, name, default=None):
+        c = self._country(name)
+        return default if c is None else c
+
+    def __getitem__(self, name):
+        c = self._country(name)
+        if c is None:
+            raise KeyError(name)
+        return c
+
+    def __contains__(self, name):
+        return self._country(name) is not None
+
+    def keys(self):
+        return self._raw.keys()
+
+    def __len__(self):
+        return len(self._raw)
 
 
 class BatchPostFilter:
@@ -32,7 +90,10 @@ class BatchPostFilter:
                  population_threshold: int = 5000,
                  population_cache: Dict[str, int] = None):
         self.forbidden_geo = forbidden_geo
+        # self.districts = districts or {}  # до gb_0.3
         self.districts = districts or {}
+        if _gd_districts is not None and _gd_districts.source() == "geobase":
+            self.districts = _DistrictView(districts or {})
         self.population_threshold = population_threshold
         # population_cache: city_name → population, из _GEO_POPULATION_CACHE geo_garbage_filter
         # Используется в _is_real_city_not_brand для отсева мелких иностранных городов
@@ -752,6 +813,8 @@ class BatchPostFilter:
         # Остальные кэши персистентны: слова между запросами одинаковые
         self._request_cache = {}
         self._req_language = (language or 'ru').lower()  # bpr_0.1 (Р4): правило зоны — только для ru
+        if isinstance(self.districts, _DistrictView):  # gb_0.3 (Р2): страна прогона для ответов о районах
+            self.districts.cc = (country or '').lower()
         self._lemmas_map = {}  # batch lemmas для текущего запроса
         self._last_search_stats = {}  # суммарная статистика search_items цикла
         self._geo_hit_cache = set()   # города реально найденные в этом батче

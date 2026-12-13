@@ -231,10 +231,67 @@ def _is_foreign_district_name(name: str, target_country: str) -> bool:
     """
     if not name or not _DISTRICT_TO_CANONICAL:
         return False
-    country = _DISTRICT_TO_COUNTRY.get(name.lower(), '')
+    # country = _DISTRICT_TO_COUNTRY.get(name.lower(), '')  # до gb_0.3
+    country = _district_country(name, target_country)
     if not country:
         return False
     return country.lower() != target_country.lower()
+
+
+def _district_cities_norm(name: str) -> set:
+    """gb_0.3 (Р2): все города, где есть район с таким названием (нормализованы как города сида),
+    плюс город из districts.json."""
+    out = set()
+    if not name:
+        return out
+    key = name.lower()
+    old = _DISTRICT_TO_CANONICAL.get(key)
+    if old:
+        out.add(_normalize_city(old))
+    try:
+        from geo import districts as _gd
+        for c in _gd.cities(key):
+            out.add(_normalize_city(c))
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _district_is_generic(name: str) -> bool:
+    try:
+        from geo import districts as _gd
+        return _gd.is_generic(name or '')
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _district_country(name: str, target_country: str):
+    """gb_0.3 (Р2): страна района с учётом всех городов, где район с таким названием есть.
+
+    Раньше бралась одна страна из districts.json («шевченковский» — только Новосибирск).
+    Теперь страны — из общей гео-базы (geo/districts.py):
+      — район есть в стране прогона → страна прогона (свой);
+      — название общее (районы в 3+ городах или 2+ странах) и своего нет → None: не чужое гео;
+      — иначе — чужая страна.
+    Названия без страны в базе — как раньше (значение из districts.json, в том числе 'unknown').
+    Откат: GEOBASE_OFF=1 — geo/districts.py берёт тот же districts.json, поведение прежнее.
+    """
+    if not name:
+        return ''
+    key = name.lower()
+    try:
+        from geo import districts as _gd
+        cs = _gd.countries(key)
+    except Exception:  # noqa: BLE001
+        cs = frozenset()
+    if not cs:
+        return _DISTRICT_TO_COUNTRY.get(key, '')
+    t = (target_country or '').lower()
+    if t in cs:
+        return t
+    if _gd.is_generic(key):
+        return None
+    return sorted(cs)[0]
 
 
 def _get_parses(word: str, tp: dict = None):
@@ -433,7 +490,8 @@ def detect_geo(tail: str, geo_db: Dict[str, Set[str]], target_country: str = "ua
         district_foreign = False
         for v in variants:
             if v in _DISTRICT_TO_CANONICAL:
-                country = _DISTRICT_TO_COUNTRY.get(v, '')
+                # country = _DISTRICT_TO_COUNTRY.get(v, '')  # до gb_0.3
+                country = _district_country(v, target_country)
                 if country and country.lower() != target_country.lower():
                     district_foreign = True
                     break
@@ -2818,7 +2876,12 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
                 if v in _CAPITAL_ALT_NAMES:
                     # Столица-биграмм — не district, идём дальше
                     break
-                district_country = _DISTRICT_TO_COUNTRY.get(v, '').lower()
+                # district_country = _DISTRICT_TO_COUNTRY.get(v, '').lower()  # до gb_0.3
+                # gb_0.3 (Р2): общее название района (3+ городов / 2+ стран) без своего — не чужой район
+                _dcv = _district_country(v, target_country)
+                if _dcv is None:
+                    continue
+                district_country = _dcv.lower()
                 district_bigram = v
                 break
         if district_country is not None:
@@ -3535,6 +3598,12 @@ def detect_wrong_district(
         if not district_city_raw:
             continue
         district_city_norm = _normalize_city(district_city_raw)
+        # gb_0.3 (Р2): район с таким названием бывает в нескольких городах. Если он есть и в городе
+        # сида — свой; если название общее (3+ городов / 2+ стран) — по нему не понять, чей это район.
+        if seed_city in _district_cities_norm(bigram):
+            return False, ""
+        if _district_is_generic(bigram):
+            return False, ""
         if district_city_norm != seed_city:
             return True, (
                 f"Район другого города: '{bigram}' принадлежит "
@@ -3675,7 +3744,8 @@ def detect_wrong_geo_token(
         # target-страны ≠ seed → TRASH. Пропускаем, только если район принадлежит городу сида:
         # чужие районы в косвенном падеже («на салтовке» при seed «киев») ловятся как раньше.
         if lem != word and lem in _DISTRICT_TO_CANONICAL:
-            if _normalize_city(_DISTRICT_TO_CANONICAL[lem]) in seed_cities:
+            # if _normalize_city(_DISTRICT_TO_CANONICAL[lem]) in seed_cities:  # до gb_0.3
+            if _district_cities_norm(lem) & set(seed_cities):
                 continue
 
         # G4: adj-форма + street_marker справа → имя улицы, не город
