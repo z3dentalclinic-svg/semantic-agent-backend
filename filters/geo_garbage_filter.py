@@ -176,8 +176,12 @@ _GEO_SQLITE_WARNED = False
 # Суффиксы для _resolve_oblast_adjective — вынесены в константы, т.к.
 # нужны ДО лукапа: кандидаты резолвера ("львовская"→"львов"+...) должны
 # попасть в батч-запрос к sqlite, иначе резолвер их не найдёт.
+# _OBLAST_ADJ_SUFFIXES = ['ская', 'ський', 'ська', 'ский', 'ской', 'ском',
+#                         'скую', 'ское', 'кая', 'кий', 'кой']   # до go_0.1
+# go_0.1 (2026-12-13, П6): + формы с -ин- («алматинская» ← Алматы, «читинская» ← Чита)
 _OBLAST_ADJ_SUFFIXES = ['ская', 'ський', 'ська', 'ский', 'ской', 'ском',
-                        'скую', 'ское', 'кая', 'кий', 'кой']
+                        'скую', 'ское', 'кая', 'кий', 'кой',
+                        'инская', 'инский', 'инской', 'инском', 'инскую', 'инское']
 _OBLAST_CITY_SUFFIXES = ['', 'а', 'я', 'ск', 'к', 'ь', 'ье', 'е', 'о',
                          'ів', 'ва', 'сса', 'са', 'ы', 'і', 'и']
 
@@ -1235,6 +1239,13 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                                          _batch_admin1.get(check_word, '')) in seed_region_pairs
                                     and _is_region_style(raw_word)):
                                 continue
+                            # go_0.1 (П6): область, названная по городу сида («алматинская» при сиде
+                            # «алматы»), — своя, даже если у города и области разный admin1
+                            # (Алматы и Алматинская обл., Киев и Киевская обл. — разные admin1).
+                            if (_batch_fclass.get(check_word) == 'A' and _is_region_style(raw_word)):
+                                _own_rc = _resolve_oblast_adjective(raw_word, all_geo_entities)
+                                if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
+                                    continue
 
                             # Population + literal geo trigger:
                             # Мелкий иностранный город (< 50k) без гео-предлога → не блокируем.
@@ -1267,6 +1278,11 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                                      _batch_admin1.get(bigram, '')) in seed_region_pairs
                                 and _is_region_style(bigram)):
                             continue
+                        # go_0.1 (П6): область, названная по городу сида, — своя (см. выше)
+                        if _batch_fclass.get(bigram) == 'A' and _is_region_style(bigram):
+                            _own_rc = _resolve_oblast_adjective(bigram.split()[0], all_geo_entities)
+                            if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
+                                continue
                         cities_in_query.add(bigram)
             
             # П4: логика зависит от наличия города в seed
@@ -1560,6 +1576,14 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     if _ent and _ent[1] == 'country' and _ent[0].upper() in seed_country_codes:
                         _has_seed_geo = True
                         break
+            # 5) go_0.1 (П6): область, названная по городу сида («алматинская» при «алматы»)
+            if not _has_seed_geo:
+                for _rw in clean_words:
+                    if _is_region_style(_rw):
+                        _own_rc = _resolve_oblast_adjective(_rw, all_geo_entities)
+                        if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
+                            _has_seed_geo = True
+                            break
 
             if not _has_seed_geo:
                 stats['blocked_no_geo'] += 1
