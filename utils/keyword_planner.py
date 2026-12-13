@@ -44,7 +44,8 @@ import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-BUILD = "kp_0.1"
+# BUILD = "kp_0.1"
+BUILD = "kp_0.2"
 logger = logging.getLogger("keyword_planner")
 
 API_HOST = "https://googleads.googleapis.com"
@@ -63,6 +64,9 @@ router = APIRouter()
 _state = {"token": None, "token_exp": 0.0, "version": None, "last_call": 0.0, "currency": None}
 _geo_cache: dict = {}
 _lang_cache: dict = {}
+# kp_0.2 (2026-12-13, П2): страны, по которым Google Ads отказывает в данных (код → текст ошибки).
+# Заполняется по ответу Google, без списка стран в коде; живёт до перезапуска процесса.
+_unsupported_geo: dict = {}
 _lock: asyncio.Lock | None = None         # создаётся в работающем loop (uvicorn — один loop)
 
 
@@ -238,6 +242,35 @@ async def _currency(client: httpx.AsyncClient):
     return _state["currency"]
 
 
+def _country_code(country) -> str:
+    return re.sub(r"[^A-Za-z]", "", str(country or "")).upper()
+
+
+def _unsupported_reply(country, kind: str) -> dict:
+    """kp_0.2 (П2): ответ без запроса к Google для страны, по которой Google Ads данных не даёт."""
+    code = _country_code(country)
+    msg = "Google Ads не даёт данных планировщика по стране %s" % code
+    if kind == "ideas":
+        return {"error": msg, "unsupported_country": code, "keywords": [], "ideas": [],
+                "stats": {"total_cost": 0, "wall": 0, "build": BUILD}}
+    return {"error": msg, "unsupported_country": code, "metrics": {},
+            "stats": {"total_cost": 0, "requested": 0, "returned": 0, "wall": 0, "build": BUILD}}
+
+
+async def _geo_rejected(client: httpx.AsyncClient, err, base: dict, probe_path: str, probe_body: dict) -> bool:
+    """kp_0.2 (П2): INVALID_VALUE на запросе с гео-таргетом — проверяем тем же запросом без гео.
+    Прошёл без гео → отказ из-за страны: страна запоминается как неподдерживаемая (данные без гео не берём)."""
+    text = str(err)
+    if "INVALID_VALUE" not in text or not base.get("geoTargetConstants"):
+        return False
+    body = {k: v for k, v in probe_body.items() if k != "geoTargetConstants"}
+    try:
+        await _post(client, probe_path, body)
+    except Exception:
+        return False
+    return True
+
+
 async def _targeting(client: httpx.AsyncClient, country: str, language: str) -> dict:
     geo = await _geo_constant(client, country)
     lang = await _lang_constant(client, language)
@@ -293,6 +326,8 @@ async def planner_ideas(seed: str, country: str = "ua", language: str = "ru") ->
     Иначе {"keywords": [...], "ideas": [{keyword, ...метрики}], "stats": {...}} либо {"error": "...", "keywords": []}."""
     if not is_configured():
         return {"skipped": True, "keywords": [], "ideas": []}
+    if _country_code(country) in _unsupported_geo:              # kp_0.2 (П2): Google уже отказал по стране
+        return _unsupported_reply(country, "ideas")
     t0 = time.time()
     try:
         async with httpx.AsyncClient() as client:
@@ -304,7 +339,15 @@ async def planner_ideas(seed: str, country: str = "ua", language: str = "ru") ->
                 body = dict(base)
                 if token:
                     body["pageToken"] = token
-                data = await _post(client, "customers/%s:generateKeywordIdeas" % _customer_id(), body)
+                # data = await _post(client, "customers/%s:generateKeywordIdeas" % _customer_id(), body)  # до kp_0.2
+                try:
+                    data = await _post(client, "customers/%s:generateKeywordIdeas" % _customer_id(), body)
+                except PlannerError as pe:
+                    if pages == 0 and await _geo_rejected(client, pe, base, "customers/%s:generateKeywordIdeas" % _customer_id(), body):
+                        _unsupported_geo[_country_code(country)] = str(pe)[:300]
+                        logger.warning("[PLANNER] country %s rejected by Google Ads: %s", _country_code(country), pe)
+                        return _unsupported_reply(country, "ideas")
+                    raise
                 pages += 1
                 for item in data.get("results") or []:
                     text = " ".join(str(item.get("text") or "").split())
@@ -335,6 +378,8 @@ async def planner_metrics(keywords, country: str = "ua", language: str = "ru") -
     Google склеивает близкие формы: строка ответа относится и к своему text, и к closeVariants."""
     if not is_configured():
         return {"skipped": True, "metrics": {}}
+    if _country_code(country) in _unsupported_geo:              # kp_0.2 (П2): Google уже отказал по стране
+        return _unsupported_reply(country, "metrics")
     t0 = time.time()
     originals: dict = {}
     for kw in keywords or []:
@@ -352,7 +397,15 @@ async def planner_metrics(keywords, country: str = "ua", language: str = "ru") -
             for i in range(0, len(uniq), METRICS_BATCH):
                 body = dict(base)
                 body["keywords"] = uniq[i:i + METRICS_BATCH]
-                data = await _post(client, "customers/%s:generateKeywordHistoricalMetrics" % _customer_id(), body)
+                # data = await _post(client, "customers/%s:generateKeywordHistoricalMetrics" % _customer_id(), body)  # до kp_0.2
+                try:
+                    data = await _post(client, "customers/%s:generateKeywordHistoricalMetrics" % _customer_id(), body)
+                except PlannerError as pe:
+                    if i == 0 and await _geo_rejected(client, pe, base, "customers/%s:generateKeywordHistoricalMetrics" % _customer_id(), body):
+                        _unsupported_geo[_country_code(country)] = str(pe)[:300]
+                        logger.warning("[PLANNER] country %s rejected by Google Ads: %s", _country_code(country), pe)
+                        return _unsupported_reply(country, "metrics")
+                    raise
                 for item in data.get("results") or []:
                     row = _metric_row(item.get("keywordMetrics"))
                     forms = [str(item.get("text") or "")] + [str(v) for v in (item.get("closeVariants") or [])]
