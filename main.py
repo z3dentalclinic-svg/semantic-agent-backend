@@ -35,6 +35,7 @@ from filters import (
 )
 from filters.seedless_action_gate import apply_seedless_action_gate  # sag_0.1: шаг «действие сида» после L1.5
 from filters.geo_garbage_filter import _GEO_POPULATION_CACHE  # population cache для BPF
+from filters.function_detectors import _CITY_NORMALIZE as _SPELL_CITY_NAMES, _COUNTRIES as _SPELL_COUNTRIES  # sp_0.1 (П1)
 from geo import generate_geo_blacklist_full
 from config import USER_AGENTS, WHITELIST_TOKENS, MANUAL_RARE_CITIES, FORBIDDEN_GEO
 from utils.normalizer import normalize_keywords
@@ -715,6 +716,20 @@ class GoogleAutocompleteParser:
         # logger.info(f"✅ ALLOWED: {query}")
         # return True
     
+    @staticmethod
+    def _speller_protected(word: str) -> bool:
+        """sp_0.1 (2026-12-13, П1): кириллическое слово-топоним или бренд — не опечатка.
+
+        Яндекс.Спеллер правит короткие и местные названия: «ремонт пылесосов ош» → «бош»
+        (весь прогон KG ушёл на Bosch). Слово не правим, если оно — город (альт-имена GeoNames,
+        L0 GEO_DB с районами), страна или бренд. Латиница (EN) не затрагивается.
+        """
+        w = (word or "").lower().strip()
+        if not w or not re.search(r"[а-яёіїєґўәғқңөұүһ]", w):
+            return False
+        return (w in _SPELL_CITY_NAMES or w in GEO_DB or w in _SPELL_COUNTRIES
+                or w in BRAND_DB)
+
     async def autocorrect_text(self, text: str, language: str) -> Dict:
         """Автокоррекция через Yandex Speller (ru/uk/en) или LanguageTool (остальные)"""
 
@@ -743,6 +758,10 @@ class GoogleAutocompleteParser:
                             word = error.get('word', '')
                             suggestions = error.get('s', [])
 
+                            # sp_0.1 (П1): топоним/бренд не правим
+                            if self._speller_protected(word):
+                                continue
+
                             if suggestions:
                                 suggestion = suggestions[0]
                                 pos = error.get('pos', 0)
@@ -753,7 +772,7 @@ class GoogleAutocompleteParser:
                             "original": text,
                             "corrected": corrected,
                             "corrections": corrections,
-                            "has_errors": True
+                            "has_errors": bool(corrections)  # sp_0.1: все правки могли быть пропущены (было: True)
                         }
             except:
                 pass
@@ -788,6 +807,10 @@ class GoogleAutocompleteParser:
                         length = match.get('length', 0)
                         replacements = match.get('replacements', [])
 
+                        # sp_0.1 (П1): топоним/бренд не правим
+                        if self._speller_protected(text[offset:offset+length]):
+                            continue
+
                         if replacements:
                             suggestion = replacements[0].get('value', '')
                             word = text[offset:offset+length]
@@ -798,7 +821,7 @@ class GoogleAutocompleteParser:
                         "original": text,
                         "corrected": corrected,
                         "corrections": corrections,
-                        "has_errors": True
+                        "has_errors": bool(corrections)  # sp_0.1: все правки могли быть пропущены (было: True)
                     }
         except:
             pass
