@@ -68,7 +68,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.4"
+BUILD = "gb_0.5"
 T0 = time.time()
 
 
@@ -165,6 +165,7 @@ def strip_generic(key: str):
 # и geo_garbage узнаёт по ним «в москве», «из одессы». Здесь те же формы строятся pymorphy3 для русских
 # названий мест (город от 1000 жителей, регионы ADM1/ADM2, страны) в отдельной таблице name_infl —
 # остальные фильтры её не читают. Только формы ё→е: geo_garbage ищет ключи без «ё».
+# gb_0.5: и для исторических названий, как в старой базе («в ленинграде», «в чимкенте», «днепропетровске»).
 INFL_CASES = ("gent", "datv", "accs", "ablt", "loct", "loc2")
 _INFL_RX = re.compile(r"^[а-я]{3,}( [а-я]{2,})?$")
 
@@ -231,7 +232,7 @@ def build_inflections(con):
     con.execute("CREATE TABLE name_infl(key TEXT NOT NULL, gid INTEGER NOT NULL)")
     src = con.execute(
         "SELECT DISTINCT n.key, n.gid FROM name n JOIN place p ON p.gid = n.gid "
-        "WHERE n.lang IN ('ru', '') AND (n.flags & 8) = 0 AND p.fclass IN ('P', 'A', 'T') "
+        "WHERE n.lang IN ('ru', '') AND p.fclass IN ('P', 'A', 'T') "
         "AND (p.pop >= 1000 OR p.fcode IN ('ADM1', 'ADM2') OR p.fcode LIKE 'PCL%')").fetchall()
     cache, rows, n = {}, [], 0
     for key, gid in src:
