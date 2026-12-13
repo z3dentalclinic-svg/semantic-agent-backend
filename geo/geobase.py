@@ -202,3 +202,38 @@ def region_index(fcodes: Tuple[str, ...] = ("ADM1",)) -> Dict[str, Dict[str, int
         _region_cache = (fcodes, out)
         logger.info("[GEOBASE] region_index(%s): %d названий", ",".join(fcodes), len(out))
         return out
+
+
+_country_name_cache: Dict[str, str] = {}
+_SMALL_WORDS = {"и", "о", "на", "де", "да", "дель", "ла", "острова"}
+
+
+def country_name_ru(cc: str) -> str:
+    """Название страны по-русски из базы (для «Региона поиска» в промпте L3): основное русское название
+    государства (PCL*), не историческое и не разговорное; '' — если в базе его нет. Слова с заглавной,
+    кроме служебных: «Босния и Герцеговина», «Соединённые Штаты Америки»."""
+    cc = (cc or "").upper().strip()
+    if not cc:
+        return ""
+    if cc in _country_name_cache:
+        return _country_name_cache[cc]
+    best = ""
+    try:
+        con = connect()
+        try:
+            rows = con.execute(
+                "SELECT n.key, n.flags FROM place p JOIN name n ON n.gid = p.gid "
+                "WHERE p.cc = ? AND p.fclass = 'A' AND p.fcode LIKE 'PCL%' AND n.lang = 'ru' "
+                "AND (n.flags & 12) = 0 ORDER BY p.pop DESC", (cc,)).fetchall()
+        finally:
+            con.close()
+        # предпочтительное (флаг 1) и не краткое (флаг 2) — затем любое; среди вариантов — с «ё» и дефисом
+        rows.sort(key=lambda r: (not (r[1] & 1), bool(r[1] & 2), "ё" not in r[0], -len(r[0])))
+        if rows:
+            words = rows[0][0].split(" ")
+            best = " ".join(w if (i and w in _SMALL_WORDS) else w[:1].upper() + w[1:]
+                            for i, w in enumerate(words))
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[GEOBASE] country_name_ru(%s): %s", cc, e)
+    _country_name_cache[cc] = best
+    return best
