@@ -199,6 +199,22 @@ def _drop_geo_seed_preps(query_words: list, tail, seed_ctx: dict):
     return ' '.join(out).strip()
 
 
+def _preps_before_seed(query_words: list, seed_positions) -> set:
+    """tp_0.2 (2026-12-13, П12): индексы предлогов, стоящих сразу перед словом сида.
+
+    Предлог, управляющий словом сида («по киеву», «с доставкой», «от еревана до тбилиси»), —
+    часть сида, а не хвост. Шаг 1 так уже делает (_strip_trailing_preps для части перед сидом);
+    здесь то же для шагов 2–4, где сид найден по словам. tp_0.1 ограничивался гео-словами сида и
+    оставлял, например, «с» из «цветы с доставкой в баку» → хвост «с» → «Обрывок».
+    """
+    pos = set(seed_positions or ())
+    out = set()
+    for i in range(len(query_words) - 1):
+        if (i + 1) in pos and i not in pos and morph.parse(query_words[i].lower())[0].tag.POS == 'PREP':
+            out.add(i)
+    return out
+
+
 def _extract_geo_first(
     query_words: list,
     query_lemmas_all: list,
@@ -547,8 +563,8 @@ def extract_tail(
     _EXTRACT_STAGE_TIMINGS['step2_fuzzy_ordered'] += _time.perf_counter() - _t3
     if result is not None:
         _EXTRACT_STAGE_COUNTS['step2_returned'] += 1
-        # return result  # до tp_0.1
-        return _drop_geo_seed_preps(query_words, result, seed_ctx)
+        # return _drop_geo_seed_preps(query_words, result, seed_ctx)  # tp_0.1, заменено tp_0.2 внутри шага
+        return result
 
     # === Шаг 3: Неупорядоченный поиск (fallback) ===
     _t4 = _time.perf_counter()
@@ -556,8 +572,8 @@ def extract_tail(
     _EXTRACT_STAGE_TIMINGS['step3_unordered'] += _time.perf_counter() - _t4
     if result is not None:
         _EXTRACT_STAGE_COUNTS['step3_returned'] += 1
-        # return result  # до tp_0.1
-        return _drop_geo_seed_preps(query_words, result, seed_ctx)
+        # return _drop_geo_seed_preps(query_words, result, seed_ctx)  # tp_0.1, заменено tp_0.2 внутри шага
+        return result
 
     # === Шаг 4: Частичный матч ===
     _t5 = _time.perf_counter()
@@ -565,7 +581,7 @@ def extract_tail(
     _EXTRACT_STAGE_TIMINGS['step4_partial'] += _time.perf_counter() - _t5
     if result is not None:
         _EXTRACT_STAGE_COUNTS['step4_returned'] += 1
-        result = _drop_geo_seed_preps(query_words, result, seed_ctx)  # tp_0.1 (П12)
+        # result = _drop_geo_seed_preps(query_words, result, seed_ctx)  # tp_0.1, заменено tp_0.2 внутри шага
     else:
         _EXTRACT_STAGE_COUNTS['returned_none'] += 1
     return result
@@ -669,9 +685,10 @@ def _extract_fuzzy_ordered(
             if len(word) == 1 and word.isalpha():
                 browse_artifacts.add(mid)
 
+    _seed_preps = _preps_before_seed(query_words, seed_idx)  # tp_0.2 (П12)
     tail_words = [
         query_words[i] for i in range(len(query_words))
-        if i not in seed_idx and i not in browse_artifacts
+        if i not in seed_idx and i not in browse_artifacts and i not in _seed_preps
     ]
 
     tail = ' '.join(tail_words).strip()
@@ -697,7 +714,9 @@ def _extract_tail_unordered(
     if positions is None:
         return None
 
-    tail_words = [query_words[i] for i in range(len(query_words)) if i not in positions]
+    _seed_preps = _preps_before_seed(query_words, positions)  # tp_0.2 (П12)
+    # tail_words = [query_words[i] for i in range(len(query_words)) if i not in positions]  # до tp_0.2
+    tail_words = [query_words[i] for i in range(len(query_words)) if i not in positions and i not in _seed_preps]
     tail = ' '.join(tail_words).strip()
     return tail if tail else ''
 
@@ -909,9 +928,10 @@ def _extract_partial_match(
         )
 
         if positions is not None and len(positions) >= 2:
+            _seed_preps = _preps_before_seed(query_words, positions)  # tp_0.2 (П12)
             tail_words = [
                 query_words[i] for i in range(len(query_words))
-                if i not in positions
+                if i not in positions and i not in _seed_preps
             ]
 
             # === Фикс: предлог-замена ===
