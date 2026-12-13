@@ -188,24 +188,37 @@ _GEO_FROM_BASE = ("(SELECT n.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS
                   "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
                   "FROM name n JOIN place p ON p.gid = n.gid "
                   "WHERE p.fclass IN ('P', 'A', 'T') AND (n.flags & 8) = 0)")
+# Падежные формы русских названий (таблица name_infl, gb_0.4): старая geo.sqlite хранила «москве», «одессы»,
+# «киевской области» — по ним geo_garbage узнаёт «в москве», «из одессы». Читаются вторым запросом.
+_GEO_FROM_BASE_INFL = ("(SELECT i.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
+                       "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
+                       "FROM name_infl i JOIN place p ON p.gid = i.gid WHERE p.fclass IN ('P', 'A', 'T'))")
 
 
 def _pick_geo_source():
     _env = os.environ.get("GEO_SQLITE_PATH", "").strip()
     if _env:
-        return _env, _GEO_FROM_OLD
+        return _env, (_GEO_FROM_OLD,)
     try:
         from geo import geobase as _gb5
         if _gb5.enabled():
-            return _gb5.GEOBASE_PATH, _GEO_FROM_BASE
+            _froms = (_GEO_FROM_BASE,)
+            _c = _gb5.connect()
+            try:
+                if _c.execute("SELECT 1 FROM sqlite_master WHERE name = 'name_infl'").fetchone():
+                    _froms = (_GEO_FROM_BASE, _GEO_FROM_BASE_INFL)
+            finally:
+                _c.close()
+            return _gb5.GEOBASE_PATH, _froms
     except Exception as _e:  # noqa: BLE001
         logger.warning("[GEO_SQLITE] общая гео-база недоступна (%s) — старая geo.sqlite", _e)
-    return "/var/data/geo.sqlite", _GEO_FROM_OLD
+    return "/var/data/geo.sqlite", (_GEO_FROM_OLD,)
 
 
-GEO_SQLITE_PATH, _GEO_FROM = _pick_geo_source()
+GEO_SQLITE_PATH, _GEO_FROMS = _pick_geo_source()
 logger.info("[GEO_SQLITE] источник мест: %s (%s)", GEO_SQLITE_PATH,
-            "общая гео-база" if _GEO_FROM is _GEO_FROM_BASE else "таблица geo")
+            "таблица geo" if _GEO_FROMS == (_GEO_FROM_OLD,) else
+            f"общая гео-база, источников: {len(_GEO_FROMS)}")
 _GEO_SQLITE_WARNED = False
 
 # Суффиксы для _resolve_oblast_adjective — вынесены в константы, т.к.
@@ -320,9 +333,10 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
                 # for name, country, pop, admin1, fclass in cur.execute(            # до gb_0.5
                 #         f"SELECT name, country, pop, admin1, fclass "
                 #         f"FROM geo WHERE name IN ({ph})", chunk):
-                for name, country, pop, admin1, fclass in cur.execute(
-                        f"SELECT name, country, pop, admin1, fclass "
-                        f"FROM {_GEO_FROM} WHERE name IN ({ph})", chunk):
+                for name, country, pop, admin1, fclass in (
+                        _row for _src in _GEO_FROMS for _row in cur.execute(
+                            f"SELECT name, country, pop, admin1, fclass "
+                            f"FROM {_src} WHERE name IN ({ph})", chunk).fetchall()):
                     p = pop or 0
                     cc = (country or '').upper()
                     a1 = admin1 or ''
