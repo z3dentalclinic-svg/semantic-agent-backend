@@ -2317,6 +2317,24 @@ def detect_standalone_number(tail: str, seed: str = "", tp: dict = None) -> Tupl
 # НОВЫЕ НЕГАТИВНЫЕ ДЕТЕКТОРЫ (мягкие — понижают вес, не убивают)
 # ============================================================
 
+import re as _re_tg  # tg_0.1: модуль не импортирует re на верхнем уровне
+_CYR_WORD_RE = _re_tg.compile(r'[а-яёіїєґўәғқңөұүһ]')
+
+
+def _is_country_name(word: str, lemma: str) -> bool:
+    """tg_0.1 (2026-12-13, П11): название страны — законченный топоним, не обрезок составного имени.
+
+    Индекс обрезков берёт последнюю часть составных имён, в том числе районов:
+    «микрорайон узбекистан» (Махачкала) → 'узбекистан', «маленькая италия» → 'италия',
+    «новая швейцария» → 'швейцария'. Без этой проверки «доставка цветов узбекистан» в UZ-прогоне
+    резалась как «обрезанный иностранный город → микрорайон узбекистан (RU)».
+    Только кириллица — RU-версия; латиница (EN-конвейер) не меняется.
+    """
+    if not _CYR_WORD_RE.search(word):
+        return False
+    return word in _COUNTRIES or lemma in _COUNTRIES
+
+
 def detect_truncated_geo_foreign(tail: str, geo_db: dict, geo_index: dict,
                                   target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:
     """
@@ -2350,6 +2368,9 @@ def detect_truncated_geo_foreign(tail: str, geo_db: dict, geo_index: dict,
     if lemma in geo_db:
         return False, ""
     if word_parsed.tag.POS in ('ADJF', 'ADJS', 'NUMR'):
+        return False, ""
+    # tg_0.1 (П11): страна — не обрезок
+    if _is_country_name(word, lemma):
         return False, ""
 
     city = geo_index.get(word) or geo_index.get(lemma)
@@ -2414,6 +2435,9 @@ def detect_truncated_geo_fast(tail: str, geo_db: dict, geo_index: dict, tp: dict
     # FP: "имплантация двух зубов" (tail='двух') → лемма 'два' → 'два ручья',
     # но 'двух' — числительное в родительном падеже, не город.
     if word_parsed.tag.POS in ('ADJF', 'ADJS', 'NUMR'):
+        return False, ""
+    # tg_0.1 (П11): страна — не обрезок
+    if _is_country_name(word, lemma):
         return False, ""
 
     # O(1) lookup из pre-built индекса (не вызывает _build_truncated_geo_index)
