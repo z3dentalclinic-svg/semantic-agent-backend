@@ -3576,6 +3576,15 @@ def detect_wrong_geo_token(
             continue
         lem = parsed.normal_form
 
+        # wgt_0.2 (2026-12-13, П13): СВОЙ район в косвенном падеже — тоже район, не «другой город».
+        # Сырой форме выше помогает проверка districts, а форма с окончанием («на оболони»,
+        # «на чиланзаре») в базе не лежит → лемма («оболонь», «чиланзар») ловилась ниже как город
+        # target-страны ≠ seed → TRASH. Пропускаем, только если район принадлежит городу сида:
+        # чужие районы в косвенном падеже («на салтовке» при seed «киев») ловятся как раньше.
+        if lem != word and lem in _DISTRICT_TO_CANONICAL:
+            if _normalize_city(_DISTRICT_TO_CANONICAL[lem]) in seed_cities:
+                continue
+
         # G4: adj-форма + street_marker справа → имя улицы, не город
         if _g_is_street(word, lem, _word_positions, words):
             continue
