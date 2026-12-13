@@ -393,6 +393,8 @@ class BatchPostFilter:
             if _geobase.enabled():
                 _winner, _multi, _best = _geobase.city_index(1000)
                 self._name_country_pop = _multi
+                # gb_0.7: слабые названия (кириллица одного языка у мест вне зоны) — только «своё гео»
+                self._weak_city = _geobase.weak_city_index(1000)
                 for _k, _p in _best.items():
                     if _p > (self.population_cache.get(_k, 0) or 0):
                         self.population_cache[_k] = _p
@@ -725,6 +727,10 @@ class BatchPostFilter:
             # штат, хотя в базе городов это город на Кубе. Без метки L0 резал ключ как «чужой город».
             _grc = self._gb_regions.get(token)
             if _grc is not None and country_l in _grc:
+                return True
+            # gb_0.7: слабое название своего города (в индексе городов его нет): «малибу» в US-прогоне
+            _wkc = (getattr(self, '_weak_city', None) or {}).get(token)
+            if _wkc is not None and country_l in _wkc:
                 return True
             # all_cities_global: token → 'ua'/'ru'/...
             cc = self.all_cities_global.get(token)
