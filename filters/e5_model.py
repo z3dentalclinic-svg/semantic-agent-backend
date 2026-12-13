@@ -127,6 +127,78 @@ except Exception as _e:
 _word_emb_cache: dict = {}
 _CACHE_MAX = 10000
 
+# ─── ed_0.1 (2026-12-13, П16): детерминированные эмбеддинги + постоянный кеш ───
+# Квантованная модель (динамическая int8-квантизация ONNX) считает масштаб по всему тензору
+# пакета, поэтому вектор слова зависел от соседей по пакету прогрева (warm_e5_word_cache, 64 слова).
+# После перезапуска сервера пакеты складывались иначе → слова у порога cos (0,78) переключали
+# решение L1.5. Теперь каждое слово считается отдельно (пакет 1 — тот же путь, что
+# get_e5_word_embedding), а вектор пишется в SQLite на постоянном диске; ключ включает модель,
+# префикс и способ расчёта, поэтому смена модели не смешивает векторы.
+# Согласовано с DeepSeek, ChatGPT, Gemini, Perplexity (13.12).
+# Откат: _E5_DETERMINISTIC = False (пакеты по 64, без диска — как до ed_0.1).
+_E5_DETERMINISTIC = True
+_E5_VEC_DB_PATH = os.path.join(_E5_CACHE_DIR or "/tmp", "e5_word_vectors.sqlite")
+_e5_vec_db = None
+_e5_vec_lock = None
+
+
+def _vec_key(word: str) -> str:
+    return f"b1|{_E5_MODEL_NAME}|{_E5_PREFIX}|{word}"
+
+
+def _vec_db():
+    """Ленивое открытие SQLite-кеша векторов. None — диск недоступен (работаем без него)."""
+    global _e5_vec_db, _e5_vec_lock
+    if _e5_vec_db is not None:
+        return _e5_vec_db
+    try:
+        import sqlite3
+        import threading
+        if _e5_vec_lock is None:
+            _e5_vec_lock = threading.Lock()
+        con = sqlite3.connect(_E5_VEC_DB_PATH, check_same_thread=False, timeout=10)
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("CREATE TABLE IF NOT EXISTS vec (k TEXT PRIMARY KEY, v BLOB NOT NULL)")
+        con.commit()
+        _e5_vec_db = con
+        _diag(f"vector cache: {_E5_VEC_DB_PATH}")
+    except Exception as e:
+        _diag(f"vector cache unavailable ({type(e).__name__}: {e}) — RAM only")
+        _e5_vec_db = None
+    return _e5_vec_db
+
+
+def _vec_load(words: List[str]) -> dict:
+    """Векторы слов из SQLite одним запросом на кусок. {word: np.ndarray}."""
+    con = _vec_db()
+    if con is None or not words:
+        return {}
+    out = {}
+    try:
+        with _e5_vec_lock:
+            for i in range(0, len(words), 500):
+                chunk = words[i:i + 500]
+                keys = {_vec_key(w): w for w in chunk}
+                ph = ",".join("?" * len(keys))
+                for k, blob in con.execute(f"SELECT k, v FROM vec WHERE k IN ({ph})", list(keys)):
+                    out[keys[k]] = np.frombuffer(blob, dtype=np.float32).copy()
+    except Exception as e:
+        logger.warning(f"[E5/L1.5] vector cache read failed: {e}")
+    return out
+
+
+def _vec_save(items: dict) -> None:
+    con = _vec_db()
+    if con is None or not items:
+        return
+    try:
+        with _e5_vec_lock:
+            con.executemany("INSERT OR IGNORE INTO vec (k, v) VALUES (?, ?)",
+                            [(_vec_key(w), np.asarray(e, dtype=np.float32).tobytes()) for w, e in items.items()])
+            con.commit()
+    except Exception as e:
+        logger.warning(f"[E5/L1.5] vector cache write failed: {e}")
+
 
 def _dir_size_mb(path: Optional[str]) -> float:
     """Суммарный размер файлов в каталоге (МБ). Читает только метаданные
@@ -334,6 +406,14 @@ def get_e5_word_embedding(word: str) -> Optional[np.ndarray]:
     # Кеш
     if word in _word_emb_cache:
         return _word_emb_cache[word]
+
+    # ed_0.1 (П16): постоянный кеш на диске
+    if _E5_DETERMINISTIC:
+        _hit = _vec_load([word]).get(word)
+        if _hit is not None:
+            if len(_word_emb_cache) < _CACHE_MAX:
+                _word_emb_cache[word] = _hit
+            return _hit
     
     model = get_e5_model()
     if model is None:
@@ -359,6 +439,8 @@ def get_e5_word_embedding(word: str) -> Optional[np.ndarray]:
         # Кеш с ограничением размера
         if len(_word_emb_cache) < _CACHE_MAX:
             _word_emb_cache[word] = emb
+        if _E5_DETERMINISTIC:
+            _vec_save({word: emb})  # ed_0.1 (П16)
         
         return emb
     except Exception as e:
@@ -397,6 +479,16 @@ def warm_e5_word_cache(words: Iterable[str], batch_size: int = 64) -> int:
     if not to_embed:
         return 0
 
+    # ed_0.1 (П16): сначала постоянный кеш на диске
+    if _E5_DETERMINISTIC:
+        _from_disk = _vec_load(to_embed)
+        for _w, _e in _from_disk.items():
+            if len(_word_emb_cache) < _CACHE_MAX:
+                _word_emb_cache[_w] = _e
+        to_embed = [w for w in to_embed if w not in _from_disk]
+        if not to_embed:
+            return 0
+
     model = get_e5_model()
     if model is None:
         return 0
@@ -407,6 +499,29 @@ def warm_e5_word_cache(words: Iterable[str], batch_size: int = 64) -> int:
         return 0
     if len(to_embed) > free_slots:
         to_embed = to_embed[:free_slots]
+
+    if _E5_DETERMINISTIC:
+        # ed_0.1 (П16): по одному слову на вызов ONNX — вектор не зависит от соседей по пакету
+        computed = 0
+        fresh = {}
+        try:
+            for word in to_embed:
+                embeddings = list(model.embed([f"{_E5_PREFIX}{word}"]))
+                if not embeddings or embeddings[0] is None:
+                    continue
+                emb = embeddings[0]
+                if isinstance(emb, list):
+                    emb = np.array(emb, dtype=np.float32)
+                norm = np.linalg.norm(emb)
+                if norm > 0:
+                    emb = emb / norm
+                _word_emb_cache[word] = emb
+                fresh[word] = emb
+                computed += 1
+        except Exception as e:
+            logger.warning(f"[E5/L1.5] Single warm failed: {e}")
+        _vec_save(fresh)
+        return computed
 
     computed = 0
     # Батчим: одной model.embed([...]) call. fastembed внутри сам разобьёт
