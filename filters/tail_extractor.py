@@ -215,6 +215,36 @@ def _preps_before_seed(query_words: list, seed_positions) -> set:
     return out
 
 
+# tp_0.3: части речи, которыми предлог управлять не может (глагол, деепричастие, служебные слова).
+# «айфон 16 про купить»: «про» перед «купить» — модель Pro, а не предлог при слове сида.
+_PREP_GOV_BAD_POS = frozenset({'INFN', 'VERB', 'GRND', 'PREP', 'CONJ', 'PRCL', 'INTJ'})
+
+
+def _seed_preps_only_tail(query_words: list, seed_positions, exclude=()) -> set:
+    """tp_0.3 (2026-12-13, П12): хвост целиком из предлогов при словах сида → эти предлоги — часть сида.
+
+    Предлог снимается, только если ВЕСЬ хвост состоит из предлогов, каждый из которых стоит прямо
+    перед словом сида и управляет им: «доставка цветов по киеву» (хвост «по»), «цветы с доставкой
+    в баку» («с в»), «автобус от еревана до тбилиси» («от до»), «по доставке цветов» («по»).
+    Хвост с содержательным словом не трогается: «купить блок на айфон 16» → «блок на» остаётся,
+    его разбирает детектор «содержание + связка к seed», как до П12. tp_0.2 снимал предлог и там —
+    330 ключей ушли из VALID в GREY, а «рига имплантация одного из зубов» стала TRASH.
+    """
+    pos = set(seed_positions or ())
+    skip = set(exclude or ())
+    tail_idx = [i for i in range(len(query_words)) if i not in pos and i not in skip]
+    if not tail_idx:
+        return set()
+    for i in tail_idx:
+        if i + 1 not in pos:
+            return set()
+        if morph.parse(query_words[i].lower())[0].tag.POS != 'PREP':
+            return set()
+        if morph.parse(query_words[i + 1].lower())[0].tag.POS in _PREP_GOV_BAD_POS:
+            return set()
+    return set(tail_idx)
+
+
 def _extract_geo_first(
     query_words: list,
     query_lemmas_all: list,
@@ -685,7 +715,8 @@ def _extract_fuzzy_ordered(
             if len(word) == 1 and word.isalpha():
                 browse_artifacts.add(mid)
 
-    _seed_preps = _preps_before_seed(query_words, seed_idx)  # tp_0.2 (П12)
+    # _seed_preps = _preps_before_seed(query_words, seed_idx)  # tp_0.2 (П12), заменено tp_0.3
+    _seed_preps = _seed_preps_only_tail(query_words, seed_idx, browse_artifacts)  # tp_0.3 (П12)
     tail_words = [
         query_words[i] for i in range(len(query_words))
         if i not in seed_idx and i not in browse_artifacts and i not in _seed_preps
@@ -714,7 +745,8 @@ def _extract_tail_unordered(
     if positions is None:
         return None
 
-    _seed_preps = _preps_before_seed(query_words, positions)  # tp_0.2 (П12)
+    # _seed_preps = _preps_before_seed(query_words, positions)  # tp_0.2 (П12), заменено tp_0.3
+    _seed_preps = _seed_preps_only_tail(query_words, positions)  # tp_0.3 (П12)
     # tail_words = [query_words[i] for i in range(len(query_words)) if i not in positions]  # до tp_0.2
     tail_words = [query_words[i] for i in range(len(query_words)) if i not in positions and i not in _seed_preps]
     tail = ' '.join(tail_words).strip()
@@ -928,7 +960,8 @@ def _extract_partial_match(
         )
 
         if positions is not None and len(positions) >= 2:
-            _seed_preps = _preps_before_seed(query_words, positions)  # tp_0.2 (П12)
+            # _seed_preps = _preps_before_seed(query_words, positions)  # tp_0.2 (П12), заменено tp_0.3
+            _seed_preps = _seed_preps_only_tail(query_words, positions)  # tp_0.3 (П12)
             tail_words = [
                 query_words[i] for i in range(len(query_words))
                 if i not in positions and i not in _seed_preps
