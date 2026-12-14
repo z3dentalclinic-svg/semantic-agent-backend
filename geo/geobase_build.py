@@ -37,7 +37,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.9"
+BUILD = "gb_0.10"
 T0 = time.time()
 
 
@@ -258,17 +258,24 @@ def drop_generic_tails(con):
             tail_places.setdefault(last, set()).add(gid)
             tail_lang_places.setdefault((last, lang or ""), set()).add(gid)
     generic = {t for t, g in tail_places.items() if len(g) >= GENERIC_TAIL_MIN_PLACES}
+    # хвосты, родовые и в русском, украинском, белорусском или основных названиях («район», «округ»)
+    majority = {t for (t, lg), g in tail_lang_places.items()
+                if lg in _KEEP_TAIL_LANGS and len(g) >= GENERIC_TAIL_MIN_PLACES}
     gone = 0
     # gb_0.9 (по повтору t13): «А Б» при «А» убирается только у кириллических названий на языках меньшинств.
     # Латиница остаётся («redwood city» — L0 узнаёт город по полному имени), русские, украинские, белорусские
     # и основные тоже («ленинский район» нужен таблице районов: без него район Бишкека стал чужим).
+    # gb_0.10: и только если сам хвост — не русское родовое слово: у районов Бишкека киргизские названия —
+    # те же «ленинский район», и их «район» убирать нельзя.
     for key, gid, last, lang in cand:
-        if last in generic and lang not in _KEEP_TAIL_LANGS and any("\u0400" <= ch <= "\u052f" for ch in key):
+        if (last in generic and last not in majority and lang not in _KEEP_TAIL_LANGS
+                and any("\u0400" <= ch <= "\u052f" for ch in key)):
             cur = con.execute("DELETE FROM name WHERE gid = ? AND key IN (?, ?)", (gid, key, key.replace(" ", "-")))
             gone += cur.rowcount
     # кириллические хвосты на языках меньшинств — у всех названий этого языка
     minority = sorted((t, lg) for (t, lg), g in tail_lang_places.items()
                       if len(g) >= GENERIC_TAIL_MIN_PLACES and lg not in _KEEP_TAIL_LANGS
+                      and t not in majority
                       and any("\u0400" <= ch <= "\u052f" for ch in t))
     gone_m = 0
     for t, lg in minority:
@@ -277,8 +284,6 @@ def drop_generic_tails(con):
     # gb_0.8: такой хвост встречается и с ошибочной пометкой языка («жума шаары» в GeoNames помечено ru).
     # Хвост от 4 букв, который родовой только в языках меньшинств (в ru/uk/be/основных — нет), убирается
     # у названий на любом языке. Короткие («ош», «сум», «хот») — только в своём языке: «кара-ош» — село.
-    majority = {t for (t, lg), g in tail_lang_places.items()
-                if lg in _KEEP_TAIL_LANGS and len(g) >= GENERIC_TAIL_MIN_PLACES}
     for t in sorted({t for t, lg in minority} - majority):
         if len(t) < 4:
             continue
