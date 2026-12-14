@@ -6,7 +6,7 @@
 set -uo pipefail
 BASE=/opt/fgs/prefilter_en
 SEED="iphone repair"
-RUNS="suffix=20261206-002709 prefix=20261206-223405 infix=20261208-205934 infix=20261208-220403 missed=20261209-073307"
+RUNS="suffix=20261206-002709-iphone-repair prefix=20261206-223405-iphone-repair infix=20261208-205934-iphone-repair infix=20261208-220403-iphone-repair missed=20261209-073307-iphone-repair"
 NEED_MB=2500          # прогон занимает до 1,4 ГБ; при меньшем запасе свободной памяти не запускаемся
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/prefilter_en_setup.sh"; exit 1; }
@@ -20,6 +20,16 @@ PID=$(systemctl show -p MainPID --value fgs-backend 2>/dev/null || echo 0)
 if [ "${PID:-0}" != "0" ] && [ -r "/proc/$PID/environ" ]; then
   ENVV=$(tr '\0' '\n' < "/proc/$PID/environ" | grep -E '^(SUFFIX|PREFIX|INFIX|MISSED)_EN_RUNS_DIR=' | tr '\n' ' ' || true)
 fi
+
+# если у сервиса переменная не задана — он пишет в /var/data/<имя>, а без /var/data — в папку приложения
+for P in suffix prefix infix missed; do
+  V="$(echo "$P" | tr a-z A-Z)_EN_RUNS_DIR"
+  case " $ENVV" in *" $V="*) continue ;; esac
+  for D in "/var/data/${P}_en_runs" "/opt/fgs/app/${P}_en_runs"; do
+    if [ -d "$D" ]; then ENVV="$ENVV $V=$D"; break; fi
+  done
+done
+echo "папки прогонов: $(echo "$ENVV" | tr ' ' '\n' | sed 's/=.*//' | tr '\n' ' ')"
 
 ARGS=""
 for r in $RUNS; do ARGS="$ARGS --run $r"; done
