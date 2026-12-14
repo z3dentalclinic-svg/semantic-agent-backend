@@ -37,7 +37,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.7"
+BUILD = "gb_0.8"
 T0 = time.time()
 
 
@@ -270,6 +270,16 @@ def drop_generic_tails(con):
     gone_m = 0
     for t, lg in minority:
         cur = con.execute("DELETE FROM name WHERE lang = ? AND (key LIKE ? OR key LIKE ?)", (lg, "% " + t, "%-" + t))
+        gone_m += cur.rowcount
+    # gb_0.8: такой хвост встречается и с ошибочной пометкой языка («жума шаары» в GeoNames помечено ru).
+    # Хвост от 4 букв, который родовой только в языках меньшинств (в ru/uk/be/основных — нет), убирается
+    # у названий на любом языке. Короткие («ош», «сум», «хот») — только в своём языке: «кара-ош» — село.
+    majority = {t for (t, lg), g in tail_lang_places.items()
+                if lg in _KEEP_TAIL_LANGS and len(g) >= GENERIC_TAIL_MIN_PLACES}
+    for t in sorted({t for t, lg in minority} - majority):
+        if len(t) < 4:
+            continue
+        cur = con.execute("DELETE FROM name WHERE key LIKE ? OR key LIKE ?", ("% " + t, "%-" + t))
         gone_m += cur.rowcount
     con.commit()
     top = sorted(generic, key=lambda t: -len(tail_places[t]))[:40]
