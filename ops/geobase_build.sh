@@ -68,7 +68,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.8"
+BUILD = "gb_0.9"
 T0 = time.time()
 
 
@@ -285,13 +285,16 @@ def drop_generic_tails(con):
         if not first or len(last) < 2:
             continue
         if con.execute(q, (first, gid)).fetchone():
-            cand.append((key, gid, last))
+            cand.append((key, gid, last, lang or ""))
             tail_places.setdefault(last, set()).add(gid)
             tail_lang_places.setdefault((last, lang or ""), set()).add(gid)
     generic = {t for t, g in tail_places.items() if len(g) >= GENERIC_TAIL_MIN_PLACES}
     gone = 0
-    for key, gid, last in cand:
-        if last in generic:
+    # gb_0.9 (по повтору t13): «А Б» при «А» убирается только у кириллических названий на языках меньшинств.
+    # Латиница остаётся («redwood city» — L0 узнаёт город по полному имени), русские, украинские, белорусские
+    # и основные тоже («ленинский район» нужен таблице районов: без него район Бишкека стал чужим).
+    for key, gid, last, lang in cand:
+        if last in generic and lang not in _KEEP_TAIL_LANGS and any("\u0400" <= ch <= "\u052f" for ch in key):
             cur = con.execute("DELETE FROM name WHERE gid = ? AND key IN (?, ?)", (gid, key, key.replace(" ", "-")))
             gone += cur.rowcount
     # кириллические хвосты на языках меньшинств — у всех названий этого языка
