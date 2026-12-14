@@ -50,7 +50,8 @@ PREFILTER_EN_CHANGES = """
       б) это не буква самого сида (t shirt, vitamin d, usb c) и не сочетание, которое Google пишет и сам, без
          нашего ввода (iphone x, vitamin c, dublin 2) — такие сочетания собираются по самим данным прогона;
       в) Google ничего не добавил к нашему запросу (хотя бы в одном источнике), либо символ стоит там же, где мы
-         его набрали (в 90% источников), либо в этом месте рядом с этим словом мы перебрали 4+ разных символа.
+         его набрали (в 90% источников), либо в этом месте рядом с этим словом мы перебрали 4+ разных буквы
+         (для цифр последний признак не применяется: размеры и номера меняются и в настоящих запросах).
     Буква, которую поставил Google (vitamin d, plan b, gas x, can u take, адреса, «3 mobile»), остаётся.
     Исключения, вписанные руками («iphone x», буквы a / i), заменены расчётом.
  3. Поломка сида (R12) проверяется по всем источникам, а не по одному запросу-примеру. Курсор внутри слова и знаки
@@ -316,7 +317,7 @@ class PreFilterEN:
     COLLOC_CLASSES = ('A', 'A2', 'E')   # v1: …и только в подсказках-запросах (на наши поломки Google дописывает мусор сам)
     COLLOC_MIN_KEYS = 3         # v1: сочетание «слово + символ» настоящее, если Google сам написал его в 3+ ключах…
     COLLOC_MIN_SHARE = 0.10     # v1: …и это не меньше 10% ключей с таким сочетанием
-    ECHO_DIVERSITY = 4          # v1: 4+ разных букв (или цифр) в одном месте рядом с одним словом — след перебора
+    ECHO_DIVERSITY = 4          # v1: 4+ разных букв в одном месте рядом с одним словом — след перебора (для цифр не применяется)
     WORD_LETTER_ZIPF = 6.5      # одиночная буква — самостоятельное слово языка (a: 7,4; i: 7,1; остальные ≤ 5,9)
     CURSOR_SPLITS_WORD = True   # v1: курсор внутри слова запроса делит его на два (i|phone → i, phone). False — не делит
     FORM_ENDINGS = ('s', 'es', 'ed', 'ing', 'er', 'ers')   # v1: окончания форм слова сида (грамматика, не список слов)
@@ -757,7 +758,8 @@ class PreFilterEN:
     def _qwords(q: str, cp: Optional[int], split_marks: bool = True) -> Tuple[List[str], Set[int]]:
         """Слова нашего запроса так, как их видит Google: курсор внутри слова делит его на два (i|phone → i, phone),
         знаки-разделители тоже (0-iphone → 0, iphone; iph-one → iph, one); апостроф слово не делит.
-        → (слова; номера слов, которые Google достраивает: слово перед курсором, а при курсоре в конце — последнее)."""
+        → (слова; номера слов, которые Google достраивает или заменяет: слово вплотную к курсору (с любой стороны),
+        а при курсоре в конце — последнее)."""
         ql = q.lower()
         at_end = cp is None or cp < 0 or cp >= len(ql.rstrip())
         toks: List[str] = []
@@ -765,10 +767,10 @@ class PreFilterEN:
         rx = _QTOK_SPLIT if split_marks else _QTOK_WS
         for m in rx.finditer(ql):
             w, a_, b_ = m.group(), m.start(), m.end()
-            parts = [(w, b_)]
+            parts = [(w, a_, b_)]
             if PreFilterEN.CURSOR_SPLITS_WORD and not at_end and a_ < cp < b_:
-                parts = [(ql[a_:cp], cp), (ql[cp:b_], b_)]
-            for t, e in parts:
+                parts = [(ql[a_:cp], a_, cp), (ql[cp:b_], cp, b_)]
+            for t, st_, e in parts:
                 if not t.strip('*'):
                     if not toks or toks[-1] != '*':
                         toks.append('*')
@@ -776,7 +778,7 @@ class PreFilterEN:
                 if not re.search(r'[a-z0-9]', plain(t)):
                     continue
                 toks.append(t)
-                if not at_end and e == cp:
+                if not at_end and (e == cp or st_ == cp):      # слово вплотную к курсору — с любой стороны
                     comp.add(len(toks) - 1)
         if at_end:
             for i in range(len(toks) - 1, -1, -1):
@@ -844,7 +846,19 @@ class PreFilterEN:
             ok = True
             for d in (-1, 1):
                 pq = p + d
-                if pq < 0 or pq >= nQ or Q[pq] == '*' or pq in comp:
+                if pq < 0 or pq >= nQ or pq in comp:
+                    continue
+                if Q[pq] == '*':
+                    # за звёздочкой стоит наше следующее слово: в ключе оно должно быть по ту же сторону от символа
+                    # (на любом расстоянии). «…heat pump * 3» → «what is a 3 phase heat pump»: цифра не на месте.
+                    while 0 <= pq < nQ and Q[pq] == '*':
+                        pq += d
+                    if pq < 0 or pq >= nQ or pq in comp:
+                        continue
+                    side = K[:i] if d < 0 else K[i + 1:]
+                    if not any(self._same(kt, Q[pq]) or (len(Q[pq]) >= 3 and kt.startswith(Q[pq])) for kt in side):
+                        ok = False
+                        break
                     continue
                 ik = i + d
                 if ik < 0 or ik >= nK:
@@ -945,7 +959,7 @@ class PreFilterEN:
         1) он набран нами почти во всех источниках ключа;
         2) это не буква самого сида (t shirt) и не сочетание, которое Google пишет и сам (iphone x, vitamin d);
         3) Google к нашему запросу ничего не добавил (хотя бы в одном источнике), либо символ стоит там же, где мы
-           его набрали, либо в этом месте рядом с этим словом мы перебрали много разных символов (repair + a…z)."""
+           его набрали, либо в этом месте рядом с этим словом мы перебрали много разных букв (repair + a…z)."""
         st = self._sym.get(k)
         if st is None:
             st = self._sym[k] = self._symbol_stats(K, x['queries'])
@@ -961,7 +975,7 @@ class PreFilterEN:
             return False
         if pure or here / n >= self.PLACE_MIN:
             return True
-        return ds is not None and self.DIV.get((ds, c.isdigit()), 0) >= self.ECHO_DIVERSITY
+        return ds is not None and not c.isdigit() and self.DIV.get((ds, False), 0) >= self.ECHO_DIVERSITY
 
     def _seedish(self, t: str) -> bool:
         return t in self.SEEDISH or plain(t) in self.SEEDISH
