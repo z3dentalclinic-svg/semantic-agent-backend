@@ -70,6 +70,8 @@ CASES = [
         ("https support apple com iphone repair", L, 'A', None, 'TRASH', '-tech_garbage'),
         ("riparazione iphone palermo fast repair recensioni", L, 'A', None, 'TRASH', '-wrong_language'),
         ("how to prepare.my iphone for.repair", L, 'A', None, 'TRASH', '-glued'),
+        ("iphone/ipad repair dublin", L, 'A', None, 'GREY', ''),                # косая черта — не склейка (а сид тут не найден)
+        ("iphone repair hiking/running case", L, 'A', None, 'VALID', ''),
         ("ulasan iphone repair medan", L, 'A', None, 'GREY', '-foreign_word'),
         ("phone repair kildare", L, 'A', None, 'GREY', ''),
         ("iphone screen replacement", L, 'A', None, 'GREY', ''),
@@ -128,7 +130,8 @@ CASES = [
         ("how much does it cost to remove a boiler", L, 'A', None, 'GREY', ''),
     ]),
     ("what is a heat pump", [
-        ("what is a heat pump or heat pump", D, 'B', None, 'TRASH', '-seed_echo'),
+        ("what is a heat pump or heat pump", D, 'B', None, 'GREY', '-tail_built'),   # спорный, достроен Google
+        ("why is a heat pump called a heat pump", L, 'A', None, 'VALID', ''),         # сид дважды — настоящий вопрос
         ("i heat pump", D, 'A', 1.0, 'GREY', ''),
         ("heat pump grants ireland", L, 'A', None, 'VALID', 'geo'),
     ]),

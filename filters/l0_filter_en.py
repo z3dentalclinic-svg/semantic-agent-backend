@@ -27,7 +27,7 @@ l0_filter_en.py — английский L0 (l0_en_0.1): раскладывае�
     вопросительные слова. Это грамматика языка, а не слова какой-то ниши.
 
 Жёсткие минусы (TRASH): адрес сайта в ключе; слова, склеенные точкой; два и более слов другого языка;
-другая модель; склейка с нашей буквой; сид повторён дважды; обрыв (ключ кончается артиклем, союзом,
+другая модель; склейка с нашей буквой; обрыв (ключ кончается артиклем, союзом,
 притяжательным словом). Мягкие (GREY): одно слово другого языка; обрыв на предлоге.
 
 Вход и выход — как у apply_l0_filter русской версии:
@@ -499,7 +499,8 @@ class L0FilterEN:
             neg.append('tech_garbage')
             return out('TRASH', 'адрес сайта или почты в ключе', 0.95)
         for i in a['tail_idx']:
-            parts = [x for x in re.split(r"[.,;:_/\\|]+", P[i]) if x]
+            # parts = [x for x in re.split(r"[.,;:_/\\|]+", P[i]) if x]   # до проверки 15.12: косая черта — законная запись («hiking/running shoes»)
+            parts = [x for x in P[i].split('.') if x]
             if len(parts) >= 2 and any(any(self.ROLE_AT[j] != 'func' for j in self.tok2seed.get(x, ())) for x in parts) \
                     and sum(1 for x in parts if len(re.sub(r"[^a-z]", '', x)) >= 2) >= 2:
                 neg.append('glued')
@@ -537,11 +538,13 @@ class L0FilterEN:
                 neg.append('glue')
                 return out('TRASH', f"буква «{T[letters[0]]}» наша, Google к запросу ничего не добавил", 0.9)
 
-        # 5. эхо сида: все слова ядра стоят в ключе дважды («what is a heat pump or heat pump»)
-        core_words = [i for i in self.CORE_IDX if self.ROLE_AT[i] != 'neg']
-        if len(core_words) >= 2 and all(sum(1 for so in a['seed_of'] if i in so) >= 2 for i in core_words):
-            neg.append('seed_echo')
-            return out('TRASH', 'сид повторён в ключе дважды', 0.85)
+        # 5. эхо сида («what is a heat pump or heat pump») — ОТКЛЮЧЕНО после проверки 15.12 на 13 сидах:
+        # из 14 срезанных ключей 11 были настоящими («why is a heat pump called a heat pump»,
+        # «heat pump vs no heat pump», название фирмы с сидом дважды). Повтор слова сида подряд режет пре-фильтр (R15).
+        # core_words = [i for i in self.CORE_IDX if self.ROLE_AT[i] != 'neg']
+        # if len(core_words) >= 2 and all(sum(1 for so in a['seed_of'] if i in so) >= 2 for i in core_words):
+        #     neg.append('seed_echo')
+        #     return out('TRASH', 'сид повторён в ключе дважды', 0.85)
 
         # 6. что такое каждое слово хвоста.
         # Живой ключ (по пре-фильтру): обычное слово или название Google принёс сам — этого достаточно.
