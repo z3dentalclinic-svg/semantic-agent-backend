@@ -68,7 +68,7 @@ import time
 import unicodedata
 import zipfile
 
-BUILD = "gb_0.10"
+BUILD = "gb_0.11"
 T0 = time.time()
 
 
@@ -280,18 +280,25 @@ def drop_generic_tails(con):
     rows = con.execute("SELECT key, gid, lang FROM name WHERE key LIKE '% %'").fetchall()
     q = "SELECT 1 FROM name WHERE key = ? AND gid = ? LIMIT 1"
     cand, tail_places, tail_lang_places = [], {}, {}
+    keep_tail_count = {}  # gb_0.11: сколько русских/украинских/белорусских/основных названий кончается этим словом
     for key, gid, lang in rows:
         first, _, last = key.rpartition(" ")
         if not first or len(last) < 2:
             continue
+        if (lang or "") in _KEEP_TAIL_LANGS:
+            keep_tail_count[last] = keep_tail_count.get(last, 0) + 1
         if con.execute(q, (first, gid)).fetchone():
             cand.append((key, gid, last, lang or ""))
             tail_places.setdefault(last, set()).add(gid)
             tail_lang_places.setdefault((last, lang or ""), set()).add(gid)
     generic = {t for t, g in tail_places.items() if len(g) >= GENERIC_TAIL_MIN_PLACES}
     # хвосты, родовые и в русском, украинском, белорусском или основных названиях («район», «округ»)
-    majority = {t for (t, lg), g in tail_lang_places.items()
-                if lg in _KEEP_TAIL_LANGS and len(g) >= GENERIC_TAIL_MIN_PLACES}
+    # majority = {t for (t, lg), g in tail_lang_places.items()                    # до gb_0.11
+    #             if lg in _KEEP_TAIL_LANGS and len(g) >= GENERIC_TAIL_MIN_PLACES}
+    # gb_0.11: слово хвоста «своё» (русское и т.п.), если им кончаются 50+ названий на этих языках, — без
+    # условия «то же место называется и без хвоста»: «ленинский район» у районов Бишкека по-киргизски
+    # стоял рядом с «ленинский», и «район» считался хвостом меньшинства.
+    majority = {t for t, n in keep_tail_count.items() if n >= GENERIC_TAIL_MIN_PLACES}
     gone = 0
     # gb_0.9 (по повтору t13): «А Б» при «А» убирается только у кириллических названий на языках меньшинств.
     # Латиница остаётся («redwood city» — L0 узнаёт город по полному имени), русские, украинские, белорусские
