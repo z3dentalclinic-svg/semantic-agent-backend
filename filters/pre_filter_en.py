@@ -39,7 +39,8 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from wordfreq import zipf_frequency as zf
 
-PREFILTER_EN_BUILD = "pre_en_0.1"
+# PREFILTER_EN_BUILD = "pre_en_0.1"   # ← до 14.12.2026 19:18: без свёртки «ключ + наша буква» и без пометки
+PREFILTER_EN_BUILD = "pre_en_0.2"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -70,6 +71,14 @@ PREFILTER_EN_CHANGES = """
  6. Нет слов сида (R10): слово сида узнаётся и в другом региональном написании (tyre → tire, tires).
  7. Ключ класса C, возвращённый в цепь, получает стартовую оценку 0,5 (а не долю живых класса C ≈ 0):
     иначе возвращённые ключи (iphone repair 15 pro max screen) остаются спорными.
+ 8. (pre_en_0.2, решение Andrew 14.12.2026 19:18) Наша буква в конце ключа, для которой эхо не доказано:
+      а) если Google заменил слово сида другим словом (в ключе нет какого-то значимого слова сида) и в работе
+         есть такой же ключ без буквы — ключ сворачивается в него как дубль (правило R1):
+         «iphone battery replacement m» → «iphone battery replacement»;
+      б) остальные такие ключи не режутся, но «живыми» не называются: полоса «спорный» и пометка note
+         («iphone repair gili t», «…with mucinex d», «can you take advil e» — по данным прогона их не различить).
+    «Наша буква» — набрана нами не меньше чем в 98% источников ключа, не буква самого сида и не сочетание,
+    которое Google пишет сам. Новых запросов к Google правка не делает.
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -319,6 +328,7 @@ class PreFilterEN:
     COLLOC_MIN_SHARE = 0.10     # v1: …и это не меньше 10% ключей с таким сочетанием
     ECHO_DIVERSITY = 4          # v1: 4+ разных букв в одном месте рядом с одним словом — след перебора (для цифр не применяется)
     WORD_LETTER_ZIPF = 6.5      # одиночная буква — самостоятельное слово языка (a: 7,4; i: 7,1; остальные ≤ 5,9)
+    NOTE_OWN_LETTER = 'буква наша, эхо не доказано'   # v1 (pre_en_0.2): пометка ключа с нашей буквой в конце
     CURSOR_SPLITS_WORD = True   # v1: курсор внутри слова запроса делит его на два (i|phone → i, phone). False — не делит
     FORM_ENDINGS = ('s', 'es', 'ed', 'ing', 'er', 'ers')   # v1: окончания форм слова сида (грамматика, не список слов)
     FORM_ENDINGS_E = ('d', 'r', 'rs')                      # v1: …после конечной e (hire → hired, hirer)
@@ -1006,6 +1016,27 @@ class PreFilterEN:
                 return (i, c)
         return None
 
+    def own_last_letter(self, k: str, x: dict) -> bool:
+        """Последнее слово ключа — одиночная буква, набранная нами (не меньше чем в 98% источников), не буква
+        самого сида и не сочетание, которое Google пишет сам. Доказано ли эхо — здесь не проверяется."""
+        K = self._ktoks(k)
+        if len(K) < 3:
+            return False
+        i = len(K) - 1
+        c = self._one(K[i])
+        if not c or not c.isalpha():
+            return False
+        st = self._sym.get(k)
+        if st is None:
+            st = self._sym[k] = self._symbol_stats(K, x['queries'])
+        if i not in st:
+            return False
+        _c, n, typed, _here, _pure = st[i]
+        if n == 0 or typed / n < self.TYPED_MIN or self._seed_own(K, i, c):
+            return False
+        cs, _ds = self._slots(K, i)
+        return not any((sl, c) in self.COLLOC for sl in cs)
+
     def echo_symbol_v1(self, key: str, x: dict) -> bool:
         """R11: статистика пар архива + хотя бы один одиночный символ ключа — след нашего перебора."""
         K = self._ktoks(key)
@@ -1088,6 +1119,7 @@ class PreFilterEN:
             x['action'] = ''
             x['rule'] = ''
             x['twin'] = ''
+            x['note'] = ''
         st = collections.Counter()
 
         def work():
@@ -1209,6 +1241,19 @@ class PreFilterEN:
                 q = ' '.join(re.sub(r'[*]', ' ', self.example_query(x).lower()).split())
                 if k == q:
                     mark(k, 'брак', 'R13')
+        if v1:
+            # pre_en_0.2: наша буква в конце ключа, эхо не доказано (см. п. 8 в PREFILTER_EN_CHANGES)
+            own = [(k, x) for k, x in work() if self.own_last_letter(k, x)]
+            own_keys = {k for k, _x in own}
+            inwork = {k for k, x in R.items() if x['action'] == ''}
+            for k, x in own:
+                twin = ' '.join(k.split()[:-1])
+                if twin in inwork and twin not in own_keys and not self.all_content_present(k):
+                    mark(k, 'дубль', 'R1', twin)             # Google заменил слово сида, букву оставил; ключ без буквы есть
+                    st['R1 свёрнуто в ключ без буквы'] += 1
+                else:
+                    x['note'] = self.NOTE_OWN_LETTER
+                    st['пометка: буква наша'] += 1
         st['в работе'] = sum(1 for x in R.values() if x['action'] == '')
         self.stats['rules'] = dict(st)
         return R
@@ -1379,6 +1424,8 @@ class PreFilterEN:
             x['head'] = head.get(k, '')
             if x['action'] == '':
                 x['band'] = self.band(v)
+                if x.get('note') and x['band'] == 'живой':      # pre_en_0.2: ключ с пометкой «живым» не называется
+                    x['band'] = 'спорный'
                 bands[x['band']] += 1
                 mech[x['mech']] += 1
             else:

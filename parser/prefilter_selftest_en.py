@@ -67,6 +67,13 @@ CASES = [
    ('iphone repair price', [('iphone repair price', 19), ('iphone repair p', 15)], '', 'равен запросу, но пришёл и дополнением'),
    ('phone repair near me', [('phone repair n', 14)], 'R12', 'phone вместо iphone, набрано во всех источниках'),
    ('iphone repairs dublin', [('iphone repairs d', 16)], '', 'форма repairs'),
+   ('iphone battery replacement', [('iphone repair b', 15), ('iphone repair ba', 16)], '', 'ключ без буквы'),
+   ('iphone battery replacement m', [('iphone repair m', 15), ('iphone repa m', 13)], 'дубль R1', 'Google заменил repair, букву оставил; ключ без буквы есть'),
+   ('iphone repair gili t', [('iphone repair t ', 16)], '', 'буква наша, но слово перед ней вставил Google и сид цел — остаётся с пометкой'),
+ ]),
+ ('can you take ibuprofen', [
+   ('can you take ibuprofen with mucinex', [('can you take ibuprofen with m', 29)], '', 'ключ без буквы'),
+   ('can you take ibuprofen with mucinex d', [('can you take ibuprofen d', 24)], '', 'сид целый — не сворачивается, остаётся с пометкой'),
  ]),
 ]
 

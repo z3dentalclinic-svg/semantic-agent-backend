@@ -67,11 +67,12 @@ def run_file(parser: str, value: str) -> str:
 
 
 def digest(R: dict) -> str:
-    """Отпечаток итога (для сверки двух запусков на одних данных): ключ, вердикт, правило, двойник, класс, f, полоса."""
+    """Отпечаток итога (для сверки двух запусков на одних данных): ключ, вердикт, правило, двойник, класс, f, полоса, пометка."""
     h = hashlib.sha256()
     for k in sorted(R):
         x = R[k]
-        h.update(f"{k}\t{x['action']}\t{x['rule']}\t{x['twin']}\t{x.get('mech')}\t{x.get('f')}\t{x.get('band')}\n".encode('utf-8'))
+        # h.update(f"{k}\t{x['action']}\t{x['rule']}\t{x['twin']}\t{x.get('mech')}\t{x.get('f')}\t{x.get('band')}\n".encode('utf-8'))   # до pre_en_0.2 (без пометки)
+        h.update(f"{k}\t{x['action']}\t{x['rule']}\t{x['twin']}\t{x.get('mech')}\t{x.get('f')}\t{x.get('band')}\t{x.get('note') or ''}\n".encode('utf-8'))
     return h.hexdigest()
 
 
@@ -118,7 +119,7 @@ def main(argv=None) -> int:
             for k in sorted(R):
                 x = R[k]
                 f.write(json.dumps({'keyword': k, 'original': x.get('original'), 'action': x['action'], 'rule': x['rule'],
-                                    'twin': x['twin'], 'mech': x.get('mech'), 'f': x.get('f'), 'band': x.get('band'),
+                                    'twin': x['twin'], 'mech': x.get('mech'), 'f': x.get('f'), 'band': x.get('band'), 'note': x.get('note') or '',
                                     'head': x.get('head'), 'parsers': sorted(x['parsers']), 'n_sources': len(x['queries'])},
                                    ensure_ascii=False) + '\n')
         with open(os.path.join(a.out, 'summary.json'), 'w', encoding='utf-8') as f:
