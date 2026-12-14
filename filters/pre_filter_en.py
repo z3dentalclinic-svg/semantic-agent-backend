@@ -40,7 +40,8 @@ from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 from wordfreq import zipf_frequency as zf
 
 # PREFILTER_EN_BUILD = "pre_en_0.1"   # ← до 14.12.2026 19:18: без свёртки «ключ + наша буква» и без пометки
-PREFILTER_EN_BUILD = "pre_en_0.2"
+# PREFILTER_EN_BUILD = "pre_en_0.2"   # ← до 14.12.2026 19:56: без правил R14 и R15 (эхо слов сида)
+PREFILTER_EN_BUILD = "pre_en_0.3"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -79,6 +80,14 @@ PREFILTER_EN_CHANGES = """
          («iphone repair gili t», «…with mucinex d», «can you take advil e» — по данным прогона их не различить).
     «Наша буква» — набрана нами не меньше чем в 98% источников ключа, не буква самого сида и не сочетание,
     которое Google пишет сам. Новых запросов к Google правка не делает.
+ 9. (pre_en_0.3, решение Andrew 14.12.2026 19:56) Два правила из русского пре-фильтра, по смыслу — эхо слов сида:
+      R14 — хвост только из слов сида: сид стоит в ключе целиком, а всё остальное — слова самого сида
+            («iphone repair iphone», «rtx 3060 price price», «what is a heat pump heat pump»);
+      R15 — слово сида два раза подряд («iphone repair repair nyc», «what is a heat heat pump»).
+    Повтор другого слова не трогается: это бывают названия («iphone repair woy woy», «mumbai mumbai maharashtra»).
+    Русские правила «сид целиком два раза» и «слово из спецсимволов» не перенесены: на 12 сидах первое резало
+    настоящее название («iphone repair 4 less visalia formerly the iphone repair guy visalia»), второе — знаки
+    & и $ в настоящих названиях («mills & reeve solicitors london», «$50 iphone repair»).
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -367,6 +376,16 @@ class PreFilterEN:
         self.VARF: Set[str] = set()
         self._sw_exact: Dict[str, Set[str]] = {}
         self._whole: Set[str] = set(self.SW)
+        self._seed_set: Set[str] = set(self.SW)                      # pre_en_0.3: слова сида (R14, R15)
+        self._seed_rx = re.compile(r'(?<![a-z0-9])' + re.escape(' '.join(self.SW)) + r'(?![a-z0-9])')
+        self._seed_run: Dict[str, int] = {}                          # сколько раз подряд слово стоит в самом сиде
+        _i = 0
+        while _i < len(self.SW):
+            _j = _i
+            while _j + 1 < len(self.SW) and self.SW[_j + 1] == self.SW[_i]:
+                _j += 1
+            self._seed_run[self.SW[_i]] = max(self._seed_run.get(self.SW[_i], 1), _j - _i + 1)
+            _i = _j + 1
         self._sym: Dict[str, Dict[int, tuple]] = {}
         self.COLLOC: Set[tuple] = set()
         self.DIV: Dict[tuple, int] = {}
@@ -1016,6 +1035,35 @@ class PreFilterEN:
                 return (i, c)
         return None
 
+    def seed_tail_echo(self, k: str) -> bool:
+        """R14: сид стоит в ключе целиком, а остальное (хвост) — только слова самого сида."""
+        m = self._seed_rx.search(k)
+        if not m:
+            return False
+        tail = (k[:m.start()] + ' ' + k[m.end():]).split()
+        return bool(tail) and all(w in self._seed_set for w in tail)
+
+    def seed_word_repeat(self, k: str) -> Optional[str]:
+        """R15: слово сида стоит в ключе подряд больше раз, чем в самом сиде. → ключ без лишних повторов, иначе None.
+        Сид, в котором слово само идёт дважды (bora bora hotels), повтором не считается."""
+        t = k.split()
+        out: List[str] = []
+        hit = False
+        i = 0
+        while i < len(t):
+            j = i
+            while j + 1 < len(t) and t[j + 1] == t[i]:
+                j += 1
+            run, w = j - i + 1, t[i]
+            keep = self._seed_run.get(w, 1)
+            if run >= 2 and run > keep and w in self._seed_set and len(w) > 1 and re.search(r'[a-z]', w):
+                hit = True
+                out.extend([w] * keep)
+            else:
+                out.extend(t[i:j + 1])
+            i = j + 1
+        return ' '.join(out) if hit else None
+
     def own_last_letter(self, k: str, x: dict) -> bool:
         """Последнее слово ключа — одиночная буква, набранная нами (не меньше чем в 98% источников), не буква
         самого сида и не сочетание, которое Google пишет сам. Доказано ли эхо — здесь не проверяется."""
@@ -1241,6 +1289,22 @@ class PreFilterEN:
                 q = ' '.join(re.sub(r'[*]', ' ', self.example_query(x).lower()).split())
                 if k == q:
                     mark(k, 'брак', 'R13')
+        if v1:
+            # pre_en_0.3: эхо слов сида (см. п. 9 в PREFILTER_EN_CHANGES)
+            seed_key = ' '.join(self.SW)
+            for k, _x in work():
+                if self.seed_tail_echo(k):                    # R14: хвост только из слов сида
+                    if seed_key in allk and seed_key != k:
+                        mark(k, 'дубль', 'R14', seed_key)
+                    else:
+                        mark(k, 'брак', 'R14')
+            for k, _x in work():
+                tw = self.seed_word_repeat(k)                 # R15: слово сида два раза подряд
+                if tw is not None:
+                    if tw in allk and tw != k:
+                        mark(k, 'дубль', 'R15', tw)
+                    else:
+                        mark(k, 'брак', 'R15')
         if v1:
             # pre_en_0.2: наша буква в конце ключа, эхо не доказано (см. п. 8 в PREFILTER_EN_CHANGES)
             own = [(k, x) for k, x in work() if self.own_last_letter(k, x)]

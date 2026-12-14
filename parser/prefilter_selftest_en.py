@@ -70,6 +70,15 @@ CASES = [
    ('iphone battery replacement', [('iphone repair b', 15), ('iphone repair ba', 16)], '', 'ключ без буквы'),
    ('iphone battery replacement m', [('iphone repair m', 15), ('iphone repa m', 13)], 'дубль R1', 'Google заменил repair, букву оставил; ключ без буквы есть'),
    ('iphone repair gili t', [('iphone repair t ', 16)], '', 'буква наша, но слово перед ней вставил Google и сид цел — остаётся с пометкой'),
+   ('iphone repair iphone', [('iphone repair i', 15)], 'дубль R14', 'хвост только из слов сида'),
+   ('repair iphone repair', [('r iphone repair', 1)], 'дубль R14', 'хвост только из слов сида, слово перед сидом'),
+   ('iphone repair repair nyc', [('iphone repair n', 15)], 'брак R15', 'слово сида два раза подряд'),
+   ('iphone repair woy woy', [('iphone repair w', 15)], '', 'повтор другого слова — название места, остаётся'),
+   ('iphone repair 4 less visalia formerly the iphone repair guy visalia', [('iphone repair v', 15)], '', 'сид два раза, но это название — остаётся'),
+ ]),
+ ('what is a heat pump', [
+   ('what is a heat heat pump', [('what is a heat h pump', 16)], 'дубль R15', 'слово сида два раза подряд, ключ без повтора — сам сид'),
+   ('what is a heat pump heat pump', [('what is a heat pump h', 21)], 'дубль R14', 'хвост только из слов сида'),
  ]),
  ('can you take ibuprofen', [
    ('can you take ibuprofen with mucinex', [('can you take ibuprofen with m', 29)], '', 'ключ без буквы'),
