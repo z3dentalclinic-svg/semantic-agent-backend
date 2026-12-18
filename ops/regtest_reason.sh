@@ -63,6 +63,6 @@ for i in range(0, len(p64), 3000):
 print("ENC-END")
 PY_EOF
 TAG=$(for t in $(ls -d $D/rp* 2>/dev/null | sed 's#.*/##' | sort -V); do
-  grep -q '"state": "finished"' "$D/$t/_status.json" 2>/dev/null && echo "$t"; done | tail -1)
+  if grep -q '"state": "finished"' "$D/$t/_status.json" 2>/dev/null; then echo "$t"; fi; done | tail -1)
 [ -n "$TAG" ] || { echo "нет завершённых повторов"; exit 0; }
 /usr/bin/python3 "$W/rs.py" "$D" "$TAG" "$REASON" "$W/ws_pub.pem"
