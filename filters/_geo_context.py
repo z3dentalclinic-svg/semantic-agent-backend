@@ -204,7 +204,10 @@ def direction_positions(words, morph) -> set:
             # Второе слово — часть того же названия, только если первое — прилагательное («в нижний новгород»,
             # «в великий новгород») или неизменяемое («в нью йорк»): иначе «аккумулятор на скутер бишкек» делал
             # «бишкек» направлением.
-            if nxt and _compound_head(words[i], morph) and _word_in_case(nxt, want, morph, fixd_ok=_fx):
+            # «из аэропорта тбилиси», «из центра москвы»: после «из/от/до» место в родительном за словом — тоже
+            # откуда/докуда (родительное определение), голова может быть и существительным
+            if nxt and (_compound_head(words[i], morph) or want == 'gent') \
+                    and _word_in_case(nxt, want, morph, fixd_ok=_fx):
                 out.add(i + 1)
     return out
 
