@@ -100,18 +100,17 @@ for job in jobs:
         continue
     ra, da = find_run(A_TAG, job)
     rb, dbb = find_run(B_TAG, job)
-    if da:
-        tot["A"]["V"] += len(da.get("keywords") or [])
-        tot["A"]["jobs"] += 1
-    if dbb:
-        tot["B"]["V"] += len(dbb.get("keywords") or [])
-        tot["B"]["jobs"] += 1
     if not (da and dbb):
         missing.append(job["id"])
         continue
     if ((da.get("l3_stats") or {}).get("l3_error") or 0) > 0 or ((dbb.get("l3_stats") or {}).get("l3_error") or 0) > 0:
         l3_bad.append(job["id"])
         continue
+    # итоги VALID — только по сравниваемым заданиям (оба прогона есть, L3 без ошибок)
+    tot["A"]["V"] += len(da.get("keywords") or [])
+    tot["A"]["jobs"] += 1
+    tot["B"]["V"] += len(dbb.get("keywords") or [])
+    tot["B"]["jobs"] += 1
     xa, xb = decisions(da), decisions(dbb)
     for kw in xa.keys() & xb.keys():
         n_common += 1
