@@ -104,3 +104,81 @@ def is_complex_name_context(raw_word, word_positions, words):
     if pos >= 2 and words[pos - 2].isdigit():
         return False
     return True
+
+
+# ═══════════════════════════════════════════════════════════════════
+# С5 (решение Andrew 2026-12-18): международные запросы — направление.
+# Слово стоит как НАПРАВЛЕНИЕ, если перед ним «в/во/на/через» и оно в винительном падеже («авиабилеты в москву»,
+# «посылки в украину», «на кипр») или «из/изо/с/со/от/до» и оно в родительном («перевозки из москвы», «до киева»).
+# Место в такой позиции — откуда или куда, а не где нужна услуга: гео-фильтры его не режут, решают L1.5–L3.
+# Неизменяемое название после предлога («в баку», «из тбилиси») — падеж не различить, считается направлением.
+# «В москве», «в германии» — предложный падеж: место услуги, не направление, режется как раньше.
+# Название из двух слов после предлога («в нижний новгород», «из нью йорка») покрывается целиком: следующее
+# слово в том же падеже тоже считается направлением.
+# Откат всего С5: переменная окружения C5_OFF=1.
+# ═══════════════════════════════════════════════════════════════════
+import os as _os
+import re as _re
+
+DIRECTION_ACC_PREPS = frozenset({'в', 'во', 'на', 'через'})
+DIRECTION_GEN_PREPS = frozenset({'из', 'изо', 'с', 'со', 'от', 'до'})
+_CYR_RU = _re.compile(r'[а-яё]')
+
+
+def c5_on() -> bool:
+    return _os.environ.get("C5_OFF", "").strip() != "1"
+
+
+def _parses(word, morph):
+    if not word or len(word) < 2 or not _CYR_RU.search(word) or morph is None:
+        return []
+    try:
+        return [p for p in morph.parse(word)
+                if p.tag.POS not in ('PREP', 'CONJ', 'PRCL', 'INTJ', 'VERB', 'INFN', 'GRND', 'PRTS')]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _word_in_case(word, want, morph) -> bool:
+    """Слово в падеже want ('accs' | 'gent') или неизменяемое (Fixd). Для винительного — только если у слова
+    нет разбора в предложном: «германии» (предложный ед. ч.) совпадает с винительным мн. ч., но после «в»
+    это место, а не направление."""
+    ps = _parses(word, morph)
+    if not ps:
+        return False
+    if any('Fixd' in p.tag for p in ps):
+        return True
+    if want == 'accs' and any(p.tag.case in ('loct', 'loc2') for p in ps):
+        return False
+    return any(p.tag.case == want for p in ps)
+
+
+def _locative_only(word, morph) -> bool:
+    ps = _parses(word, morph)
+    return bool(ps) and any(p.tag.case in ('loct', 'loc2') for p in ps) and not any(
+        p.tag.case == 'accs' or 'Fixd' in p.tag for p in ps)
+
+
+def direction_positions(words, morph) -> set:
+    """Индексы слов списка words, стоящих как направление (С5). Пустое множество при C5_OFF=1."""
+    out = set()
+    if not c5_on() or morph is None:
+        return out
+    preps = DIRECTION_ACC_PREPS | DIRECTION_GEN_PREPS
+    for i in range(1, len(words)):
+        prep = words[i - 1]
+        if prep in DIRECTION_ACC_PREPS:
+            want = 'accs'
+        elif prep in DIRECTION_GEN_PREPS:
+            want = 'gent'
+        else:
+            continue
+        nxt = words[i + 1] if i + 1 < len(words) and words[i + 1] not in preps else ''
+        # «на иссык куле», «в нижнем новгороде»: падеж составного названия виден по второму слову
+        if want == 'accs' and nxt and _locative_only(nxt, morph):
+            continue
+        if _word_in_case(words[i], want, morph):
+            out.add(i)
+            if nxt and _word_in_case(nxt, want, morph):
+                out.add(i + 1)
+    return out

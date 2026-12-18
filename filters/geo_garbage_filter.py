@@ -46,6 +46,8 @@ import sqlite3
 from filters._geo_context import (
     is_street_name_context as _g_is_street,
     is_complex_name_context as _g_is_complex,
+    direction_positions as _c5_direction_positions,  # С5 шаг 1 (2026-12-18)
+    c5_on as _c5_on,
 )
 from typing import Dict, Set, List, Tuple
 
@@ -205,7 +207,12 @@ def _pick_geo_source():
     # городом («доставка цветов ереван москва» — вопрос С5) и родной город района-сида («купить квартиру
     # в арабкире» → «ереван»). До решения по С5 и районам geo_garbage читает старую geo.sqlite.
     # Включить общую базу: GEOBASE_GARBAGE=1.
-    if os.environ.get("GEOBASE_GARBAGE", "").strip() != "1":
+    # if os.environ.get("GEOBASE_GARBAGE", "").strip() != "1":   # до С5 шаг 1
+    #     return "/var/data/geo.sqlite", (_GEO_FROM_OLD,)
+    # С5 шаг 1 (2026-12-18, Andrew «да» на пакет С5): общая база — по умолчанию. Маршруты и запросы с чужим
+    # городом разбирает правило С5 (ниже, в filter_geo_garbage), город района-сида считается своим.
+    # Старая geo.sqlite: GEOBASE_GARBAGE=0.
+    if os.environ.get("GEOBASE_GARBAGE", "").strip() == "0":
         return "/var/data/geo.sqlite", (_GEO_FROM_OLD,)
     try:
         from geo import geobase as _gb5
@@ -235,9 +242,15 @@ _GEO_SQLITE_WARNED = False
 # _OBLAST_ADJ_SUFFIXES = ['ская', 'ський', 'ська', 'ский', 'ской', 'ском',
 #                         'скую', 'ское', 'кая', 'кий', 'кой']   # до go_0.1
 # go_0.1 (2026-12-13, П6): + формы с -ин- («алматинская» ← Алматы, «читинская» ← Чита)
+# _OBLAST_ADJ_SUFFIXES = ['ская', 'ський', 'ська', 'ский', 'ской', 'ском',          # до С5 шаг 1
+#                         'скую', 'ское', 'кая', 'кий', 'кой',
+#                         'инская', 'инский', 'инской', 'инском', 'инскую', 'инское']
+# С5 шаг 1 (2026-12-18): + дательный, родительный и творительный падежи («по минскому району», «минского
+# района», «минским районом») — без них район города сида не узнавался и ключ резался «нет гео сида».
 _OBLAST_ADJ_SUFFIXES = ['ская', 'ський', 'ська', 'ский', 'ской', 'ском',
                         'скую', 'ское', 'кая', 'кий', 'кой',
-                        'инская', 'инский', 'инской', 'инском', 'инскую', 'инское']
+                        'инская', 'инский', 'инской', 'инском', 'инскую', 'инское',
+                        'скому', 'ского', 'ским', 'ских', 'инскому', 'инского', 'инским', 'инских']
 _OBLAST_CITY_SUFFIXES = ['', 'а', 'я', 'ск', 'к', 'ь', 'ье', 'е', 'о',
                          'ів', 'ва', 'сса', 'са', 'ы', 'і', 'и']
 
@@ -1055,6 +1068,66 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         logger.info(f"[GEO_WHITE_LIST] seed_cities={seed_cities} canonicals={seed_canonicals} "
                     f"countries={sorted(seed_country_codes)} → {len(allowed_districts)} allowed districts")
 
+    # С5 шаг 1 (2026-12-18, район-сид): район в сиде («купить квартиру в арабкире») — его город свой.
+    # На общей базе «ереван» в ключе считался вторым городом («2+ города: ['ереван']») и «гео сида» не давал.
+    # Город района — из таблицы районов базы, если такой район есть в стране прогона и название не общее
+    # (не 3+ городов / 2+ стран). Без базы — пара «район → город» из districts.json своей страны.
+    _seed_home_canon: Set[str] = set()
+    if _c5_on():
+        for _sw, _swn in zip(seed_words, seed_words_normalized):
+            for _dn in dict.fromkeys((_sw, _swn)):
+                _homes: Set[str] = set()
+                if _gd_districts is not None and _gd_districts.source() == "geobase":
+                    if _gd_districts.is_own(_dn, target_country) and not _gd_districts.is_generic(_dn):
+                        _homes = {CITY_CANONICAL_MAP.get(c, c) for c in _gd_districts.cities(_dn)}
+                elif (DISTRICT_TO_CANONICAL.get(_dn)
+                      and _DISTRICT_TO_COUNTRY.get(_dn, '') == target_country.lower()):
+                    _homes = {DISTRICT_TO_CANONICAL[_dn]}
+                if _homes:
+                    _seed_home_canon |= _homes
+                    break
+        if _seed_home_canon:
+            logger.info(f"[GEO_WHITE_LIST] С5: город района сида {sorted(_seed_home_canon)} — свой")
+
+    def _is_home_city(_w: str, _wn: str) -> bool:
+        return bool(_seed_home_canon) and (CITY_CANONICAL_MAP.get(_w, _w) in _seed_home_canon
+                                           or CITY_CANONICAL_MAP.get(_wn, _wn) in _seed_home_canon)
+
+    def _kw_has_seed_geo(_clean_words, _clean_norm, _bigrams) -> bool:
+        """Есть ли в ключе гео сида (те же правила, что у ПРОВЕРКИ 7; вынесено для С5)."""
+        _cw = set(_clean_words) | set(_clean_norm)
+        # 1) любой город сида в любом падеже
+        if any(sc in _cw for sc in seed_cities) or any(scn in _cw for scn in seed_cities_norm):
+            return True
+        # 2) составной город сида как биграма
+        if any(sc in _bigrams for sc in seed_cities):
+            return True
+        # 3) разрешённый район любого города сида
+        if allowed_districts and (any(w in allowed_districts for w in _clean_words)
+                                  or any(w in allowed_districts for w in _clean_norm)):
+            return True
+        # 4) страна любого города сида
+        if seed_country_codes:
+            for _rw, _wn in zip(_clean_words, _clean_norm):
+                _ent = all_geo_entities.get(_rw) or all_geo_entities.get(_wn)
+                if _ent and _ent[1] == 'country' and _ent[0].upper() in seed_country_codes:
+                    return True
+        # 5) область, названная по городу сида
+        for _rw in _clean_words:
+            if _is_region_style(_rw):
+                _own_rc = _resolve_oblast_adjective(_rw, all_geo_entities)
+                if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
+                    return True
+        # 6) С5 шаг 1: город района-сида
+        if any(_is_home_city(_rw, _wn) for _rw, _wn in zip(_clean_words, _clean_norm)):
+            return True
+        # 7) С5 шаг 1: город сида в другом написании («yerevan» при «ереван»)
+        if _c5_on() and seed_canonicals and any(
+                CITY_CANONICAL_MAP.get(_rw, '') in seed_canonicals or CITY_CANONICAL_MAP.get(_wn, '') in seed_canonicals
+                for _rw, _wn in zip(_clean_words, _clean_norm)):
+            return True
+        return False
+
     # Совместимость со старыми ветками (основной = первый город)
     seed_canonical = CITY_CANONICAL_MAP.get(seed_city, seed_city) if seed_city else None
     seed_city_norm = _normalize_token(seed_city) if seed_city else None
@@ -1116,6 +1189,13 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             if w not in _NORMALIZE_CACHE:
                 _NORMALIZE_CACHE[w] = _normalize_token(w)
             clean_words_normalized.append(_NORMALIZE_CACHE[w])
+
+        # С5 шаг 1 (2026-12-18): позиции слов-направлений («в москву», «из еревана») и есть ли в ключе гео сида.
+        # Чужое место при гео сида или как направление не режется — решает L3 (правило С5, решение Andrew).
+        _c5_dir = _c5_direction_positions(words, _morph_geox) if seed_city else set()
+        _c5_has_seed_geo = (_c5_on() and bool(seed_city)
+                            and _kw_has_seed_geo(clean_words, clean_words_normalized, query_bigrams))
+        _city_raw: Dict[str, str] = {}   # С5: город (как найден) → слово ключа, для позиции направления
         
         # ═══════════════════════════════════════════════════════════
         # ПРОВЕРКА 1: Оккупированные территории (блокируем ВСЕГДА!)
@@ -1319,6 +1399,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                                 continue  # мелкий город без гео-предлога → пропускаем
 
                             cities_in_query.add(check_word)
+                            _city_raw.setdefault(check_word, raw_word)  # С5 шаг 1
                             break
             
             # Проверяем биграмы: "сан франциско", "нью йорк", "львовская область"
@@ -1344,6 +1425,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                             if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
                                 continue
                         cities_in_query.add(bigram)
+                        _city_raw.setdefault(bigram, bigram.split()[0])  # С5 шаг 1
             
             # П4: логика зависит от наличия города в seed
             if len(cities_in_query) > 0:
@@ -1354,6 +1436,24 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     c for c in cities_in_query
                     if _normalize_token(c) not in seed_cities_norm
                 }
+                # С5 шаг 1: город района-сида — свой («купить квартиру в арабкире ереван»)
+                if _seed_home_canon:
+                    other_cities = {c for c in other_cities if not _is_home_city(c, _normalize_token(c))}
+                # С5 шаг 1: тот же город сида в другом написании («доставка цветов yerevan» при сиде «… ереван»)
+                if other_cities and _c5_on():
+                    other_cities = {c for c in other_cities
+                                    if CITY_CANONICAL_MAP.get(c, c) not in seed_canonicals
+                                    and CITY_CANONICAL_MAP.get(_normalize_token(c), '') not in seed_canonicals}
+                # С5 шаг 1 (решение Andrew): чужой город — не из страны прогона и не из стран городов сида —
+                # не режется, если в ключе есть гео сида («доставка цветов ереван москва») или город стоит как
+                # направление («из еревана в москву»): решает L3. Другой город своей страны режется, как раньше.
+                if other_cities and _c5_on():
+                    _c5_own_cc = {target_country_upper} | seed_country_codes
+                    other_cities = {
+                        c for c in other_cities
+                        if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc
+                        or not (_c5_has_seed_geo or _word_positions.get(_city_raw.get(c, c), -1) in _c5_dir)
+                    }
                 if other_cities:
                     if seed_city:
                         # seed С городом → любой ДРУГОЙ город = BLOCK (включая UA)
@@ -1413,6 +1513,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     # G3: страна ЛЮБОГО города сида → разрешить (англия при лондон;
                     # БАГ 1: при составном сиде — страны всех seed_cities)
                     if entity_country.upper() in seed_country_codes:
+                        continue
+                    # С5 шаг 1: чужая страна при гео сида в ключе («доставка цветов ереван россия») — решает L3
+                    if _c5_has_seed_geo:
                         continue
                     # Предлог перед страной → контекст доставки/покупки → разрешить
                     # "из польши", "в германии", "до франции"
@@ -1495,6 +1598,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     )
                     if _dist_country.lower() == target_country.lower():
                         continue  # отечественный район другого города → не блокируем
+                    # С5 шаг 1: чужой район при гео сида в ключе или как направление — решает L3
+                    if _c5_has_seed_geo or _word_positions.get(raw_word, -1) in _c5_dir:
+                        continue
                     has_wrong_district = True
                     stats['blocked_wrong_district'] += 1
                     _wrong_district_word = raw_word
@@ -1537,6 +1643,14 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 c for c in cities_in_query_oblast
                 if _normalize_token(c) not in seed_cities_norm
             }
+            # С5 шаг 1: область города чужой страны при гео сида в ключе — решает L3; область другого города
+            # своей страны режется, как раньше
+            if other_cities_oblast and _c5_has_seed_geo:
+                _c5_own_cc5 = {target_country_upper} | seed_country_codes
+                other_cities_oblast = {
+                    c for c in other_cities_oblast
+                    if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc5
+                }
             if other_cities_oblast:
                 if seed_city:
                     stats['blocked_wrong_oblast'] += 1
@@ -1607,6 +1721,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 # БАГ 1: при составном сиде — страны всех seed_cities)
                 if dist_country.upper() in seed_country_codes:
                     continue
+                # С5 шаг 1: чужой район/регион при гео сида в ключе или как направление — решает L3
+                if _c5_has_seed_geo or _word_positions.get(raw_word, -1) in _c5_dir:
+                    continue
 
                 has_foreign_geox = True
                 _geox_word = raw_word
@@ -1631,37 +1748,40 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         # GREY_SOFT для "батарея/акб на скутер" не затрагивается.
         # ═══════════════════════════════════════════════════════════
 
+        # до С5 шаг 1 — те же правила, теперь в _kw_has_seed_geo (+ город района-сида):
+        # if seed_city:
+        #     _has_seed_geo = False
+        #     _cw_set = set(clean_words) | set(clean_words_normalized)
+        #     # 1) ЛЮБОЙ город сида в любом падеже (raw или нормализованный)
+        #     #    БАГ 1: проверяем весь seed_cities, не первый
+        #     if (any(sc in _cw_set for sc in seed_cities)
+        #             or any(scn in _cw_set for scn in seed_cities_norm)):
+        #         _has_seed_geo = True
+        #     # 2) составной город сида как биграма ("нью йорк")
+        #     elif any(sc in query_bigrams for sc in seed_cities):
+        #         _has_seed_geo = True
+        #     # 3) разрешённый район любого города сида (allowed_districts — объединение)
+        #     elif allowed_districts and (
+        #             any(w in allowed_districts for w in clean_words)
+        #             or any(w in allowed_districts for w in clean_words_normalized)):
+        #         _has_seed_geo = True
+        #     # 4) страна любого города сида (англия при лондон=GB) — raw и normalized
+        #     elif seed_country_codes:
+        #         for _rw, _wn in zip(clean_words, clean_words_normalized):
+        #             _ent = all_geo_entities.get(_rw) or all_geo_entities.get(_wn)
+        #             if _ent and _ent[1] == 'country' and _ent[0].upper() in seed_country_codes:
+        #                 _has_seed_geo = True
+        #                 break
+        #     # 5) go_0.1 (П6): область, названная по городу сида («алматинская» при «алматы»)
+        #     if not _has_seed_geo:
+        #         for _rw in clean_words:
+        #             if _is_region_style(_rw):
+        #                 _own_rc = _resolve_oblast_adjective(_rw, all_geo_entities)
+        #                 if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
+        #                     _has_seed_geo = True
+        #                     break
         if seed_city:
-            _has_seed_geo = False
-            _cw_set = set(clean_words) | set(clean_words_normalized)
-            # 1) ЛЮБОЙ город сида в любом падеже (raw или нормализованный)
-            #    БАГ 1: проверяем весь seed_cities, не первый
-            if (any(sc in _cw_set for sc in seed_cities)
-                    or any(scn in _cw_set for scn in seed_cities_norm)):
-                _has_seed_geo = True
-            # 2) составной город сида как биграма ("нью йорк")
-            elif any(sc in query_bigrams for sc in seed_cities):
-                _has_seed_geo = True
-            # 3) разрешённый район любого города сида (allowed_districts — объединение)
-            elif allowed_districts and (
-                    any(w in allowed_districts for w in clean_words)
-                    or any(w in allowed_districts for w in clean_words_normalized)):
-                _has_seed_geo = True
-            # 4) страна любого города сида (англия при лондон=GB) — raw и normalized
-            elif seed_country_codes:
-                for _rw, _wn in zip(clean_words, clean_words_normalized):
-                    _ent = all_geo_entities.get(_rw) or all_geo_entities.get(_wn)
-                    if _ent and _ent[1] == 'country' and _ent[0].upper() in seed_country_codes:
-                        _has_seed_geo = True
-                        break
-            # 5) go_0.1 (П6): область, названная по городу сида («алматинская» при «алматы»)
-            if not _has_seed_geo:
-                for _rw in clean_words:
-                    if _is_region_style(_rw):
-                        _own_rc = _resolve_oblast_adjective(_rw, all_geo_entities)
-                        if _own_rc and _normalize_token(_own_rc) in seed_cities_norm:
-                            _has_seed_geo = True
-                            break
+            _has_seed_geo = _kw_has_seed_geo(clean_words, clean_words_normalized, query_bigrams)
 
             if not _has_seed_geo:
                 stats['blocked_no_geo'] += 1
