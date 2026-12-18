@@ -732,6 +732,10 @@ class BatchPostFilter:
                 return True
             if country_l.upper() == (_FD_COUNTRIES.get(_w) or ''):
                 return True
+            # свой район с собственным названием («арабкир» в AM): общие названия («центральный») не считаются
+            if (_gd_districts is not None and _gd_districts.source() == "geobase"
+                    and _gd_districts.is_own(_w, country_l) and not _gd_districts.is_generic(_w)):
+                return True
         return any(self._find_in_country(_w, country) for _w in words_set)
 
     def _has_seed_cores(self, keyword: str, seed: str) -> bool:
