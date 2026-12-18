@@ -89,6 +89,7 @@ def decisions(d):
 
 
 tot = {"A": {"V": 0, "jobs": 0}, "B": {"V": 0, "jobs": 0}}
+l3_bad = []   # задания, где L3 вернул ошибки (например, кончились кредиты API) — из сравнения исключаются
 cats = {"cut": {}, "pass": {}}
 by_cc = {}
 lines = []
@@ -108,6 +109,9 @@ for job in jobs:
     if not (da and dbb):
         missing.append(job["id"])
         continue
+    if ((da.get("l3_stats") or {}).get("l3_error") or 0) > 0 or ((dbb.get("l3_stats") or {}).get("l3_error") or 0) > 0:
+        l3_bad.append(job["id"])
+        continue
     xa, xb = decisions(da), decisions(dbb)
     for kw in xa.keys() & xb.keys():
         n_common += 1
@@ -124,6 +128,7 @@ for job in jobs:
         lines.append(f"{cat} | {job['id']} | {kw} | {x[0]}:{x[1]} → {y[0]}:{y[1]}")
 print(f"{A_TAG}: заданий {tot['A']['jobs']}, VALID всего {tot['A']['V']}")
 print(f"{B_TAG}: заданий {tot['B']['jobs']}, VALID всего {tot['B']['V']}")
+print(f"исключено заданий с ошибками L3: {len(l3_bad)}")
 print(f"общих ключей {n_common}; стали VALID {sum(cats['pass'].values())}, перестали {sum(cats['cut'].values())}; "
       f"нет пары: {len(missing)} {missing[:12]}")
 for cat, fs in cats.items():
