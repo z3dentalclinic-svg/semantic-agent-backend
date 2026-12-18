@@ -72,9 +72,14 @@ if "geo" in stages:
         for k in kws:
             print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?"))))
 if "bpf" in stages:
-    from filters.batch_post_filter import BatchPostFilter
     t1 = time.time()
-    B = BatchPostFilter()
+    from geo import generate_geo_blacklist_full
+    from config import FORBIDDEN_GEO
+    from filters import BatchPostFilter, DISTRICTS_EXTENDED
+    from filters.geo_garbage_filter import _GEO_POPULATION_CACHE
+    B = BatchPostFilter(all_cities_global=generate_geo_blacklist_full(), forbidden_geo=FORBIDDEN_GEO,
+                        districts=DISTRICTS_EXTENDED, population_threshold=5000,
+                        population_cache=_GEO_POPULATION_CACHE)
     print("bpf: загрузка", round(time.time() - t1, 1), "с")
     for seed, cc, kws in CASES:
         r = B.filter_batch(list(kws), seed, cc, "ru")
