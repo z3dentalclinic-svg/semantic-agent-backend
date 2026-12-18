@@ -1183,6 +1183,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     # ═══════════════════════════════════════════════════════════════
     
     unique_keywords = []
+    _c5_intl_keys: Set[str] = set()   # С5 шаг 4: метка для L0
     blocked_reasons: dict = data.setdefault("_blocked_reasons", {})
     stats = {
         'total': len(data["keywords"]),
@@ -1241,6 +1242,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         _c5_has_seed_geo = (_c5_on() and bool(seed_city)
                             and _kw_has_seed_geo(clean_words, clean_words_normalized, query_bigrams))
         _city_raw: Dict[str, str] = {}   # С5: город (как найден) → слово ключа, для позиции направления
+        _c5_intl_hit = False   # С5 шаг 4: чужое место пропущено по правилу С5 → метка для L0 (решает L3)
         
         # ═══════════════════════════════════════════════════════════
         # ПРОВЕРКА 1: Оккупированные территории (блокируем ВСЕГДА!)
@@ -1503,11 +1505,14 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 # направление («из еревана в москву»): решает L3. Другой город своей страны режется, как раньше.
                 if other_cities and _c5_on():
                     _c5_own_cc = {target_country_upper} | seed_country_codes
+                    _c5_before = len(other_cities)
                     other_cities = {
                         c for c in other_cities
                         if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc
                         or not (_c5_has_seed_geo or _word_positions.get(_city_raw.get(c, c), -1) in _c5_dir)
                     }
+                    if len(other_cities) < _c5_before:
+                        _c5_intl_hit = True
                 if other_cities:
                     if seed_city:
                         # seed С городом → любой ДРУГОЙ город = BLOCK (включая UA)
@@ -1570,6 +1575,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                         continue
                     # С5 шаг 1: чужая страна при гео сида в ключе («доставка цветов ереван россия») — решает L3
                     if _c5_has_seed_geo:
+                        _c5_intl_hit = True
                         continue
                     # Предлог перед страной → контекст доставки/покупки → разрешить
                     # "из польши", "в германии", "до франции"
@@ -1654,6 +1660,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                         continue  # отечественный район другого города → не блокируем
                     # С5 шаг 1: чужой район при гео сида в ключе или как направление — решает L3
                     if _c5_has_seed_geo or _word_positions.get(raw_word, -1) in _c5_dir:
+                        _c5_intl_hit = True
                         continue
                     has_wrong_district = True
                     stats['blocked_wrong_district'] += 1
@@ -1701,10 +1708,13 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             # своей страны режется, как раньше
             if other_cities_oblast and _c5_has_seed_geo:
                 _c5_own_cc5 = {target_country_upper} | seed_country_codes
+                _c5_before5 = len(other_cities_oblast)
                 other_cities_oblast = {
                     c for c in other_cities_oblast
                     if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc5
                 }
+                if len(other_cities_oblast) < _c5_before5:
+                    _c5_intl_hit = True
             if other_cities_oblast:
                 if seed_city:
                     stats['blocked_wrong_oblast'] += 1
@@ -1777,6 +1787,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     continue
                 # С5 шаг 1: чужой район/регион при гео сида в ключе или как направление — решает L3
                 if _c5_has_seed_geo or _word_positions.get(raw_word, -1) in _c5_dir:
+                    _c5_intl_hit = True
                     continue
 
                 has_foreign_geox = True
@@ -1848,9 +1859,13 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         
         unique_keywords.append(item)
         stats['allowed'] += 1
+        if _c5_intl_hit:   # С5 шаг 4
+            _c5_intl_keys.add(query_lower.strip())
     
     # Обновляем данные
     data["keywords"] = unique_keywords
+    # С5 шаг 4: ключи с чужим местом, пропущенные по правилу С5 (гео сида рядом или направление) → L0 не даёт VALID
+    data["_c5_intl_keywords"] = sorted(_c5_intl_keys)
     
     if "total_count" in data:
         data["total_count"] = len(unique_keywords)

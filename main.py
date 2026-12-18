@@ -1514,7 +1514,10 @@ def apply_filters_traced(result: dict, seed: str, country: str,
             brand_db=BRAND_DB,
             retailer_db=RETAILER_DB,
             own_geo_keywords=_bpf_own_geo,
-            c5_intl_keywords=_bpf_c5_intl,   # С5 шаг 4
+            # c5_intl_keywords=_bpf_c5_intl,   # С5 шаг 4 (1-я редакция: только метка батч-фильтра)
+            # С5 шаг 4: и метка geo_garbage — он пропускает «гео сида + чужое место», а батч-фильтр такие ключи
+            # (с городом сида) дальше не проверяет
+            c5_intl_keywords=(_bpf_c5_intl | set(result.get("_c5_intl_keywords") or [])),
         )
         _timings["l0_filter"] = round(time.time() - _t0, 4)
         
