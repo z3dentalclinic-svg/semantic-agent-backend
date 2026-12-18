@@ -3,7 +3,7 @@
 # и ключи с причиной REASON — только зашифрованными открытым ключом рабочей сессии Claude (журнал Actions публичный).
 # Запуск: Actions → Server task → ops/regtest_reason.sh (на VPS от root). Только чтение.
 set -euo pipefail
-REASON="область чужого города"
+REASON="'сплит'"
 D=/var/data/regtest
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
