@@ -132,4 +132,4 @@ PY
 chown fgs:fgs "$W/_probe.py"
 systemd-run --wait --pipe --quiet --collect -p User=fgs -p Group=fgs -p EnvironmentFile=/opt/fgs/.env \
   -p MemoryMax=2500M -p WorkingDirectory="$W" -E PROBE_DIR="$W" -E PROBE_STAGES="$STAGES" \
-  /opt/fgs/venv/bin/python -u "$W/_probe.py" 2>&1 | grep -vE "DIAG|SharedModel|CategoryMismatch|^\[E5" | tail -120
+  /opt/fgs/venv/bin/python -u "$W/_probe.py" 2>&1 | grep -vE "DIAG|SharedModel|CategoryMismatch|^\[E5|^\[L0_|^\[L0 " | tail -400
