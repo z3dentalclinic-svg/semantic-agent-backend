@@ -480,6 +480,7 @@ def apply_l0_filter(
     brand_db: Set[str] = None,
     retailer_db: Set[str] = None,
     own_geo_keywords: Set[str] = None,
+    c5_intl_keywords: Set[str] = None,
 ) -> Dict[str, Any]:
     """
     Применяет L0 классификатор к списку ключевых слов.
@@ -510,6 +511,10 @@ def apply_l0_filter(
 
     if own_geo_keywords is None:
         own_geo_keywords = set()
+    # С5 шаг 4: ключи, которые батч-фильтр пропустил с чужим местом по правилу С5 (направление или своё место
+    # рядом с чужим). L0 их не режет как чужое гео и не даёт им VALID — решает L3.
+    if c5_intl_keywords is None:
+        c5_intl_keywords = set()
 
     keywords = result.get("keywords", [])
     if not keywords:
@@ -912,7 +917,11 @@ def apply_l0_filter(
             # залога», «купить айфон 16е в украине» при «купить айфон 16»): раньше такие ключи уходили в GREY,
             # и L3 решал их по-разному от прогона к прогону. «Из китая», «в москву» — направление, остаются GREY.
             try:
-                _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)
+                # _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)   # до С5 шаг 4
+                if kw.lower().strip() in c5_intl_keywords:   # батч-фильтр видел направление или своё место
+                    _c5_hit, _c5_reason = False, ""
+                else:
+                    _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)
             except Exception as _c5_e:  # noqa: BLE001
                 logger.warning("[L0] С5: проверка ключа без сида не удалась: %s", _c5_e)
                 _c5_hit, _c5_reason = False, ""
@@ -958,7 +967,9 @@ def apply_l0_filter(
         # Передаём как флаг — classify() использует его если своя geo_db молчит.
         _kw_own_geo = (kw.lower().strip() in own_geo_keywords) if own_geo_keywords else False
         t0 = time.perf_counter()
-        r = clf.classify(tail, tail_parses=tail_parses, kw=kw, own_geo=_kw_own_geo)
+        # r = clf.classify(tail, tail_parses=tail_parses, kw=kw, own_geo=_kw_own_geo)   # до С5 шаг 4
+        r = clf.classify(tail, tail_parses=tail_parses, kw=kw, own_geo=_kw_own_geo,
+                         intl=(kw.lower().strip() in c5_intl_keywords) if c5_intl_keywords else False)
         _classify_dt = time.perf_counter() - t0
         t_classify_total += _classify_dt
         _classify_count += 1

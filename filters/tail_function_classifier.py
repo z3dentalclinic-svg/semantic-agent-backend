@@ -285,7 +285,9 @@ class TailFunctionClassifier:
         return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
                                   skip_positions=skip)
     
-    def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:
+    # def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:  # до С5 шаг 4
+    def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False,
+                 intl: bool = False) -> Dict:
         """
         Классифицирует хвост запроса.
 
@@ -541,6 +543,17 @@ class TailFunctionClassifier:
                 reasons.append(f"❌ {reason}")
 
         self.classify_stages['negative_loop'] = self.classify_stages.get('negative_loop', 0.0) + (time.perf_counter() - _stage_t0)
+
+        # С5 шаг 4: батч-фильтр пропустил ключ с чужим местом по правилу С5 (направление или своё место рядом,
+        # своё — по его расширенной базе: сёла, районы). Это международный запрос: не режем как чужое гео
+        # и не даём VALID — решает L3.
+        if intl and _c5_on():
+            if 'foreign_geo' in negative_signals:
+                negative_signals[:] = ['intl_geo' if x == 'foreign_geo' else x for x in negative_signals]
+                reasons.append("⚠ С5: батч-фильтр нашёл направление или своё место — чужое гео решает L3")
+            elif 'intl_geo' not in negative_signals:
+                negative_signals.append('intl_geo')
+                reasons.append("❌ Международный запрос (С5, метка батч-фильтра) → L3")
         _stage_t0 = time.perf_counter()
         
         # ===== ПРОВЕРКА КОНФЛИКТА ИНТЕНТОВ =====

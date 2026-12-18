@@ -945,6 +945,7 @@ class BatchPostFilter:
         final_keywords = []
         final_anchors = []
         blocked_reasons: dict = {}   # kw → reason string для _trace
+        c5_intl_keywords: set = set()   # С5 шаг 4: ключи с чужим местом, пропущенные по правилу С5 → в L3
         stats = {
             'total': len(unique_raw),
             'allowed': 0,
@@ -972,6 +973,8 @@ class BatchPostFilter:
             if is_allowed:
                 final_keywords.append(kw)
                 stats['allowed'] += 1
+                if _prof.get('c5_intl'):     # С5 шаг 4: чужое место пропущено по правилу С5
+                    c5_intl_keywords.add(kw)
             else:
                 final_anchors.append(kw)
                 blocked_reasons[kw] = reason   # ← для _trace
@@ -1017,6 +1020,7 @@ class BatchPostFilter:
             'anchors': final_anchors,
             'blocked_reasons': blocked_reasons,
             'own_geo_keywords': own_geo_keywords,
+            'c5_intl_keywords': c5_intl_keywords,   # С5 шаг 4
             'stats': {
                 'total': stats['total'],
                 'allowed': stats['allowed'],
@@ -1152,9 +1156,19 @@ class BatchPostFilter:
 
         def _c5_ok(_cc: str, *_ws: str) -> bool:
             """С5: чужое место (страна _cc, слова _ws) не режется."""
-            return _c5 and ((_cc or '').lower() in _c5_seed_ccs
-                            or any(_x in _c5_dir_words for _x in _ws)
-                            or _c5_own())
+            # return _c5 and ((_cc or '').lower() in _c5_seed_ccs
+            #                 or any(_x in _c5_dir_words for _x in _ws)
+            #                 or _c5_own())   # до С5 шаг 4
+            if not _c5:
+                return False
+            if (_cc or '').lower() in _c5_seed_ccs:
+                return True          # страна сида — своя: не международный запрос
+            if any(_x in _c5_dir_words for _x in _ws) or _c5_own():
+                # С5 шаг 4: направление или своё место при чужом — международный запрос: L0 не даст ему VALID,
+                # решает L3 (метка c5_intl_keywords)
+                _p['c5_intl'] = True
+                return True
+            return False
 
         # БАГ 3: слова стоящие после предлога направления — страна = контекст, не фильтр
         # "купить айфон в германии" / "из америки" → валидно для UA

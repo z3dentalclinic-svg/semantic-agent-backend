@@ -139,15 +139,18 @@ def _parses(word, morph):
         return []
 
 
-def _word_in_case(word, want, morph) -> bool:
+def _word_in_case(word, want, morph, fixd_ok=True) -> bool:
     """Слово в падеже want ('accs' | 'gent') или неизменяемое (Fixd). Для винительного — только если у слова
     нет разбора в предложном: «германии» (предложный ед. ч.) совпадает с винительным мн. ч., но после «в»
-    это место, а не направление."""
+    это место, а не направление.
+    fixd_ok=False (С5, 18.12): неизменяемое слово после «в/на» направлением не считается — «в баку», «в алматы»,
+    «в спб» одинаково значат «куда» и «где»."""
     ps = _parses(word, morph)
     if not ps:
         return False
     if any('Fixd' in p.tag for p in ps):
-        return True
+        # return True   # до правки 18.12: «имплантация в спб», «аренда авто в батуми» стали «направлением»
+        return fixd_ok
     if want == 'accs' and any(p.tag.case in ('loct', 'loc2') for p in ps):
         return False
     return any(p.tag.case == want for p in ps)
@@ -159,12 +162,27 @@ def _locative_only(word, morph) -> bool:
         p.tag.case == 'accs' or 'Fixd' in p.tag for p in ps)
 
 
+def _route_context(words, morph) -> bool:
+    """В ключе есть «откуда»: из/изо/от/до или «с/со» + родительный («из ташкента в баку», «с москвы»).
+    Тогда «в/на» + неизменяемое название — направление маршрута, а не место."""
+    for j, w in enumerate(words):
+        if w in ('из', 'изо', 'от', 'до'):
+            return True
+        if w in ('с', 'со') and j + 1 < len(words):
+            ps = _parses(words[j + 1], morph)
+            if ps and any(p.tag.case == 'gent' for p in ps) and not any(p.tag.case == 'ablt' for p in ps):
+                return True
+    return False
+
+
 def direction_positions(words, morph) -> set:
     """Индексы слов списка words, стоящих как направление (С5). Пустое множество при C5_OFF=1."""
     out = set()
     if not c5_on() or morph is None:
         return out
     preps = DIRECTION_ACC_PREPS | DIRECTION_GEN_PREPS
+    # С5 (18.12): неизменяемое название после «в/на» — направление только в маршруте (есть «из/от/до/с …»)
+    _fixd_acc = _route_context(words, morph)
     for i in range(1, len(words)):
         prep = words[i - 1]
         if prep in DIRECTION_ACC_PREPS:
@@ -177,8 +195,11 @@ def direction_positions(words, morph) -> set:
         # «на иссык куле», «в нижнем новгороде»: падеж составного названия виден по второму слову
         if want == 'accs' and nxt and _locative_only(nxt, morph):
             continue
-        if _word_in_case(words[i], want, morph):
+        # if _word_in_case(words[i], want, morph):   # до правки 18.12
+        _fx = _fixd_acc if want == 'accs' else True
+        if _word_in_case(words[i], want, morph, fixd_ok=_fx):
             out.add(i)
-            if nxt and _word_in_case(nxt, want, morph):
+            # if nxt and _word_in_case(nxt, want, morph):   # до правки 18.12
+            if nxt and _word_in_case(nxt, want, morph, fixd_ok=_fx):
                 out.add(i + 1)
     return out
