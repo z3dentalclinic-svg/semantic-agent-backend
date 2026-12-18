@@ -2669,7 +2669,7 @@ _COUNTRIES = {
 # def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:  # до С5 шаг 3
 def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None,
                        skip_positions: set = None, own_countries: set = None,
-                       ignore_own: bool = False) -> Tuple[bool, str]:
+                       ignore_own: bool = False, district_bigrams: bool = True) -> Tuple[bool, str]:
     """
     Негативный детектор: чужая география в хвосте.
     
@@ -2906,6 +2906,10 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
                 district_country = _dcv.lower()
                 district_bigram = v
                 break
+        # С5 шаг 4: district_bigrams=False — районы-биграммы не смотрим (проверка ключа без сида: общие названия
+        # улиц и микрорайонов «40 лет», «9 км», «5 микрорайон», «новая волна» давали ложный «чужой район»)
+        if district_country is not None and not district_bigrams:
+            continue
         if district_country is not None:
             # if district_country == target_country.lower():   # до С5 шаг 3
             if district_country.upper() in _own:

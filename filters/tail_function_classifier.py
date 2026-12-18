@@ -282,8 +282,10 @@ class TailFunctionClassifier:
         seed_set = set(self._seed_words_lower)
         skip = set(_c5_direction_positions(words, morph))
         skip |= {i for i, w in enumerate(words) if w in seed_set}
+        # return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
+        #                           skip_positions=skip)   # до С5 шаг 4
         return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
-                                  skip_positions=skip)
+                                  skip_positions=skip, district_bigrams=False)
     
     # def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:  # до С5 шаг 4
     def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False,
