@@ -186,14 +186,26 @@ def _is_common_no_geox(word: str) -> bool:
 _GEO_FROM_OLD = "geo"
 # Исторические названия берутся, как в старой geo.sqlite: «алма-ата», «ленинград», «днепропетровск»
 # в запросах встречаются часто.
+# _GEO_FROM_BASE = ("(SELECT n.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
+#                   "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
+#                   "FROM name n JOIN place p ON p.gid = n.gid "
+#                   "WHERE p.fclass IN ('P', 'A', 'T'))")   # до С5 шаг 1б
+# С5 шаг 1б (2026-12-18): часть города (PPLX — район, микрорайон) получает класс 'X'. В общей базе у таких мест
+# есть население («каменная горка» — микрорайон Минска, 70 тыс.; «алиф» — район Хьюстона, 99 тыс.), и они стали
+# «крупными городами»: вторым городом в ключе и городом сида. Район — не город: см. правила ниже.
 _GEO_FROM_BASE = ("(SELECT n.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
-                  "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
+                  "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' "
+                  "WHEN p.fclass = 'P' AND p.fcode = 'PPLX' THEN 'X' ELSE p.fclass END AS fclass "
                   "FROM name n JOIN place p ON p.gid = n.gid "
                   "WHERE p.fclass IN ('P', 'A', 'T'))")
 # Падежные формы русских названий (таблица name_infl, gb_0.4): старая geo.sqlite хранила «москве», «одессы»,
 # «киевской области» — по ним geo_garbage узнаёт «в москве», «из одессы». Читаются вторым запросом.
+# _GEO_FROM_BASE_INFL = ("(SELECT i.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
+#                        "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
+#                        "FROM name_infl i JOIN place p ON p.gid = i.gid WHERE p.fclass IN ('P', 'A', 'T'))")   # до С5 шаг 1б
 _GEO_FROM_BASE_INFL = ("(SELECT i.key AS name, p.cc AS country, p.pop AS pop, p.a1 AS admin1, "
-                       "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' ELSE p.fclass END AS fclass "
+                       "CASE WHEN p.fclass = 'A' AND p.fcode LIKE 'PCL%' THEN 'C' "
+                       "WHEN p.fclass = 'P' AND p.fcode = 'PPLX' THEN 'X' ELSE p.fclass END AS fclass "
                        "FROM name_infl i JOIN place p ON p.gid = i.gid WHERE p.fclass IN ('P', 'A', 'T'))")
 
 
@@ -321,14 +333,20 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
             logger.warning("[GEO_SQLITE] база не найдена: %s — деградация на geonamescache",
                            GEO_SQLITE_PATH)
             _GEO_SQLITE_WARNED = True
-        return None, None, None, None
+        # return None, None, None, None   # до С5 шаг 1б
+        return None, None, None, None, None
 
     entities: Dict[str, tuple] = {}
     pops: Dict[str, int] = {}
     admin1s: Dict[str, str] = {}
     fclasses: Dict[str, str] = {}
+    # С5 шаг 1б: население самого крупного НАСЕЛЁННОГО ПУНКТА с этим названием (P/T/X), без областей.
+    # «утена» — город 25 тыс. и уезд 131 тыс., «ширак» — село 1 тыс. и область 242 тыс.: для правила «мелкий
+    # город без предлога не считается» важен город, а не область. Только для общей базы.
+    city_pops: Dict[str, int] = {}
     if not tokens:
-        return entities, pops, admin1s, fclasses
+        # return entities, pops, admin1s, fclasses   # до С5 шаг 1б
+        return entities, pops, admin1s, fclasses, city_pops
 
     target_cc = (target_country or '').upper()
 
@@ -347,6 +365,7 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
             # лучший кандидат на имя ОТДЕЛЬНО для каждой роли:
             best_city: Dict[str, tuple] = {}     # key → (pop, country, admin1, fclass)
             best_country: Dict[str, tuple] = {}  # key → (pop, country)  из C
+            best_settl: Dict[str, int] = {}      # С5 шаг 1б: key → население крупнейшего P/T/X
             CHUNK = 700                           # лимит параметров SQLite ~999
             for i in range(0, len(keys), CHUNK):
                 chunk = keys[i:i + CHUNK]
@@ -369,16 +388,19 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
                         if cc == target_cc:
                             if name not in best_city or p > best_city[name][0]:
                                 best_city[name] = (p, cc, a1, 'A')
-                    else:  # P, T
+                    else:  # P, T (и X — часть города, С5 шаг 1б)
                         if name not in best_city or p > best_city[name][0]:
                             best_city[name] = (p, cc, a1, fclass)
+                        if p > best_settl.get(name, -1):
+                            best_settl[name] = p
         finally:
             con.close()
     except Exception as e:
         if not _GEO_SQLITE_WARNED:
             logger.warning("[GEO_SQLITE] ошибка чтения %s: %s — деградация", GEO_SQLITE_PATH, e)
             _GEO_SQLITE_WARNED = True
-        return None, None, None, None
+        # return None, None, None, None   # до С5 шаг 1б
+        return None, None, None, None, None
 
     def _emit(k, ent, p, a1='', fc=''):
         for orig in key2orig.get(k, ()):
@@ -413,7 +435,14 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
             _emit(k, COUNTRY_NAMES_MULTILINGUAL[k], p)   # старая база без C
             continue
         _emit(k, (cc, 'city'), p, a1, fc)
-    return entities, pops, admin1s, fclasses
+    # С5 шаг 1б: население населённого пункта — только для общей базы (в старой geo.sqlite поведение прежнее)
+    if _GEO_FROMS != (_GEO_FROM_OLD,):
+        for k, p in best_settl.items():
+            for orig in key2orig.get(k, ()):
+                city_pops[orig] = p
+            city_pops.setdefault(k, p)
+    # return entities, pops, admin1s, fclasses   # до С5 шаг 1б
+    return entities, pops, admin1s, fclasses, city_pops
 
 
 def _collect_pool_tokens(seed: str, keywords) -> set:
@@ -921,7 +950,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     # биграмы, кандидаты oblast-резолвера). RAM приложения не растёт:
     # мини-словарь только по токенам ТЕКУЩЕГО пула.
     _pool_tokens = _collect_pool_tokens(seed, data["keywords"])
-    _batch_geo, _batch_pop, _batch_admin1, _batch_fclass = \
+    # _batch_geo, _batch_pop, _batch_admin1, _batch_fclass = \
+    #     _sqlite_batch_geo_lookup(_pool_tokens, target_country)   # до С5 шаг 1б
+    _batch_geo, _batch_pop, _batch_admin1, _batch_fclass, _batch_city_pop = \
         _sqlite_batch_geo_lookup(_pool_tokens, target_country)
     if _batch_geo is None:
         # Деградация: базы нет → старый geonamescache-кэш (лениво)
@@ -929,6 +960,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         _batch_geo = _GEO_ENTITIES_CACHE
         _batch_pop = _GEO_POPULATION_CACHE
         _batch_admin1, _batch_fclass = {}, {}   # admin-разрешения неактивны
+        _batch_city_pop = {}
     has_geonames = bool(_batch_geo)
     logger.info(f"[GEO_SQLITE] pool tokens={len(_pool_tokens)}, geo matched={len(_batch_geo)}")
 
@@ -999,6 +1031,11 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         # Ищем в гео-базе (raw и normalized) — sqlite-мини-словарь + fallback
         for check in [word, word_norm]:
             entity = all_geo_entities.get(check)
+            # С5 шаг 1б: район ЧУЖОГО города (PPLX) — не город сида: «алиф» (бренд банка) совпал с районом
+            # Хьюстона, и сид «алиф …» в TJ стал гео-сидом. Свои районы («мустамяэ» в EE) — как раньше.
+            if (entity and entity[1] == 'city' and _batch_fclass.get(check) == 'X'
+                    and (entity[0] or '').upper() != target_country.upper()):
+                continue
             if entity and entity[1] == 'city':
                 # ЛАТИНСКОЕ слово → seed_city только если это КРУПНЫЙ город
                 # (pop>50k). Морфологии для латиницы нет, поэтому без порога
@@ -1092,6 +1129,14 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     def _is_home_city(_w: str, _wn: str) -> bool:
         return bool(_seed_home_canon) and (CITY_CANONICAL_MAP.get(_w, _w) in _seed_home_canon
                                            or CITY_CANONICAL_MAP.get(_wn, _wn) in _seed_home_canon)
+
+    def _is_seed_city_district(_n: str) -> bool:
+        """С5 шаг 1б: район или микрорайон одного из городов сида по таблице районов общей базы
+        («каменная горка» при сиде «… минск»): не второй город."""
+        if (not _n or not seed_canonicals or _gd_districts is None
+                or _gd_districts.source() != "geobase"):
+            return False
+        return bool({CITY_CANONICAL_MAP.get(c, c) for c in _gd_districts.cities(_n)} & seed_canonicals)
 
     def _kw_has_seed_geo(_clean_words, _clean_norm, _bigrams) -> bool:
         """Есть ли в ключе гео сида (те же правила, что у ПРОВЕРКИ 7; вынесено для С5)."""
@@ -1225,6 +1270,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             for raw_word, word_norm in zip(clean_words, clean_words_normalized):
                 # КРИТИЧНО: Пропускаем разрешенные районы seed_city
                 if raw_word in allowed_districts or word_norm in allowed_districts:
+                    continue
+                # С5 шаг 1б: район города сида по общей базе — не второй город
+                if _is_seed_city_district(raw_word) or _is_seed_city_district(word_norm):
                     continue
 
                 # СЛОВО ИЗ СИДА не сверяем с гео-базой: это якорь запроса, а не
@@ -1392,7 +1440,10 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                             # "паркленд" (Tønder DK 16k, Parkland US 34k) без предлога → пропускаем.
                             # "в паркленде" → предлог "в" → блокируем.
                             # "харьков" (1.4M) без предлога → всё равно блокируем.
-                            _city_pop = _batch_pop.get(check_word, 0)
+                            # _city_pop = _batch_pop.get(check_word, 0)   # до С5 шаг 1б
+                            # С5 шаг 1б: население НАСЕЛЁННОГО ПУНКТА, а не области с тем же названием
+                            # («утена»: город 25 тыс., уезд 131 тыс.; «ширак»: село 1 тыс., область 242 тыс.)
+                            _city_pop = _batch_city_pop.get(check_word, _batch_pop.get(check_word, 0))
                             _raw_pos = _word_positions.get(raw_word, -1)
                             _has_prep = _raw_pos > 0 and words[_raw_pos - 1] in _PREPOSITIONS
                             if not _has_prep and _city_pop <= 50000:
@@ -1409,6 +1460,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 if bigram in all_geo_entities:
                     # биграма из сида — якорь, не второй город
                     if bigram in _seed_bigrams:
+                        continue
+                    # С5 шаг 1б: район города сида по общей базе («каменная горка» при «минск») — не второй город
+                    if _is_seed_city_district(bigram):
                         continue
                     entity_country, entity_type = all_geo_entities[bigram]
                     if entity_type == 'city' and _batch_pop.get(bigram, 0) > 50000:
