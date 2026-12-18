@@ -2834,6 +2834,11 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
                 continue
             # Иначе — не пропускаем, идём дальше на foreign-check
 
+        # С5 шаг 4: название СВОЕЙ страны не проверяем как город-тёзку («армения» — ещё и город в Колумбии).
+        # Раньше это закрывала предпроверка (своя страна в хвосте → выход); при ignore_own=True она не выходит.
+        if has_geox and any(cf in _COUNTRIES and _COUNTRIES[cf] in _own for cf in check_forms):
+            continue
+
         # Проверка 1: чужой город (geo_db) — только для географических слов
         if has_geox:
             for check_word in check_forms:
