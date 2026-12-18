@@ -2,7 +2,7 @@
 # Остановить полный прогон (TAG) сразу и убрать его итоги в сторону (для перезапуска на новом коде).
 # Итоги не удаляются: папка переименовывается в <TAG>_aborted_<время>. Ответы в кабинете остаются.
 set -uo pipefail
-TAG=rs4
+TAG=rs5
 D=/var/data/regtest
 systemctl stop regtest-$TAG 2>/dev/null; sleep 2
 echo "служба: $(systemctl is-active regtest-$TAG 2>/dev/null || true)"

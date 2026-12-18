@@ -2,7 +2,7 @@
 # Остановить серверный регресс-прогон после текущего задания (файл STOP). Продолжить: ops/regtest_start.sh.
 # Запуск: Actions → Server task → ops/regtest_stop.sh (на VPS от root).
 set -uo pipefail
-TAG=rs4
+TAG=rs5
 OUT=/var/data/regtest/$TAG
 [ -d "$OUT" ] || { echo "папки прогона нет"; exit 0; }
 touch "$OUT/STOP" && chown fgs:fgs "$OUT/STOP"

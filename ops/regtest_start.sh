@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Серверный регресс-прогон RU-конвейера (rs4): запускает раннер отдельной службой regtest-rs4 от fgs.
+# Серверный регресс-прогон RU-конвейера (rs5): запускает раннер отдельной службой regtest-rs5 от fgs.
 # Задания (сиды) лежат здесь только зашифрованными открытым ключом сервера (ops/regtest_keygen.sh) — расшифровать
-# их может только сервер. Ответы API сохраняет кабинет (прогоны «rs4-<задание>» владельца), итоги шагов —
-# /var/data/regtest/rs4/. Ход: ops/regtest_status.sh; остановка после текущего задания: ops/regtest_stop.sh.
+# их может только сервер. Ответы API сохраняет кабинет (прогоны «rs5-<задание>» владельца), итоги шагов —
+# /var/data/regtest/rs5/. Ход: ops/regtest_status.sh; остановка после текущего задания: ops/regtest_stop.sh.
 # Повторный запуск продолжает с места остановки (готовые задания пропускаются).
+# Если L3 вернул ошибки на половине ключей задания и больше (например, кончились кредиты OpenAI), раннер
+# останавливается сам (state=l3_errors); это задание не засчитывается и повторится при перезапуске.
 # Запуск: Actions → Server task → ops/regtest_start.sh (на VPS от root).
 set -euo pipefail
-TAG=rs4
+TAG=rs5
 OUT=/var/data/regtest/$TAG
 if systemctl is-active --quiet regtest-$TAG; then
   echo "прогон уже идёт"; cat "$OUT/status.json" 2>/dev/null; echo; tail -n 3 "$OUT/progress.log" 2>/dev/null; exit 0
@@ -117,7 +119,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BUILD = "rs_0.1"
+BUILD = "rs_0.2"
 OUT = sys.argv[1]
 JOBS = json.load(open(os.path.join(OUT, "jobs.json"), encoding="utf-8"))
 KEY = os.environ["ACCESS_OWNER_KEY"].strip()
@@ -255,6 +257,15 @@ def counts(fd, rec):
     rec["valid"] = len(fd.get("keywords") or [])
     rec["grey"] = len(fd.get("keywords_grey") or [])
     rec["trash"] = len(fd.get("anchors") or [])
+    _l3 = fd.get("l3_stats") or (fd.get("_trace") or {}).get("l3_stats") or {}
+    rec["l3_error"] = int(_l3.get("l3_error") or 0)
+    rec["l3_input"] = int(_l3.get("input_grey") or 0)
+
+
+def l3_broken(rec):
+    """L3 не отработал на половине ключей и больше — сбой не случайный (кредиты, ключ, модель)."""
+    e = rec.get("l3_error") or 0
+    return e > 0 and e * 2 >= max(rec.get("l3_input") or 0, 1)
 
 
 def mod_info(r):
@@ -332,6 +343,8 @@ def run_direct(job, rec, run_id):
     if f["status"] != 200 or not fd:
         return
     counts(fd, rec)
+    if l3_broken(rec):   # rs_0.2: кластеры и модули на сломанном L3 не тратим — задание повторится
+        return
     cl = call_retry("POST", "/api/test-clustering", {"light_search_result": fd, "model": C["CLUSTER_MODEL"]}, 15 * MIN, run_id)
     rec["steps"]["cl"] = step(cl)
     cl_data = cl["data"] if cl["status"] == 200 and cl.get("data") else None
@@ -428,6 +441,13 @@ def main():
             except Exception as e:  # noqa: BLE001
                 rec["steps"]["harness"] = {"status": -2, "ms": 0, "err": "RUNNER " + type(e).__name__ + ": " + str(e)[:300]}
             rec["t1"] = time.time()
+            if l3_broken(rec):   # rs_0.2: L3 сломан — стоп; задание не засчитано, повторится при перезапуске
+                write_json(os.path.join(OUT, job["id"] + ".l3err.json"), rec)
+                log.write(now_iso() + " " + job["id"] + " L3 вернул ошибки на " + str(rec.get("l3_error")) + " из "
+                          + str(rec.get("l3_input")) + " ключей — прогон остановлен, задание повторится при перезапуске\n")
+                log.flush()
+                status["state"] = "l3_errors"
+                break
             write_json(path, rec)
             status["done"] += 1
             dur = int(rec["t1"] - rec["t0"])

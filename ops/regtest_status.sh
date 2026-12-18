@@ -3,7 +3,7 @@
 # Печатает только id заданий, коды и время — без сидов и ключей (журнал Actions публичный).
 # Запуск: Actions → Server task → ops/regtest_status.sh (на VPS от root).
 set -uo pipefail
-TAG=rs4
+TAG=rs5
 OUT=/var/data/regtest/$TAG
 echo "служба:  $(systemctl is-active regtest-$TAG 2>/dev/null || true)"
 echo "сервер:  DEPLOYED $(cut -c1-12 /opt/fgs/DEPLOYED 2>/dev/null), сервис $(systemctl is-active fgs-backend) с $(systemctl show fgs-backend -p ActiveEnterTimestamp --value)"
@@ -19,8 +19,11 @@ except Exception as e:
 keep = ("build", "state", "started", "finished", "total", "done", "current", "cur_start", "last", "deployed", "deploy_changes")
 print("статус:  " + json.dumps({k: st[k] for k in keep if k in st}, ensure_ascii=False))
 recs = []
+_l3err = [n for n in os.listdir(out) if n.endswith(".l3err.json")]
+if _l3err:
+    print("L3 сломан (задания повторятся при перезапуске): " + ", ".join(sorted(n[:-11] for n in _l3err)))
 for n in sorted(os.listdir(out)):
-    if n.endswith(".json") and n not in ("status.json", "jobs.json"):
+    if n.endswith(".json") and n not in ("status.json", "jobs.json") and not n.endswith(".l3err.json"):
         try:
             recs.append(json.load(open(os.path.join(out, n), encoding="utf-8")))
         except Exception:

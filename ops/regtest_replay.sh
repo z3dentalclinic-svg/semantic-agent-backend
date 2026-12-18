@@ -7,7 +7,7 @@
 set -euo pipefail
 D=/var/data/regtest
 if systemctl is-active --quiet regtest-replay; then echo "повтор уже идёт"; exit 0; fi
-if systemctl is-active --quiet regtest-rs3; then echo "идёт полный прогон rs3 — повтор не запускаю"; exit 0; fi
+if systemctl is-active --quiet regtest-rs5; then echo "идёт полный прогон rs5 — повтор не запускаю"; exit 0; fi
 install -d -o fgs -g fgs -m 750 "$D"
 if [ ! -f "$D/jobs_all.json" ]; then
   [ -f /root/regtest/key.pem ] || { echo "нет ключа сервера"; exit 1; }
