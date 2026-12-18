@@ -104,11 +104,18 @@ with tempfile.TemporaryDirectory() as td:
                     "-pkeyopt", "rsa_oaep_md:sha256", "-in", kf, "-out", os.path.join(td, "k.enc")], check=True)
     subprocess.run(["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "200000", "-md", "sha256", "-salt", "-pass",
                     "file:" + kf, "-in", os.path.join(td, "p.gz"), "-out", os.path.join(td, "p.enc")], check=True)
-    k64 = base64.b64encode(open(os.path.join(td, "k.enc"), "rb").read()).decode()
-    p64 = base64.b64encode(open(os.path.join(td, "p.enc"), "rb").read()).decode()
-print("ENC-KEY " + k64)
+    # k64 = base64.b64encode(open(os.path.join(td, "k.enc"), "rb").read()).decode()   # до 18.12
+    # p64 = base64.b64encode(open(os.path.join(td, "p.enc"), "rb").read()).decode()
+    # Base64 в журнале GitHub портится: короткий секрет случайно совпадает с куском строки и заменяется на ***.
+    # Поэтому байты пишутся по полбайта кириллическими буквами а–п: секреты (адрес, пользователь, ключи) их не содержат.
+    _AL = "абвгдежзийклмноп"
+    def _enc2(b):
+        return "".join(_AL[x >> 4] + _AL[x & 15] for x in b)
+    k64 = _enc2(open(os.path.join(td, "k.enc"), "rb").read())
+    p64 = _enc2(open(os.path.join(td, "p.enc"), "rb").read())
+print("ENC-KEY2 " + k64)
 for i in range(0, len(p64), 3000):
-    print("ENC-DATA " + p64[i:i + 3000])
+    print("ENC-DATA2 " + p64[i:i + 3000])
 print("ENC-END")
 PY_EOF
 TAGS=$(for t in $(ls -d $D/rp* 2>/dev/null | sed 's#.*/##' | sort -V); do
