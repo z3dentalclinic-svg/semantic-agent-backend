@@ -239,9 +239,17 @@ COMPOUND_SHARE = 0.7        # и в такой доле случаев за ни
 
 
 def compound_terms(keywords, morph, seed: str = "") -> set:
-    """Слова пакета, которые в нём ведут себя как часть устойчивого термина («сплит» в «сплит система»)."""
+    """Слова пакета, которые в нём ведут себя как часть устойчивого термина («сплит» в «сплит система»).
+    Любая ошибка — пустое множество: фильтры работают как без правила."""
     if _os.environ.get("COMPOUND_OFF", "").strip() == "1" or morph is None or not keywords:
         return set()
+    try:
+        return _compound_terms(keywords, morph, seed)
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def _compound_terms(keywords, morph, seed: str = "") -> set:
     _lem_cache = {}
 
     def _lem(w):
@@ -279,7 +287,8 @@ def compound_terms(keywords, morph, seed: str = "") -> set:
         except Exception:  # noqa: BLE001
             continue
         # партнёр — известное нарицательное существительное, не место («система», а не «йорк», «каменогорск»)
-        if any('Geox' in p.tag for p in ps):
+        # строкой: у анализатора батч-фильтра в наборе граммем может не быть Geox («Grammeme is unknown»)
+        if any('Geox' in str(p.tag) for p in ps):
             continue
         if not any(p.tag.POS == 'NOUN' and p.is_known for p in ps):
             continue
