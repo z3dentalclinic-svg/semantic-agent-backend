@@ -122,6 +122,9 @@ import re as _re
 
 DIRECTION_ACC_PREPS = frozenset({'в', 'во', 'на', 'через'})
 DIRECTION_GEN_PREPS = frozenset({'из', 'изо', 'с', 'со', 'от', 'до'})
+# После этих предлогов место в родительном за существительным — тоже «откуда/докуда» («из аэропорта тбилиси»).
+# «с/со» сюда не входят: «квартира с котлована алматы» — «с котлована» значит «на этапе стройки», не маршрут.
+DIRECTION_GEN_CHAIN_PREPS = frozenset({'из', 'изо', 'от', 'до'})
 _CYR_RU = _re.compile(r'[а-яё]')
 
 
@@ -206,7 +209,11 @@ def direction_positions(words, morph) -> set:
             # «бишкек» направлением.
             # «из аэропорта тбилиси», «из центра москвы»: после «из/от/до» место в родительном за словом — тоже
             # откуда/докуда (родительное определение), голова может быть и существительным
-            if nxt and (_compound_head(words[i], morph) or want == 'gent') \
+            # if nxt and (_compound_head(words[i], morph) or want == 'gent') \
+            #         and _word_in_case(nxt, want, morph, fixd_ok=_fx):   # до правки 18.12 (3)
+            # После «с/со» продолжение за существительным не берём: «купить квартиру с котлована алматы»
+            # («алматы» — где квартира, а не откуда), как в правиле С5 («из/до/от» + родительный)
+            if nxt and (_compound_head(words[i], morph) or prep in DIRECTION_GEN_CHAIN_PREPS) \
                     and _word_in_case(nxt, want, morph, fixd_ok=_fx):
                 out.add(i + 1)
     return out
