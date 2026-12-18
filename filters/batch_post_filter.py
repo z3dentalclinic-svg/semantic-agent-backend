@@ -733,9 +733,17 @@ class BatchPostFilter:
             if country_l.upper() == (_FD_COUNTRIES.get(_w) or ''):
                 return True
             # свой район с собственным названием («арабкир» в AM): общие названия («центральный») не считаются
-            if (_gd_districts is not None and _gd_districts.source() == "geobase"
-                    and _gd_districts.is_own(_w, country_l) and not _gd_districts.is_generic(_w)):
-                return True
+            # if (_gd_districts is not None and _gd_districts.source() == "geobase"
+            #         and _gd_districts.is_own(_w, country_l) and not _gd_districts.is_generic(_w)):   # 1-я редакция
+            #     return True
+            # по всем разборам слова: «в арабкире» — первый разбор даёт лемму «арабкира» (имя), район — «арабкир»
+            if _gd_districts is not None and _gd_districts.source() == "geobase":
+                _cands = [_w]
+                _m = getattr(self, 'morph_ru', None)
+                if _m is not None and re.fullmatch(r'[а-яё][а-яё-]*', _w):
+                    _cands += [_p.normal_form for _p in _m.parse(_w)]
+                if any(_gd_districts.is_own(_c, country_l) and not _gd_districts.is_generic(_c) for _c in _cands):
+                    return True
         return any(self._find_in_country(_w, country) for _w in words_set)
 
     def _has_seed_cores(self, keyword: str, seed: str) -> bool:

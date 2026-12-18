@@ -2933,9 +2933,44 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
     return False, ""
 
 
+import re as _re_c5  # С5 шаг 3: модуль не импортирует re на верхнем уровне
+
+
+def c5_district_countries(word: str, tp: dict = None):
+    """С5 шаг 3: район с собственным названием, которым может быть слово (по всем разборам: «арабкире» →
+    «арабкир»), — (название района, его страны в нижнем регистре). Общие названия («центральный», районы
+    в 3+ городах или 2+ странах) не считаются. Нет такого района — ('', frozenset())."""
+    try:
+        from geo import districts as _gd
+        if _gd.source() != "geobase":
+            return '', frozenset()
+    except Exception:  # noqa: BLE001
+        return '', frozenset()
+    w = (word or '').lower()
+    if not w or not _re_c5.fullmatch(r'[а-яё][а-яё-]*', w):
+        return '', frozenset()
+    cands = [w] + [p.normal_form for p in _get_parses(w, tp)]
+    for c in cands:
+        cs = _gd.countries(c)
+        if cs and not _gd.is_generic(c):
+            return c, cs
+    return '', frozenset()
+
+
+def c5_own_district_in(words, target_country: str, tp: dict = None) -> bool:
+    """С5 шаг 3: среди слов есть свой район с собственным названием («арабкир» в AM) — своё место в ключе."""
+    t = (target_country or '').lower()
+    for w in words:
+        _n, cs = c5_district_countries(w, tp)
+        if _n and t in cs:
+            return True
+    return False
+
+
 def c5_seed_geo(seed: str, geo_db: dict, tp: dict = None):
     """С5 шаг 3 (2026-12-18): места в сиде — (леммы слов-мест сида, страны этих мест).
-    Город (из geo_db, слово с гео-разбором), страна, составное название из двух слов."""
+    Город (из geo_db, слово с гео-разбором), страна, район с собственным названием («арабкир»),
+    составное название из двух слов."""
     places, ccs = set(), set()
     if not seed or not geo_db:
         return places, ccs
@@ -2944,6 +2979,11 @@ def c5_seed_geo(seed: str, geo_db: dict, tp: dict = None):
         parses = _get_parses(w, tp)
         p0 = parses[0]
         if p0.tag.POS in {'CONJ', 'PREP', 'PRCL', 'INTJ'}:
+            continue
+        _dn, _dcs = c5_district_countries(w, tp)
+        if _dn:
+            places.update((w, _dn))
+            ccs |= {c.upper() for c in _dcs}
             continue
         forms = {w, p0.normal_form}
         nf = p0.inflect({'nomn'})

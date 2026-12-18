@@ -27,6 +27,7 @@ from .function_detectors import (
     detect_truncated_geo, detect_truncated_geo_fast, detect_truncated_geo_foreign, detect_orphan_genitive, detect_single_infinitive,
     detect_foreign_geo,
     c5_seed_geo,  # С5 шаг 3 (2026-12-18): места и страны сида
+    c5_own_district_in,  # С5 шаг 3: свой район с собственным названием в хвосте/ключе
     # Info-intent detector — информационные/research/how-to запросы как positive
     detect_info_intent,
     # Premod/Postmod adjective — позиционные детекторы согласованных модификаторов
@@ -214,7 +215,8 @@ class TailFunctionClassifier:
         if not kw:
             return True  # ключ не передан — ключ = сид + хвост
         for w in kw.lower().split():
-            if w in self._c5_seed_places or morph.parse(w)[0].normal_form in self._c5_seed_places:
+            # if w in self._c5_seed_places or morph.parse(w)[0].normal_form in self._c5_seed_places:   # 1-я редакция
+            if w in self._c5_seed_places or any(p.normal_form in self._c5_seed_places for p in morph.parse(w)):
                 return True
         return False
 
@@ -238,7 +240,8 @@ class TailFunctionClassifier:
             new = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
                                      skip_positions=dirs) if dirs else old
             # if new[0] and not self._c5_seed_places:   # 1-я редакция: место в сиде, а не в ключе
-            if new[0] and not _has_place:
+            # if new[0] and not _has_place:   # 2-я редакция: без своего района в хвосте
+            if new[0] and not _has_place and not c5_own_district_in(tail.lower().split(), self.target_country, tp):
                 r = ('foreign', new[1])
             else:
                 r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
@@ -255,6 +258,8 @@ class TailFunctionClassifier:
             return False, ""
         words = kw.lower().split()
         if self._c5_kw_seed_place(kw):
+            return False, ""
+        if c5_own_district_in(words, self.target_country):  # свой район в ключе — своё место, решает L3
             return False, ""
         seed_set = set(self._seed_words_lower)
         skip = set(_c5_direction_positions(words, morph))
@@ -506,8 +511,9 @@ class TailFunctionClassifier:
             # truncated_geo даёт ложный обрезок ('хотов' → 'хот-спрингс'),
             # foreign_geo может сработать на коллизии — оба вердикта ошибочны
             # для подтверждённого своего города.
-            # if own_geo and signal_name in ('truncated_geo', 'truncated_geo_foreign', 'foreign_geo'):   # до С5 шаг 3
-            if own_geo and signal_name in ('truncated_geo', 'truncated_geo_foreign', 'foreign_geo', 'intl_geo'):
+            # С5 шаг 3: международный запрос (intl_geo) при своём городе не подавляется — своё и чужое место
+            # в ключе решает L3 (правило С5), а не VALID по позитивам.
+            if own_geo and signal_name in ('truncated_geo', 'truncated_geo_foreign', 'foreign_geo'):
                 continue
             _t0 = time.perf_counter()
             detected, reason = detector()
