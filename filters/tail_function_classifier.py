@@ -228,18 +228,23 @@ class TailFunctionClassifier:
         intl — чужое место как направление («в москву») или при месте сида в ключе («доставка цветов ереван
         москва»): решает L3 (GREY). Страны сида — свои (в сиде две страны или два города — обе свои)."""
         _has_place = self._c5_kw_seed_place(kw) if _c5_on() else False
-        r = self._c5_cache.get((tail, _has_place))
+        # П18 (18.12): слова-термины ниши этого пакета («сплит» в «сплит система») — не место
+        _p18 = self._p18_skip(tail)
+        # r = self._c5_cache.get((tail, _has_place))   # до П18
+        r = self._c5_cache.get((tail, _has_place, _p18))
         if r is not None:
             return r
         own = self._c5_seed_ccs if _c5_on() else None
-        old = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own)
+        # old = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own)   # до П18
+        old = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
+                                 skip_positions=set(_p18) or None)
         if not old[0]:
             r = ('none', '')
             if _c5_on():
                 # своё место в хвосте («ташкент москва», «кишинев украина») не отменяет чужое: ключ со своим
                 # и чужим местом — международный запрос, решает L3 (раньше такой ключ мог стать VALID)
                 alt = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
-                                         ignore_own=True)
+                                         ignore_own=True, skip_positions=set(_p18) or None)
                 if alt[0]:
                     r = ('intl', f"Международный запрос (С5) → L3: {alt[1]}")
                 elif _has_place or c5_own_district_in(tail.lower().split(), self.target_country, tp):
@@ -256,6 +261,7 @@ class TailFunctionClassifier:
             r = ('foreign', old[1])
         else:
             dirs = _c5_direction_positions(tail.lower().split(), morph)
+            dirs = set(dirs) | set(_p18)   # П18
             new = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
                                      skip_positions=dirs) if dirs else old
             # if new[0] and not self._c5_seed_places:   # 1-я редакция: место в сиде, а не в ключе
@@ -269,8 +275,16 @@ class TailFunctionClassifier:
                 r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
         if len(self._c5_cache) > 20000:
             self._c5_cache.clear()
-        self._c5_cache[(tail, _has_place)] = r
+        # self._c5_cache[(tail, _has_place)] = r   # до П18
+        self._c5_cache[(tail, _has_place, _p18)] = r
         return r
+
+    def _p18_skip(self, text: str) -> tuple:
+        """П18: позиции слов text, которые в текущем пакете — часть термина ниши («сплит» в «сплит система»)."""
+        cw = getattr(self, '_p18_compound', None)
+        if not cw or not text:
+            return ()
+        return tuple(i for i, w in enumerate(text.lower().split()) if w in cw)
 
     def c5_keyword_foreign(self, kw: str) -> Tuple[bool, str]:
         """С5 шаг 3: ключ, в котором не найден сид, — чужое место без направления по всему ключу
@@ -286,6 +300,7 @@ class TailFunctionClassifier:
         seed_set = set(self._seed_words_lower)
         skip = set(_c5_direction_positions(words, morph))
         skip |= {i for i, w in enumerate(words) if w in seed_set}
+        skip |= set(self._p18_skip(kw))   # П18: термин ниши («сплит система») — не чужой город
         # return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
         #                           skip_positions=skip)   # до С5 шаг 4
         hit = detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,

@@ -16,6 +16,7 @@ from filters._geo_context import (
     is_complex_name_context as _g_is_complex,
     direction_positions as _c5_direction_positions,  # С5 шаг 2 (2026-12-18)
     c5_on as _c5_on,
+    compound_terms as _p18_compound_terms,  # П18 (18.12): «сплит система»
 )
 
 logger = logging.getLogger("BatchPostFilter")
@@ -951,6 +952,10 @@ class BatchPostFilter:
         
         lemmas_map = self._batch_lemmatize(all_words, language)
         self._lemmas_map = lemmas_map  # сохраняем для _find_in_country
+        # П18 (18.12): слова, которые в этом пакете — часть термина ниши («сплит» в «сплит система»), а не город
+        self._batch_compound = _p18_compound_terms(unique_raw, getattr(self, 'morph_ru', None), seed)
+        if self._batch_compound:
+            logger.info("[BPF] П18 термины ниши в пакете: %s", sorted(self._batch_compound)[:20])
         
         final_keywords = []
         final_anchors = []
@@ -1527,6 +1532,12 @@ class BatchPostFilter:
                 # 
                 # GUARD 1: явный ignored_words (известные омонимы — час, новый, роза, белая)
                 if item_normalized in self.ignored_words or item in self.ignored_words:
+                    continue
+
+                # П18 (18.12): слово в этом пакете — часть термина ниши («сплит» в «сплит система», «монтаж
+                # мульти сплит системы»), а не город Сплит (HR): статистика пакета, см. _geo_context.compound_terms
+                _bc = getattr(self, '_batch_compound', None) or ()
+                if ' ' not in item and (item in _bc or item_normalized in _bc):
                     continue
                 
                 # GUARD 2: алгоритмическое disambiguation для мелких городов.

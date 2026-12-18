@@ -613,6 +613,14 @@ def apply_l0_filter(
     # ── Персистентный классификатор ─────────────────────────────────────────
     _t = time.perf_counter()
     clf = _get_classifier(seed, target_country, geo_db, brand_db, retailer_db)
+    # П18 (18.12): термины ниши этого пакета («сплит» в «сплит система») — не чужой город (Сплит, HR)
+    try:
+        from ._geo_context import compound_terms as _p18_ct
+        from .shared_morph import morph as _p18_m
+        clf._p18_compound = _p18_ct([k if isinstance(k, str) else (k.get("query") or "") for k in keywords],
+                                    _p18_m, seed)
+    except Exception:  # noqa: BLE001
+        clf._p18_compound = set()
     _t_stage['get_classifier'] = time.perf_counter() - _t
 
     # ── Глобальный словарь morph-парсов для всего батча ────────────────────
