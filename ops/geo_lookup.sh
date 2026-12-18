@@ -21,7 +21,7 @@ import logging, os, sys
 sys.path.insert(0, os.environ["PROBE_DIR"])
 logging.disable(logging.WARNING)
 from geo import geobase
-NAMES = ["алиф", "сомон", "сомони", "ширак", "каменная горка", "шереметьево", "домодедово", "балашиха", "утена",
+NAMES = ["душанбе", "алиф", "сомон", "сомони", "ширак", "каменная горка", "шереметьево", "домодедово", "балашиха", "утена",
          "тарту", "мустакиви", "ачапняк", "сокол", "машине", "казанского", "один", "лида", "нарва", "austin", "oakland",
          "calabasas", "dallas", "houston", "nokia"]
 res = geobase.lookup(NAMES)
@@ -37,8 +37,16 @@ try:
 except Exception as e:
     print("районы:", e)
 w, multi, best = geobase.city_index(1000)
-for n in ["алиф", "сомон", "ширак", "шереметьево", "утена", "austin", "oakland", "calabasas", "nokia"]:
+for n in ["душанбе", "алиф", "сомон", "ширак", "шереметьево", "утена", "austin", "oakland", "calabasas", "nokia"]:
     print(f"city_index «{n}»: {w.get(n)} нас.{best.get(n)} мульти {multi.get(n)}")
+try:
+    from filters.batch_post_filter import _RU_LANG_AREA as _Z
+    for n in ["душанбе", "бишкек", "алматы"]:
+        print(f"own_countries «{n}»:", sorted(geobase.own_countries(n, w, multi, _Z)))
+    _wk = geobase.weak_city_index(1000)
+    print("weak «душанбе»:", _wk.get("душанбе"))
+except Exception as e:
+    print("own_countries:", e)
 from filters.geo_garbage_filter import filter_geo_garbage
 CASES = [
     ("алиф кредит", "tj", ["алиф кредит онлайн", "алиф кредит 1000 рублей в сомони", "алиф кредит душанбе"]),
