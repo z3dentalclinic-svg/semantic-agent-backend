@@ -6,7 +6,7 @@
 # Запуск: Actions → Server task → ops/probe_branch.sh (на VPS от root).
 set -euo pipefail
 REF=c5-wip
-STAGES="geo,bpf"        # geo | geo,bpf
+STAGES="geo,bpf,l0"     # geo | geo,bpf | geo,bpf,l0
 APP=/opt/fgs/app
 W=$(mktemp -d /tmp/probe-XXXXXX); chmod 755 "$W"
 trap 'rm -rf "$W"' EXIT
@@ -87,6 +87,46 @@ if "bpf" in stages:
         print(f"[{cc}] bpf {seed}")
         for k in kws:
             print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?"))))
+if "l0" in stages:
+    # L0 — как в приложении (main.py): GEO_DB из общей базы (места от 15 тыс.) + районы, бренды, ритейлеры;
+    # метка own_geo — из батч-фильтра. На вход L0 идут ВСЕ фразы (без отсева предыдущими фильтрами),
+    # чтобы увидеть решение L0 само по себе.
+    t2 = time.time()
+    from geo import geobase as _geobase
+    from filters.batch_post_filter import _RU_LANG_AREA as _GB_ZONE
+    from filters import DISTRICTS_EXTENDED as _DX
+    from filters.l0_filter import apply_l0_filter
+    from databases import load_brands_db, load_retailers_db
+    GEO_DB = _geobase.l0_geo_db(15000, _GB_ZONE)
+    try:
+        from geo import districts as _gbd
+        if _gbd.source() != "geobase":
+            _gbd = None
+    except Exception:
+        _gbd = None
+    for _dn, _dc in _DX.items():
+        _c = (_dc or "").lower().strip()
+        if not _c or _c == "unknown":
+            continue
+        GEO_DB.setdefault(_dn, set()).add(_dc.upper())
+        if _gbd is not None and not _gbd.is_generic(_dn):
+            for _x in _gbd.countries(_dn):
+                GEO_DB[_dn].add(_x.upper())
+    BR, RT = load_brands_db(), load_retailers_db()
+    if "bpf" not in stages:
+        B = None
+    print("l0: загрузка", round(time.time() - t2, 1), "с")
+    for seed, cc, kws in CASES:
+        own = set()
+        if B is not None:
+            own = B.filter_batch(list(kws), seed, cc, "ru").get("own_geo_keywords", set()) or set()
+        r = apply_l0_filter({"keywords": list(kws), "anchors": []}, seed=seed, target_country=cc, geo_db=GEO_DB,
+                            brand_db=BR, retailer_db=RT, own_geo_keywords=own)
+        tr = {t.get("keyword"): t for t in r.get("_l0_trace", [])}
+        print(f"[{cc}] l0 {seed}")
+        for k in kws:
+            t = tr.get(k, {})
+            print(f"    {t.get('label', '?'):5} {k}  | {t.get('signals')} {str(t.get('reason') or '')[:120]}")
 print("готово за", round(time.time() - t0, 1), "с")
 PY
 chown fgs:fgs "$W/_probe.py"
