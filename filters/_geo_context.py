@@ -200,6 +200,16 @@ def direction_positions(words, morph) -> set:
         if _word_in_case(words[i], want, morph, fixd_ok=_fx):
             out.add(i)
             # if nxt and _word_in_case(nxt, want, morph):   # до правки 18.12
-            if nxt and _word_in_case(nxt, want, morph, fixd_ok=_fx):
+            # if nxt and _word_in_case(nxt, want, morph, fixd_ok=_fx):   # до правки 18.12 (2)
+            # Второе слово — часть того же названия, только если первое — прилагательное («в нижний новгород»,
+            # «в великий новгород») или неизменяемое («в нью йорк»): иначе «аккумулятор на скутер бишкек» делал
+            # «бишкек» направлением.
+            if nxt and _compound_head(words[i], morph) and _word_in_case(nxt, want, morph, fixd_ok=_fx):
                 out.add(i + 1)
     return out
+
+
+def _compound_head(word, morph) -> bool:
+    """Первое слово составного названия: прилагательное или неизменяемое слово."""
+    ps = _parses(word, morph)
+    return bool(ps) and any(p.tag.POS in ('ADJF', 'PRTF') or 'Fixd' in p.tag for p in ps)
