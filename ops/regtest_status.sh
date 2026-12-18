@@ -3,7 +3,7 @@
 # Печатает только id заданий, коды и время — без сидов и ключей (журнал Actions публичный).
 # Запуск: Actions → Server task → ops/regtest_status.sh (на VPS от root).
 set -uo pipefail
-TAG=rs3
+TAG=rs4
 OUT=/var/data/regtest/$TAG
 echo "служба:  $(systemctl is-active regtest-$TAG 2>/dev/null || true)"
 echo "сервер:  DEPLOYED $(cut -c1-12 /opt/fgs/DEPLOYED 2>/dev/null), сервис $(systemctl is-active fgs-backend) с $(systemctl show fgs-backend -p ActiveEnterTimestamp --value)"
