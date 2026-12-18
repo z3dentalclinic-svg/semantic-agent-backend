@@ -211,17 +211,30 @@ _region_cache = None
 
 def region_index(fcodes: Tuple[str, ...] = ("ADM1",)) -> Dict[str, Dict[str, int]]:
     """Регионы первого уровня всех стран (штаты, провинции, области, земли): название → {страна: население}.
-    Названия латиницей и кириллицей на всех языках базы, от 4 символов. Кэш на процесс."""
+    Названия латиницей и кириллицей на всех языках базы, от 4 символов. Кэш на процесс.
+
+    gb_0.9 (18.12): кириллическое название региона, которое есть в базе только на одном языке и не на русском,
+    не считается названием региона этой страны, если так называется крупный город (от 15 тыс.) другой страны.
+    Пример: «душанбе» записано в GeoNames и как таджикское название региона Бишкек (KG), поэтому в KG ключи
+    с Душанбе проходили как свой регион. Название на нескольких языках («армавир» — регион в AM) остаётся.
+    Откат: GEOBASE_REGION_WEAK=1 — без этого правила."""
     global _region_cache
+    _drop_weak = os.environ.get("GEOBASE_REGION_WEAK", "").strip() != "1"
+    # город-победитель по названию — до блокировки: city_index берёт ту же блокировку
+    _cw, _cm, _cb = city_index(1000) if _drop_weak else ({}, {}, {})
     with _city_index_lock:
         if _region_cache is not None and _region_cache[0] == fcodes:
             return _region_cache[1]
         out: Dict[str, Dict[str, int]] = {}
+        _langs: Dict[Tuple[str, str], Set[str]] = {}   # gb_0.9: (название, страна) → языки названия
         con = connect()
         try:
             ph = ",".join("?" * len(fcodes))
-            for key, cc, pop in con.execute(
-                    f"SELECT n.key, p.cc, p.pop FROM place p JOIN name n ON n.gid = p.gid "
+            # for key, cc, pop in con.execute(                                          # до gb_0.9
+            #         f"SELECT n.key, p.cc, p.pop FROM place p JOIN name n ON n.gid = p.gid "
+            #         f"WHERE p.fclass = 'A' AND p.fcode IN ({ph})", fcodes):
+            for key, cc, pop, lang in con.execute(
+                    f"SELECT n.key, p.cc, p.pop, n.lang FROM place p JOIN name n ON n.gid = p.gid "
                     f"WHERE p.fclass = 'A' AND p.fcode IN ({ph})", fcodes):
                 if not cc or len(key) < 4 or not _alpha_ok(key):
                     continue
@@ -230,10 +243,26 @@ def region_index(fcodes: Tuple[str, ...] = ("ADM1",)) -> Dict[str, Dict[str, int
                 pop = int(pop or 0)
                 if pop > d.get(cc, -1):
                     d[cc] = pop
+                if _drop_weak and _is_cyr(key):
+                    _langs.setdefault((key, cc), set()).add(lang or "")
         finally:
             con.close()
+        _n_weak = 0
+        for (key, cc), ls in _langs.items():
+            if len(ls) != 1 or "ru" in ls or "" in ls:
+                continue
+            w = _cw.get(key)
+            if not w or w == cc or _cb.get(key, 0) < 15000:
+                continue
+            d = out.get(key)
+            if d is not None and cc in d:
+                del d[cc]
+                _n_weak += 1
+                if not d:
+                    del out[key]
         _region_cache = (fcodes, out)
-        logger.info("[GEOBASE] region_index(%s): %d названий", ",".join(fcodes), len(out))
+        logger.info("[GEOBASE] region_index(%s): %d названий; отсеяно слабых названий-тёзок чужих городов: %d",
+                    ",".join(fcodes), len(out), _n_weak)
         return out
 
 
