@@ -62,6 +62,7 @@ except ImportError:
 
 from .shared_morph import morph
 from ._geo_context import direction_positions as _c5_direction_positions, c5_on as _c5_on  # С5 шаг 3
+import re as _re_c5l  # С5 шаг 3: латинские названия городов
 
 # Накопленные тайминги по детекторам — суммируются за весь батч.
 # Читается и сбрасывается из l0_filter после каждого батча.
@@ -233,6 +234,23 @@ class TailFunctionClassifier:
         old = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own)
         if not old[0]:
             r = ('none', '')
+            if _c5_on():
+                # своё место в хвосте («ташкент москва», «кишинев украина») не отменяет чужое: ключ со своим
+                # и чужим местом — международный запрос, решает L3 (раньше такой ключ мог стать VALID)
+                alt = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
+                                         ignore_own=True)
+                if alt[0]:
+                    r = ('intl', f"Международный запрос (С5) → L3: {alt[1]}")
+                elif _has_place or c5_own_district_in(tail.lower().split(), self.target_country, tp):
+                    # латинское название чужого города («austin», «oakland») при своём месте в ключе:
+                    # у латиницы нет гео-разбора, поэтому смотрим базу напрямую; бренды не считаются
+                    _own_set = {self.target_country.upper()} | set(self._c5_seed_ccs)
+                    for _w in tail.lower().split():
+                        if (_re_c5l.fullmatch(r'[a-z][a-z-]{3,}', _w) and _w in self.geo_db
+                                and _w not in self.brand_db and not (self.geo_db[_w] & _own_set)):
+                            r = ('intl', f"Международный запрос (С5) → L3: латиница '{_w}' "
+                                         f"({', '.join(sorted(self.geo_db[_w]))})")
+                            break
         elif not _c5_on():
             r = ('foreign', old[1])
         else:

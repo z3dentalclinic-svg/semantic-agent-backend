@@ -2668,7 +2668,8 @@ _COUNTRIES = {
 
 # def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:  # до С5 шаг 3
 def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None,
-                       skip_positions: set = None, own_countries: set = None) -> Tuple[bool, str]:
+                       skip_positions: set = None, own_countries: set = None,
+                       ignore_own: bool = False) -> Tuple[bool, str]:
     """
     Негативный детектор: чужая география в хвосте.
     
@@ -2740,8 +2741,10 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         if has_target_country:
             break
 
-    if has_target_country:
+    # if has_target_country:   # до С5 шаг 3
+    if has_target_country and not ignore_own:
         # "из украины в италию" → обе страны → cross-border → не блокируем
+        # С5 шаг 3: ignore_own=True — найти чужое место и при своём (ключ со своим и чужим местом решает L3)
         return False, ""
     
     # === Основная проверка ===
