@@ -2969,14 +2969,24 @@ def c5_district_countries(word: str, tp: dict = None):
     return '', frozenset()
 
 
-def c5_own_district_in(words, target_country: str, tp: dict = None) -> bool:
-    """С5 шаг 3: среди слов есть свой район с собственным названием («арабкир» в AM) — своё место в ключе."""
+def c5_own_district_in(words, target_country: str, tp: dict = None, exclude=None) -> bool:
+    """С5 шаг 3: среди слов есть свой район с собственным названием («арабкир» в AM) — своё место в ключе.
+    exclude (С5 шаг 4): слова самого чужого места — его тёзка-район своим местом не считается («в орле» в BY)."""
     t = (target_country or '').lower()
+    ex = {e.lower() for e in (exclude or ())}
     for w in words:
+        if ex and (w in ex or any(p.normal_form in ex for p in _get_parses(w, tp))):
+            continue
         _n, cs = c5_district_countries(w, tp)
         if _n and t in cs:
             return True
     return False
+
+
+def c5_reason_words(reason: str) -> set:
+    """С5 шаг 4: слова чужого места из причины detect_foreign_geo («Чужой город: 'орёл' (RU, не BY)»)."""
+    m = _re_c5.search(r"'([^']+)'", reason or '')
+    return set(m.group(1).lower().replace('-', ' ').split()) if m else set()
 
 
 def c5_seed_geo(seed: str, geo_db: dict, tp: dict = None):

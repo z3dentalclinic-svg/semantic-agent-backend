@@ -28,6 +28,7 @@ from .function_detectors import (
     detect_foreign_geo,
     c5_seed_geo,  # С5 шаг 3 (2026-12-18): места и страны сида
     c5_own_district_in,  # С5 шаг 3: свой район с собственным названием в хвосте/ключе
+    c5_reason_words,     # С5 шаг 4: слова чужого места из причины
     # Info-intent detector — информационные/research/how-to запросы как positive
     detect_info_intent,
     # Premod/Postmod adjective — позиционные детекторы согласованных модификаторов
@@ -259,7 +260,10 @@ class TailFunctionClassifier:
                                      skip_positions=dirs) if dirs else old
             # if new[0] and not self._c5_seed_places:   # 1-я редакция: место в сиде, а не в ключе
             # if new[0] and not _has_place:   # 2-я редакция: без своего района в хвосте
-            if new[0] and not _has_place and not c5_own_district_in(tail.lower().split(), self.target_country, tp):
+            # if new[0] and not _has_place and not c5_own_district_in(tail.lower().split(), self.target_country, tp):
+            #     (3-я редакция: свой район искался и среди слов самого чужого места)
+            if new[0] and not _has_place and not c5_own_district_in(
+                    tail.lower().split(), self.target_country, tp, exclude=c5_reason_words(new[1])):
                 r = ('foreign', new[1])
             else:
                 r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
@@ -277,15 +281,19 @@ class TailFunctionClassifier:
         words = kw.lower().split()
         if self._c5_kw_seed_place(kw):
             return False, ""
-        if c5_own_district_in(words, self.target_country):  # свой район в ключе — своё место, решает L3
-            return False, ""
+        # if c5_own_district_in(words, self.target_country):  # свой район в ключе — своё место, решает L3
+        #     return False, ""   # до С5 шаг 4 (2): проверка шла до поиска чужого места, без исключения его слов
         seed_set = set(self._seed_words_lower)
         skip = set(_c5_direction_positions(words, morph))
         skip |= {i for i, w in enumerate(words) if w in seed_set}
         # return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
         #                           skip_positions=skip)   # до С5 шаг 4
-        return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
-                                  skip_positions=skip, district_bigrams=False)
+        hit = detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
+                                 skip_positions=skip, district_bigrams=False)
+        # свой район в ключе (другое слово, не само чужое место) — своё место рядом с чужим: решает L3
+        if hit[0] and c5_own_district_in(words, self.target_country, exclude=c5_reason_words(hit[1])):
+            return False, ""
+        return hit
     
     # def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:  # до С5 шаг 4
     def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False,

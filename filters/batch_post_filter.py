@@ -724,14 +724,21 @@ class BatchPostFilter:
 
     def _c5_has_own_place(self, words_set: Set[str], country: str, region_cover: Set[str]) -> bool:
         """С5 шаг 2: в ключе есть своё место — город, регион или название страны прогона."""
+        return bool(self._c5_own_place_words(words_set, country, region_cover))
+
+    def _c5_own_place_words(self, words_set: Set[str], country: str, region_cover: Set[str]) -> Set[str]:
+        """С5 шаг 4: слова ключа, которые сами — своё место (город, регион, район, название страны прогона).
+        Нужно знать, КАКОЕ слово своё: иначе чужой город, у которого есть сельский тёзка в своей стране
+        («орёл» в BY), сам себе становится «своим местом»."""
         country_l = country.lower()
-        if region_cover:
-            return True
+        out: Set[str] = set(region_cover or ())
         for _w in words_set:
             if self.countries.get(_w) == country_l or self.regions.get(_w) == country_l:
-                return True
+                out.add(_w)
+                continue
             if country_l.upper() == (_FD_COUNTRIES.get(_w) or ''):
-                return True
+                out.add(_w)
+                continue
             # свой район с собственным названием («арабкир» в AM): общие названия («центральный») не считаются
             # if (_gd_districts is not None and _gd_districts.source() == "geobase"
             #         and _gd_districts.is_own(_w, country_l) and not _gd_districts.is_generic(_w)):   # 1-я редакция
@@ -743,8 +750,11 @@ class BatchPostFilter:
                 if _m is not None and re.fullmatch(r'[а-яё][а-яё-]*', _w):
                     _cands += [_p.normal_form for _p in _m.parse(_w)]
                 if any(_gd_districts.is_own(_c, country_l) and not _gd_districts.is_generic(_c) for _c in _cands):
-                    return True
-        return any(self._find_in_country(_w, country) for _w in words_set)
+                    out.add(_w)
+                    continue
+            if self._find_in_country(_w, country):
+                out.add(_w)
+        return out
 
     def _has_seed_cores(self, keyword: str, seed: str) -> bool:
         """Проверяет наличие корней из сида в ключе (первые 5 букв)"""
@@ -1149,10 +1159,27 @@ class BatchPostFilter:
             _c5_seed_ccs = self._c5_seed_countries(seed, seed_cities, country_l)
         _c5_own_cache: list = []
 
-        def _c5_own() -> bool:
+        # def _c5_own() -> bool:   # до С5 шаг 4 (2): своё место искалось среди всех слов, включая сам чужой город
+        #     if not _c5_own_cache:
+        #         _c5_own_cache.append(self._c5_has_own_place(words_set, country, _region_cover))
+        #     return _c5_own_cache[0]
+        def _c5_own(*_ws: str) -> bool:
+            """Своё место в ключе — другое слово, не сам проверяемый чужой город _ws («в орле» в BY: у Орла
+            есть сельский тёзка в Беларуси, но это одно и то же слово — своим местом оно не считается)."""
             if not _c5_own_cache:
-                _c5_own_cache.append(self._c5_has_own_place(words_set, country, _region_cover))
-            return _c5_own_cache[0]
+                _c5_own_cache.append(self._c5_own_place_words(words_set, country, _region_cover))
+            _own = _c5_own_cache[0]
+            if not _own:
+                return False
+            _excl = set()
+            for _x in _ws:
+                if not _x:
+                    continue
+                _excl.add(_x)
+                for _t in str(_x).split():
+                    _excl.add(_t)
+                    _excl.add(lemmas_map.get(_t, _t))
+            return any(_o not in _excl for _o in _own)
 
         def _c5_ok(_cc: str, *_ws: str) -> bool:
             """С5: чужое место (страна _cc, слова _ws) не режется."""
@@ -1163,7 +1190,8 @@ class BatchPostFilter:
                 return False
             if (_cc or '').lower() in _c5_seed_ccs:
                 return True          # страна сида — своя: не международный запрос
-            if any(_x in _c5_dir_words for _x in _ws) or _c5_own():
+            # if any(_x in _c5_dir_words for _x in _ws) or _c5_own():   # до С5 шаг 4 (2)
+            if any(_x in _c5_dir_words for _x in _ws) or _c5_own(*_ws):
                 # С5 шаг 4: направление или своё место при чужом — международный запрос: L0 не даст ему VALID,
                 # решает L3 (метка c5_intl_keywords)
                 _p['c5_intl'] = True
