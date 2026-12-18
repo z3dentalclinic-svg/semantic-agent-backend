@@ -1506,13 +1506,23 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 if other_cities and _c5_on():
                     _c5_own_cc = {target_country_upper} | seed_country_codes
                     _c5_before = len(other_cities)
+                    _c5_before_set = set(other_cities)
                     other_cities = {
                         c for c in other_cities
                         if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc
                         or not (_c5_has_seed_geo or _word_positions.get(_city_raw.get(c, c), -1) in _c5_dir)
                     }
                     if len(other_cities) < _c5_before:
-                        _c5_intl_hit = True
+                        # метка — только если пропущено настоящее чужое место, а не своя страна, которую база
+                        # узнала как город-тёзку по усечённой форме («в россию» → «росси»)
+                        for _c5c in (_c5_before_set - other_cities):
+                            _c5w = _city_raw.get(_c5c, _c5c)
+                            _c5l = _morph_geox.parse(_c5w)[0].normal_form if (_morph_geox and not _c5w.isascii()) else _c5w
+                            _c5e = COUNTRY_NAMES_MULTILINGUAL.get(_c5l) or COUNTRY_NAMES_MULTILINGUAL.get(_c5w)
+                            if _c5e and (_c5e[0] or '').upper() in _c5_own_cc:
+                                continue
+                            _c5_intl_hit = True
+                            break
                 if other_cities:
                     if seed_city:
                         # seed С городом → любой ДРУГОЙ город = BLOCK (включая UA)
