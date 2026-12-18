@@ -69,6 +69,7 @@ CASES = [
     ("протезирование зубов", "am", ["протезирование зубов в армении цена", "протезирование зубов ереван армения"]),
 ]
 out = []
+GG_INTL = {}   # С5 шаг 4: метка geo_garbage по сидам
 t0 = time.time()
 if "geo" in stages:
     from filters.geo_garbage_filter import filter_geo_garbage, GEO_SQLITE_PATH
@@ -76,6 +77,7 @@ if "geo" in stages:
     for seed, cc, kws in CASES:
         r = filter_geo_garbage({"keywords": list(kws)}, seed, cc)
         kept, br = set(r["keywords"]), r.get("_blocked_reasons", {})
+        GG_INTL[(seed, cc)] = set(r.get("_c5_intl_keywords") or [])
         print(f"[{cc}] {seed} | города сида {r.get('_geo_seed_cities')}")
         for k in kws:
             print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?"))))
@@ -132,6 +134,7 @@ if "l0" in stages:
             _br = B.filter_batch(list(kws), seed, cc, "ru")
             own = _br.get("own_geo_keywords", set()) or set()
             intl = _br.get("c5_intl_keywords", set()) or set()
+        intl = set(intl) | GG_INTL.get((seed, cc), set())
         _kw = dict(own_geo_keywords=own)
         if _has_intl:
             _kw["c5_intl_keywords"] = intl
