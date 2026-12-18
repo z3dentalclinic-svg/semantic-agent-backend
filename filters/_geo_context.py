@@ -223,3 +223,65 @@ def _compound_head(word, morph) -> bool:
     """Первое слово составного названия: прилагательное или неизменяемое слово."""
     ps = _parses(word, morph)
     return bool(ps) and any(p.tag.POS in ('ADJF', 'PRTF') or 'Fixd' in p.tag for p in ps)
+
+
+# ═══════════════════════════════════════════════════════════════════
+# П18 (18.12): термин ниши, совпадающий с названием чужого города
+# ═══════════════════════════════════════════════════════════════════
+# «сплит система», «монтаж сплит системы», «мульти сплит систему»: «сплит» — город Сплит (HR, 176 тыс.),
+# и батч-фильтр с L0 резали всю нишу кондиционеров (по ~150 ключей в каждой стране). Признак термина берётся
+# из самого пакета ключей, без списков слов: слово встречается в пакете много раз и почти всегда стоит перед
+# одним и тем же нарицательным существительным, которого нет в сиде («сплит» → «система»). Название места
+# так себя не ведёт: «москва», «баку» стоят в конце, перед разными словами, в разных падежах.
+# Отключение: COMPOUND_OFF=1.
+COMPOUND_MIN_COUNT = 10     # слово встречается в пакете хотя бы столько раз
+COMPOUND_SHARE = 0.7        # и в такой доле случаев за ним одно и то же существительное
+
+
+def compound_terms(keywords, morph, seed: str = "") -> set:
+    """Слова пакета, которые в нём ведут себя как часть устойчивого термина («сплит» в «сплит система»)."""
+    if _os.environ.get("COMPOUND_OFF", "").strip() == "1" or morph is None or not keywords:
+        return set()
+    _lem_cache = {}
+
+    def _lem(w):
+        r = _lem_cache.get(w)
+        if r is None:
+            try:
+                r = morph.parse(w)[0].normal_form
+            except Exception:  # noqa: BLE001
+                r = w
+            _lem_cache[w] = r
+        return r
+
+    seed_words = _re.findall(r'[а-яёa-z0-9-]+', (seed or "").lower())
+    seed_l = set(seed_words) | {_lem(w) for w in seed_words}
+    tot, nxt = {}, {}
+    for kw in keywords:
+        ws = _re.findall(r'[а-яёa-z0-9-]+', str(kw).lower())
+        for i, w in enumerate(ws):
+            if not _CYR_RU.search(w) or w in seed_l:
+                continue
+            tot[w] = tot.get(w, 0) + 1
+            if i + 1 < len(ws):
+                d = nxt.setdefault(w, {})
+                l = _lem(ws[i + 1])
+                d[l] = d.get(l, 0) + 1
+    out = set()
+    for w, n in tot.items():
+        if n < COMPOUND_MIN_COUNT or w not in nxt:
+            continue
+        l, k = max(nxt[w].items(), key=lambda t: t[1])
+        if k < COMPOUND_SHARE * n or l in seed_l or l == _lem(w):
+            continue
+        try:
+            ps = morph.parse(l)
+        except Exception:  # noqa: BLE001
+            continue
+        # партнёр — известное нарицательное существительное, не место («система», а не «йорк», «каменогорск»)
+        if any('Geox' in p.tag for p in ps):
+            continue
+        if not any(p.tag.POS == 'NOUN' and p.is_known for p in ps):
+            continue
+        out.add(w)
+    return out
