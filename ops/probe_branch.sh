@@ -61,6 +61,8 @@ CASES = [
         "квартиры посуточно в москве", "квартиры посуточно баку москва"]),
     ("квартиры посуточно", "am", ["квартиры посуточно арабкир москва", "квартиры посуточно в арабкире москва",
         "квартиры посуточно москва", "квартиры посуточно в арабкире"]),
+    ("купить смартфон", "tj", ["купить смартфон в алматы", "купить смартфон из алматы",
+        "смартфон из москвы в алматы", "купить смартфон в спб"]),
 ]
 out = []
 t0 = time.time()
@@ -118,12 +120,19 @@ if "l0" in stages:
     if "bpf" not in stages:
         B = None
     print("l0: загрузка", round(time.time() - t2, 1), "с")
+    import inspect as _insp
+    _has_intl = "c5_intl_keywords" in _insp.signature(apply_l0_filter).parameters
     for seed, cc, kws in CASES:
-        own = set()
+        own, intl = set(), set()
         if B is not None:
-            own = B.filter_batch(list(kws), seed, cc, "ru").get("own_geo_keywords", set()) or set()
+            _br = B.filter_batch(list(kws), seed, cc, "ru")
+            own = _br.get("own_geo_keywords", set()) or set()
+            intl = _br.get("c5_intl_keywords", set()) or set()
+        _kw = dict(own_geo_keywords=own)
+        if _has_intl:
+            _kw["c5_intl_keywords"] = intl
         r = apply_l0_filter({"keywords": list(kws), "anchors": []}, seed=seed, target_country=cc, geo_db=GEO_DB,
-                            brand_db=BR, retailer_db=RT, own_geo_keywords=own)
+                            brand_db=BR, retailer_db=RT, **_kw)
         tr = {t.get("keyword"): t for t in r.get("_l0_trace", [])}
         print(f"[{cc}] l0 {seed}")
         for k in kws:
