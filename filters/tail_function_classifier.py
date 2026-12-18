@@ -204,14 +204,27 @@ class TailFunctionClassifier:
         # С5 шаг 3 (2026-12-18): места сида (леммы) и их страны — для правила С5. Ключ, в котором найден сид
         # с местом, уже содержит «своё место»: чужое место в хвосте не режется, решает L3 (GREY).
         self._c5_seed_places, self._c5_seed_ccs = c5_seed_geo(seed, geo_db) if (seed and geo_db) else (set(), set())
-        self._c5_cache: Dict[str, Tuple[str, str]] = {}
+        self._c5_cache: Dict[Tuple[str, bool], Tuple[str, str]] = {}
 
-    def _c5_scan(self, tail: str, tp: dict = None) -> Tuple[str, str]:
+    def _c5_kw_seed_place(self, kw: str) -> bool:
+        """С5 шаг 3: в ключе есть место сида (слово или его лемма). Сид в ключе может найтись не целиком
+        («услуги юриста москва» при сиде «услуги юриста лондон») — тогда места сида в ключе нет."""
+        if not self._c5_seed_places:
+            return False
+        if not kw:
+            return True  # ключ не передан — ключ = сид + хвост
+        for w in kw.lower().split():
+            if w in self._c5_seed_places or morph.parse(w)[0].normal_form in self._c5_seed_places:
+                return True
+        return False
+
+    def _c5_scan(self, tail: str, tp: dict = None, kw: str = "") -> Tuple[str, str]:
         """С5 шаг 3: ('foreign' | 'intl' | 'none', причина) для хвоста.
-        foreign — чужое место без направления и без своего места: режется, как раньше (TRASH);
-        intl — чужое место как направление («в москву») или при месте сида («доставка цветов ереван москва»):
-        решает L3 (GREY). Страны сида — свои (в сиде две страны или два города — обе свои)."""
-        r = self._c5_cache.get(tail)
+        foreign — чужое место без направления и без места сида в ключе: режется, как раньше (TRASH);
+        intl — чужое место как направление («в москву») или при месте сида в ключе («доставка цветов ереван
+        москва»): решает L3 (GREY). Страны сида — свои (в сиде две страны или два города — обе свои)."""
+        _has_place = self._c5_kw_seed_place(kw) if _c5_on() else False
+        r = self._c5_cache.get((tail, _has_place))
         if r is not None:
             return r
         own = self._c5_seed_ccs if _c5_on() else None
@@ -224,13 +237,14 @@ class TailFunctionClassifier:
             dirs = _c5_direction_positions(tail.lower().split(), morph)
             new = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
                                      skip_positions=dirs) if dirs else old
-            if new[0] and not self._c5_seed_places:
+            # if new[0] and not self._c5_seed_places:   # 1-я редакция: место в сиде, а не в ключе
+            if new[0] and not _has_place:
                 r = ('foreign', new[1])
             else:
                 r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
         if len(self._c5_cache) > 20000:
             self._c5_cache.clear()
-        self._c5_cache[tail] = r
+        self._c5_cache[(tail, _has_place)] = r
         return r
 
     def c5_keyword_foreign(self, kw: str) -> Tuple[bool, str]:
@@ -240,9 +254,7 @@ class TailFunctionClassifier:
         if not _c5_on() or not kw or not self.geo_db:
             return False, ""
         words = kw.lower().split()
-        lemmas = [morph.parse(w)[0].normal_form for w in words]
-        if self._c5_seed_places and any(w in self._c5_seed_places or l in self._c5_seed_places
-                                        for w, l in zip(words, lemmas)):
+        if self._c5_kw_seed_place(kw):
             return False, ""
         seed_set = set(self._seed_words_lower)
         skip = set(_c5_direction_positions(words, morph))
@@ -442,8 +454,8 @@ class TailFunctionClassifier:
             ('truncated_geo_foreign', lambda: detect_truncated_geo_foreign(tail, self.geo_db, self._truncated_geo_index, self.target_country, tp=tp, seed=self.seed)),
             ('retailer_foreign', lambda: detect_retailer_foreign(tail, self.retailer_db, self.target_country, tp=tp)),
             # ('foreign_geo',     lambda: detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp)),  # до С5 шаг 3
-            ('foreign_geo',     lambda: (self._c5_scan(tail, tp)[0] == 'foreign', self._c5_scan(tail, tp)[1])),
-            ('intl_geo',        lambda: (self._c5_scan(tail, tp)[0] == 'intl', self._c5_scan(tail, tp)[1])),  # С5 шаг 3
+            ('foreign_geo',     lambda: (self._c5_scan(tail, tp, kw)[0] == 'foreign', self._c5_scan(tail, tp, kw)[1])),
+            ('intl_geo',        lambda: (self._c5_scan(tail, tp, kw)[0] == 'intl', self._c5_scan(tail, tp, kw)[1])),  # С5 шаг 3
             ('orphan_genitive', lambda: detect_orphan_genitive(tail, self.seed, tp=tp)),
             ('single_infinitive', lambda: detect_single_infinitive(tail, self.seed, tp=tp, seed_is_service=self._seed_is_service)),
             # District guard — районы чужих городов при городском seed.
