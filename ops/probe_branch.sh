@@ -69,6 +69,14 @@ CASES = [
     ("протезирование зубов", "am", ["протезирование зубов в армении цена", "протезирование зубов ереван армения"]),
     ("ремонт холодильников", "by", ["ремонт холодильников в орле", "ремонт холодильников орехово зуево",
         "ремонт холодильников в комсомольске на амуре", "ремонт холодильников в москве", "ремонт холодильников орел"]),
+    ("продажа квартир", "ru", ["продажа квартир с котлована алматы", "продажа квартир алматы",
+        "продажа квартир с котлована в москве"]),
+    ("трансфер", "am", ["трансфер из аэропорта тбилиси", "трансфер с аэропорта тбилиси",
+        "трансфер от аэропорта праги до центра", "трансфер с минского аэропорта"]),
+    ("аренда квартиры в ласнамяэ", "ee", ["аренда квартиры в ласнамяэ центрум", "аренда квартиры в ласнамяэ гате",
+        "аренда квартиры ласнамяэ иванов"]),
+    ("трансфер аэропорт баку", "az", ["трансфер от аэропорта баку до старого города",
+        "трансфер аэропорт баку в старый город"]),
 ]
 out = []
 GG_INTL = {}   # С5 шаг 4: метка geo_garbage по сидам
@@ -82,7 +90,8 @@ if "geo" in stages:
         GG_INTL[(seed, cc)] = set(r.get("_c5_intl_keywords") or [])
         print(f"[{cc}] {seed} | города сида {r.get('_geo_seed_cities')}")
         for k in kws:
-            print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?"))))
+            print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?")))
+                  + ("  [метка С5]" if k in GG_INTL[(seed, cc)] else ""))
 if "bpf" in stages:
     t1 = time.time()
     from geo import generate_geo_blacklist_full
@@ -96,9 +105,11 @@ if "bpf" in stages:
     for seed, cc, kws in CASES:
         r = B.filter_batch(list(kws), seed, cc, "ru")
         kept, br = set(r["keywords"]), r.get("blocked_reasons", {})
+        _bi = set(r.get("c5_intl_keywords") or [])
         print(f"[{cc}] bpf {seed}")
         for k in kws:
-            print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?"))))
+            print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?")))
+                  + ("  [метка С5]" if k in _bi else ""))
 if "l0" in stages:
     # L0 — как в приложении (main.py): GEO_DB из общей базы (места от 15 тыс.) + районы, бренды, ритейлеры;
     # метка own_geo — из батч-фильтра. На вход L0 идут ВСЕ фразы (без отсева предыдущими фильтрами),
