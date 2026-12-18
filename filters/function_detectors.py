@@ -18,6 +18,8 @@ from .shared_morph import morph
 from ._geo_context import (
     is_street_name_context as _g_is_street,
     is_complex_name_context as _g_is_complex,
+    direction_positions as _c5_direction_positions,  # С5 шаг 3 (2026-12-18)
+    c5_on as _c5_on,
 )
 
 logger = logging.getLogger(__name__)
@@ -2664,7 +2666,9 @@ _COUNTRIES = {
 }
 
 
-def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:
+# def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:  # до С5 шаг 3
+def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None,
+                       skip_positions: set = None, own_countries: set = None) -> Tuple[bool, str]:
     """
     Негативный детектор: чужая география в хвосте.
     
@@ -2683,6 +2687,11 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
     
     target = target_country.upper()
     skip_pos = {'CONJ', 'PREP', 'PRCL', 'INTJ'}
+    # С5 шаг 3 (2026-12-18): «свои» страны — страна прогона и страны сида (в сиде две страны или два города —
+    # обе свои, решение Andrew). skip_positions — слова, стоящие как направление («в москву», «из германии»):
+    # их чужое гео не режет. Без этих параметров поведение прежнее.
+    _own = {target} | {str(c).upper() for c in (own_countries or ())}
+    _skip = skip_positions or set()
     
     words = tail.lower().split()
 
@@ -2720,10 +2729,12 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         if nomn_form:
             check_forms.add(nomn_form.word)
         for cf in check_forms:
-            if cf in _COUNTRIES and _COUNTRIES[cf] == target:
+            # if cf in _COUNTRIES and _COUNTRIES[cf] == target:   # до С5 шаг 3
+            if cf in _COUNTRIES and _COUNTRIES[cf] in _own:
                 has_target_country = True
                 break
-            if cf in geo_db and target in geo_db[cf]:
+            # if cf in geo_db and target in geo_db[cf]:   # до С5 шаг 3
+            if cf in geo_db and (geo_db[cf] & _own):
                 has_target_country = True
                 break
         if has_target_country:
@@ -2780,6 +2791,9 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         # Origin-guard: слово в origin-scope — источник импорта, не blocking
         if i_word in origin_scope:
             continue
+        # С5 шаг 3: слово-направление («в москву») — не чужое гео
+        if i_word in _skip:
+            continue
 
         # G4: adj-форма + street_marker справа → улица внутри seed_city, не чужой город
         if _g_is_street(word, lemma, _word_positions, words):
@@ -2822,7 +2836,8 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
             for check_word in check_forms:
                 if check_word in geo_db:
                     countries = geo_db[check_word]
-                    if target not in countries:
+                    # if target not in countries:   # до С5 шаг 3
+                    if not (countries & _own):
                         foreign = ', '.join(sorted(countries))
                         return True, f"Чужой город: '{check_word}' ({foreign}, не {target})"
                     # Город из target_country — не negative
@@ -2834,7 +2849,8 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
             for check_word in check_forms:
                 if check_word in _COUNTRIES:
                     country_code = _COUNTRIES[check_word]
-                    if country_code != target:
+                    # if country_code != target:   # до С5 шаг 3
+                    if country_code not in _own:
                         return True, f"Чужая страна: '{check_word}' ({country_code}, не {target})"
                     break
     
@@ -2856,6 +2872,9 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         # вся биграмма — источник импорта, не блокируем.
         # (origin_scope вычислено выше в основной проверке)
         if i in origin_scope and (i + 1) in origin_scope:
+            continue
+        # С5 шаг 3: биграмма-направление («в нижний новгород»)
+        if i in _skip:
             continue
 
         bigram = f"{w1} {w2}"
@@ -2885,7 +2904,8 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
                 district_bigram = v
                 break
         if district_country is not None:
-            if district_country == target_country.lower():
+            # if district_country == target_country.lower():   # до С5 шаг 3
+            if district_country.upper() in _own:
                 # Свой район — не блокируем, continue к следующей биграмме
                 continue
             # Чужой район → foreign (аналогично чужому городу)
@@ -2898,17 +2918,67 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         for variant in bigram_variants:
             if variant in geo_db:
                 countries = geo_db[variant]
-                if target not in countries:
+                # if target not in countries:   # до С5 шаг 3
+                if not (countries & _own):
                     foreign = ', '.join(sorted(countries))
                     return True, f"Чужой город (биграмм): '{variant}' ({foreign}, не {target})"
                 break
             if variant in _COUNTRIES:
                 country_code = _COUNTRIES[variant]
-                if country_code != target:
+                # if country_code != target:   # до С5 шаг 3
+                if country_code not in _own:
                     return True, f"Чужая страна (биграмм): '{variant}' ({country_code}, не {target})"
                 break
     
     return False, ""
+
+
+def c5_seed_geo(seed: str, geo_db: dict, tp: dict = None):
+    """С5 шаг 3 (2026-12-18): места в сиде — (леммы слов-мест сида, страны этих мест).
+    Город (из geo_db, слово с гео-разбором), страна, составное название из двух слов."""
+    places, ccs = set(), set()
+    if not seed or not geo_db:
+        return places, ccs
+    words = seed.lower().split()
+    for w in words:
+        parses = _get_parses(w, tp)
+        p0 = parses[0]
+        if p0.tag.POS in {'CONJ', 'PREP', 'PRCL', 'INTJ'}:
+            continue
+        forms = {w, p0.normal_form}
+        nf = p0.inflect({'nomn'})
+        if nf:
+            forms.add(nf.word)
+        has_geox = any('Geox' in str(p.tag) for p in parses)
+        for f in forms:
+            if f in _COUNTRIES:
+                places.add(p0.normal_form)
+                places.add(w)
+                ccs.add(_COUNTRIES[f])
+                break
+            if has_geox and f in geo_db:
+                places.add(p0.normal_form)
+                places.add(w)
+                _ccs = set(geo_db[f])
+                # название в нескольких странах («одесса» UA/US) — страна самого крупного места, как в батч-фильтре
+                if len(_ccs) > 1:
+                    try:
+                        from geo import geobase as _gb
+                        if _gb.enabled():
+                            _win = (_gb.city_index(1000)[0].get(f) or '').upper()
+                            if _win in _ccs:
+                                _ccs = {_win}
+                    except Exception:  # noqa: BLE001
+                        pass
+                ccs |= _ccs
+                break
+    for i in range(len(words) - 1):
+        for v in (f"{words[i]} {words[i + 1]}", f"{words[i]}-{words[i + 1]}"):
+            if v in geo_db:
+                places.update((words[i], words[i + 1]))
+                ccs |= set(geo_db[v])
+                break
+    return places, {c.upper() for c in ccs}
 
 
 def detect_orphan_genitive(tail: str, seed: str = "", tp: dict = None) -> Tuple[bool, str]:

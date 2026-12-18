@@ -26,6 +26,7 @@ from .function_detectors import (
     # Новые мягкие детекторы
     detect_truncated_geo, detect_truncated_geo_fast, detect_truncated_geo_foreign, detect_orphan_genitive, detect_single_infinitive,
     detect_foreign_geo,
+    c5_seed_geo,  # С5 шаг 3 (2026-12-18): места и страны сида
     # Info-intent detector — информационные/research/how-to запросы как positive
     detect_info_intent,
     # Premod/Postmod adjective — позиционные детекторы согласованных модификаторов
@@ -59,6 +60,7 @@ except ImportError:
         return (False, "")
 
 from .shared_morph import morph
+from ._geo_context import direction_positions as _c5_direction_positions, c5_on as _c5_on  # С5 шаг 3
 
 # Накопленные тайминги по детекторам — суммируются за весь батч.
 # Читается и сбрасывается из l0_filter после каждого батча.
@@ -103,6 +105,7 @@ SIGNAL_WEIGHTS = {
     'truncated_geo':     0.85,  # обрезанный составной город — довольно надёжно
     'truncated_geo_foreign': 0.95,  # обрезок ИНОСТРАННОГО составного города — hard (foreign-гео)
     'foreign_geo':       0.95,  # город/страна из чужого региона — очень надёжно (geo_db)
+    'intl_geo':          0.3,   # С5: чужое место как направление или при гео сида — решает L3 (GREY)
     'orphan_genitive':   0.5,   # мягкий — может быть валидным ("фильтров")
     'single_infinitive': 0.5,   # мягкий — может быть валидным интентом
     'intent_mismatch':   0.9,   # информационный seed + коммерческий tail — надёжный конфликт
@@ -126,6 +129,7 @@ _SOFT_NEGATIVES = frozenset({
     'standalone_num',     # голое число ('12', '150') — может быть товарный параметр, L3 решит
     'truncated_geo',      # обрезок города — часто ложные на товарных терминах
                           # (pro/корпус/макс — продуктовые суффиксы, не города)
+    'intl_geo',           # С5 (2026-12-18): международный запрос — решает L3
     # single_infinitive намеренно НЕ здесь:
     # в сочетании с category_mismatch (chargram=0) = голый несвязанный инфинитив → TRASH
 })
@@ -197,6 +201,54 @@ class TailFunctionClassifier:
         # Индекс для truncated_geo — строится один раз при создании классификатора
         from .function_detectors import _build_truncated_geo_index
         self._truncated_geo_index = _build_truncated_geo_index(geo_db) if geo_db else {}
+        # С5 шаг 3 (2026-12-18): места сида (леммы) и их страны — для правила С5. Ключ, в котором найден сид
+        # с местом, уже содержит «своё место»: чужое место в хвосте не режется, решает L3 (GREY).
+        self._c5_seed_places, self._c5_seed_ccs = c5_seed_geo(seed, geo_db) if (seed and geo_db) else (set(), set())
+        self._c5_cache: Dict[str, Tuple[str, str]] = {}
+
+    def _c5_scan(self, tail: str, tp: dict = None) -> Tuple[str, str]:
+        """С5 шаг 3: ('foreign' | 'intl' | 'none', причина) для хвоста.
+        foreign — чужое место без направления и без своего места: режется, как раньше (TRASH);
+        intl — чужое место как направление («в москву») или при месте сида («доставка цветов ереван москва»):
+        решает L3 (GREY). Страны сида — свои (в сиде две страны или два города — обе свои)."""
+        r = self._c5_cache.get(tail)
+        if r is not None:
+            return r
+        own = self._c5_seed_ccs if _c5_on() else None
+        old = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own)
+        if not old[0]:
+            r = ('none', '')
+        elif not _c5_on():
+            r = ('foreign', old[1])
+        else:
+            dirs = _c5_direction_positions(tail.lower().split(), morph)
+            new = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
+                                     skip_positions=dirs) if dirs else old
+            if new[0] and not self._c5_seed_places:
+                r = ('foreign', new[1])
+            else:
+                r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
+        if len(self._c5_cache) > 20000:
+            self._c5_cache.clear()
+        self._c5_cache[tail] = r
+        return r
+
+    def c5_keyword_foreign(self, kw: str) -> Tuple[bool, str]:
+        """С5 шаг 3: ключ, в котором не найден сид, — чужое место без направления по всему ключу
+        («аренда авто в германии», «купить айфон 16е в украине»). Слова сида и места сида — свои:
+        если в ключе есть место сида, чужое место рядом не режется (решает L3)."""
+        if not _c5_on() or not kw or not self.geo_db:
+            return False, ""
+        words = kw.lower().split()
+        lemmas = [morph.parse(w)[0].normal_form for w in words]
+        if self._c5_seed_places and any(w in self._c5_seed_places or l in self._c5_seed_places
+                                        for w, l in zip(words, lemmas)):
+            return False, ""
+        seed_set = set(self._seed_words_lower)
+        skip = set(_c5_direction_positions(words, morph))
+        skip |= {i for i, w in enumerate(words) if w in seed_set}
+        return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,
+                                  skip_positions=skip)
     
     def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:
         """
@@ -389,7 +441,9 @@ class TailFunctionClassifier:
             ('truncated_geo',   lambda: detect_truncated_geo_fast(tail, self.geo_db, self._truncated_geo_index, tp=tp, seed=self.seed)),
             ('truncated_geo_foreign', lambda: detect_truncated_geo_foreign(tail, self.geo_db, self._truncated_geo_index, self.target_country, tp=tp, seed=self.seed)),
             ('retailer_foreign', lambda: detect_retailer_foreign(tail, self.retailer_db, self.target_country, tp=tp)),
-            ('foreign_geo',     lambda: detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp)),
+            # ('foreign_geo',     lambda: detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp)),  # до С5 шаг 3
+            ('foreign_geo',     lambda: (self._c5_scan(tail, tp)[0] == 'foreign', self._c5_scan(tail, tp)[1])),
+            ('intl_geo',        lambda: (self._c5_scan(tail, tp)[0] == 'intl', self._c5_scan(tail, tp)[1])),  # С5 шаг 3
             ('orphan_genitive', lambda: detect_orphan_genitive(tail, self.seed, tp=tp)),
             ('single_infinitive', lambda: detect_single_infinitive(tail, self.seed, tp=tp, seed_is_service=self._seed_is_service)),
             # District guard — районы чужих городов при городском seed.
@@ -440,7 +494,8 @@ class TailFunctionClassifier:
             # truncated_geo даёт ложный обрезок ('хотов' → 'хот-спрингс'),
             # foreign_geo может сработать на коллизии — оба вердикта ошибочны
             # для подтверждённого своего города.
-            if own_geo and signal_name in ('truncated_geo', 'truncated_geo_foreign', 'foreign_geo'):
+            # if own_geo and signal_name in ('truncated_geo', 'truncated_geo_foreign', 'foreign_geo'):   # до С5 шаг 3
+            if own_geo and signal_name in ('truncated_geo', 'truncated_geo_foreign', 'foreign_geo', 'intl_geo'):
                 continue
             _t0 = time.perf_counter()
             detected, reason = detector()
@@ -556,6 +611,16 @@ class TailFunctionClassifier:
         """
         pos_score = sum(SIGNAL_WEIGHTS.get(s, 0.5) for s in positive)
         neg_score = sum(SIGNAL_WEIGHTS.get(s, 0.5) for s in negative)
+
+        # С5 шаг 3 (2026-12-18, решение Andrew): международный запрос — чужое место как направление или при месте
+        # сида. Само гео такой ключ не режет и не валидирует: решают остальные сигналы, но VALID не выше GREY —
+        # окончательно решает L3. Мусор по другим сигналам — TRASH, как и без гео.
+        if 'intl_geo' in negative:
+            _rest = [s for s in negative if s != 'intl_geo']
+            _lbl, _conf, _ps, _ns = self._arbitrate(positive, _rest)
+            if _lbl == 'VALID':
+                return 'GREY', 0.5, _ps, _ns + SIGNAL_WEIGHTS.get('intl_geo', 0.3)
+            return _lbl, _conf, _ps, _ns
         
         has_positive = len(positive) > 0
         has_negative = len(negative) > 0

@@ -907,6 +907,25 @@ def apply_l0_filter(
                         })
                         continue
 
+            # С5 шаг 3 (2026-12-18): сид не найден — проверка чужого места по всему ключу. Чужая страна/город/район
+            # без направления и без своего места режется («аренда авто в германии» при сиде «аренда авто без
+            # залога», «купить айфон 16е в украине» при «купить айфон 16»): раньше такие ключи уходили в GREY,
+            # и L3 решал их по-разному от прогона к прогону. «Из китая», «в москву» — направление, остаются GREY.
+            try:
+                _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)
+            except Exception as _c5_e:  # noqa: BLE001
+                logger.warning("[L0] С5: проверка ключа без сида не удалась: %s", _c5_e)
+                _c5_hit, _c5_reason = False, ""
+            if _c5_hit:
+                trash_keywords.append(kw_item)
+                trace_records.append({
+                    "keyword": kw, "tail": None, "label": "TRASH",
+                    "decided_by": "l0",
+                    "reason": f"seed не найден + чужое гео без направления (С5): {_c5_reason}",
+                    "signals": ["-foreign_geo"],
+                })
+                continue
+
             # Fallback: seed не найден, но ни A, ни B, ни C не сработали → GREY
             # Могут быть валидные синонимы, перестановки, частичные совпадения.
             grey_keywords.append(kw_item)
