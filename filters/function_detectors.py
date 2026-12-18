@@ -3024,6 +3024,11 @@ def c5_seed_geo(seed: str, geo_db: dict, tp: dict = None):
                         pass
                 ccs |= _ccs
                 break
+        else:
+            # С5 шаг 4: топоним сида, которого нет в базе L0 (места от 15 тыс.: «манас», «шереметьево»), — тоже
+            # место сида; страна неизвестна — считаем своей (страна прогона и так своя)
+            if 'Geox' in str(p0.tag) and p0.tag.POS == 'NOUN':
+                places.update((w, p0.normal_form))
     for i in range(len(words) - 1):
         for v in (f"{words[i]} {words[i + 1]}", f"{words[i]}-{words[i + 1]}"):
             if v in geo_db:
