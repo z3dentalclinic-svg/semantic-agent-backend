@@ -14,6 +14,8 @@ from filters.function_detectors import _COUNTRIES as _FD_COUNTRIES  # bpf_p3: н
 from filters._geo_context import (
     is_street_name_context as _g_is_street,
     is_complex_name_context as _g_is_complex,
+    direction_positions as _c5_direction_positions,  # С5 шаг 2 (2026-12-18)
+    c5_on as _c5_on,
 )
 
 logger = logging.getLogger("BatchPostFilter")
@@ -699,6 +701,39 @@ class BatchPostFilter:
         
         return False
 
+    def _c5_seed_countries(self, seed: str, seed_cities: Set[str], country_l: str) -> Set[str]:
+        """С5 шаг 2: страны сида, кроме страны прогона — страны, названные в сиде, и страны городов сида.
+        «Грузоперевозки украина германия» (UA) → {de}: ключи «киев гамбург», «харьков мюнхен» целевые
+        (решение Andrew: если в сиде две страны или два города — обе страны целиком свои)."""
+        _key = ('c5_seed_ccs', seed, country_l)
+        if _key in self._request_cache:
+            return self._request_cache[_key]
+        out: Set[str] = set()
+        for _w in re.findall(r'[а-яёa-z0-9-]+', (seed or '').lower()):
+            for _v in (_w, self._lemmas_map.get(_w, _w), self._get_lemma(_w, getattr(self, '_req_language', 'ru'))):
+                _cc = self.countries.get(_v) or (_FD_COUNTRIES.get(_v) or '').lower()
+                if _cc:
+                    out.add(_cc.lower())
+        for _c in seed_cities or ():
+            _cc = self.all_cities_global.get(_c)
+            if _cc:
+                out.add(_cc.lower())
+        out.discard(country_l)
+        self._request_cache[_key] = out
+        return out
+
+    def _c5_has_own_place(self, words_set: Set[str], country: str, region_cover: Set[str]) -> bool:
+        """С5 шаг 2: в ключе есть своё место — город, регион или название страны прогона."""
+        country_l = country.lower()
+        if region_cover:
+            return True
+        for _w in words_set:
+            if self.countries.get(_w) == country_l or self.regions.get(_w) == country_l:
+                return True
+            if country_l.upper() == (_FD_COUNTRIES.get(_w) or ''):
+                return True
+        return any(self._find_in_country(_w, country) for _w in words_set)
+
     def _has_seed_cores(self, keyword: str, seed: str) -> bool:
         """Проверяет наличие корней из сида в ключе (первые 5 букв)"""
         seed_roots = [w.lower()[:5] for w in re.findall(r'[а-яёa-z]+', seed) if len(w) > 3]
@@ -1084,6 +1119,31 @@ class BatchPostFilter:
             if _ww not in _word_positions:
                 _word_positions[_ww] = _wi
 
+        # С5 шаг 2 (2026-12-18, правило С5 — решение Andrew): чужое место не режется, если это страна сида
+        # (в сиде две страны или два города — обе свои), если оно стоит как направление («в москву»,
+        # «из германии») или если в ключе есть своё место («авиабилеты ташкент москва»): решают L1.5–L3.
+        # Чужое место без направления («аренда авто в германии», «ремонт телефонов лондон») режется.
+        _c5 = _c5_on()
+        _c5_dir_words: set = set()
+        _c5_seed_ccs: set = set()
+        if _c5:
+            for _ci in _c5_direction_positions(words, getattr(self, 'morph_ru', None)):
+                _c5_dir_words.add(words[_ci])
+                _c5_dir_words.add(lemmas_map.get(words[_ci], words[_ci]))
+            _c5_seed_ccs = self._c5_seed_countries(seed, seed_cities, country_l)
+        _c5_own_cache: list = []
+
+        def _c5_own() -> bool:
+            if not _c5_own_cache:
+                _c5_own_cache.append(self._c5_has_own_place(words_set, country, _region_cover))
+            return _c5_own_cache[0]
+
+        def _c5_ok(_cc: str, *_ws: str) -> bool:
+            """С5: чужое место (страна _cc, слова _ws) не режется."""
+            return _c5 and ((_cc or '').lower() in _c5_seed_ccs
+                            or any(_x in _c5_dir_words for _x in _ws)
+                            or _c5_own())
+
         # БАГ 3: слова стоящие после предлога направления — страна = контекст, не фильтр
         # "купить айфон в германии" / "из америки" → валидно для UA
         _TRAVEL_PREPS = frozenset({'в', 'из', 'с', 'до', 'по', 'через', 'на'})
@@ -1132,14 +1192,22 @@ class BatchPostFilter:
                 continue
 
             if w in self.city_abbreviations:
-                if self.city_abbreviations[w] != country_l:
+                # if self.city_abbreviations[w] != country_l:   # до С5 шаг 2
+                if self.city_abbreviations[w] != country_l and not _c5_ok(self.city_abbreviations[w], w):
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"сокращение города '{w}' ({self.city_abbreviations[w]})", f"{self.city_abbreviations[w]}_abbreviations", _p
 
             if w in self.countries:
                 if self.countries[w] != country_l:
+                    if _c5:
+                        # С5 шаг 2: «в германию», «из германии», страна сида, своё место — не режем;
+                        # «в германии» (место услуги) и голое «германия» — режем
+                        if not _c5_ok(self.countries[w], w, _lemma_w):
+                            _p['static'] = time.perf_counter() - _t1
+                            return False, f"страна '{w}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p
+                    # до С5 шаг 2 (остаётся при C5_OFF=1):
                     # БАГ 3: "в германии" / "из польши" — предложный контекст, не мусор
-                    if w in _words_after_prep:
+                    elif w in _words_after_prep:
                         pass  # разрешаем
                     else:
                         _p['static'] = time.perf_counter() - _t1
@@ -1150,7 +1218,8 @@ class BatchPostFilter:
                 if city_country == 'unknown':
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"неизвестный объект '{w}'", "unknown", _p
-                if city_country != country_l:
+                # if city_country != country_l:   # до С5 шаг 2
+                if city_country != country_l and not _c5_ok(city_country, w, _lemma_w):
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"малый город '{w}' ({city_country})", f"{city_country}_small_cities", _p
 
@@ -1159,7 +1228,9 @@ class BatchPostFilter:
                 # bpr_0.1 (Р4): регион чужой страны, но в стране прогона есть свой город с тем же именем —
                 # не режем как регион: «ремонт телефонов алтай» (KZ) — город Алтай (KZ, 45k).
                 # «республика алтай», «горный алтай» режутся проверкой биграмм ниже.
-                if self.regions[w] != country_l and not self._region_is_own_place(w, country_l):
+                # if self.regions[w] != country_l and not self._region_is_own_place(w, country_l):   # до С5 шаг 2
+                if (self.regions[w] != country_l and not self._region_is_own_place(w, country_l)
+                        and not _c5_ok(self.regions[w], w, _lemma_w)):
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"регион '{w}' ({self.regions[w]})", f"{self.regions[w]}_regions", _p
             elif w in self._gb_regions:
@@ -1189,7 +1260,9 @@ class BatchPostFilter:
                         our_city_bigrams.add(part)
             # Биграмы регионов
             for bg in word_bigrams:
-                if bg in self.regions and self.regions[bg] != country_l:
+                # if bg in self.regions and self.regions[bg] != country_l:   # до С5 шаг 2
+                if (bg in self.regions and self.regions[bg] != country_l
+                        and not _c5_ok(self.regions[bg], bg.split()[0])):
                     _p['static'] = time.perf_counter() - _t1
                     return False, f"регион '{bg}' ({self.regions[bg]})", f"{self.regions[bg]}_regions", _p
 
@@ -1251,6 +1324,9 @@ class BatchPostFilter:
                     for other_w in words_set - {w}
                 )
                 if has_target_city:
+                    continue
+                # С5 шаг 2: район страны сида, как направление или при своём месте в ключе — не режем
+                if _c5_ok(dist_country, w, _lemma_w):
                     continue
                 _p['static'] = time.perf_counter() - _t1
                 return False, f"район '{w}' ({dist_country})", "districts", _p
@@ -1440,6 +1516,11 @@ class BatchPostFilter:
                 
                 # Город из сида — всегда разрешён
                 if item_normalized in seed_cities or item in seed_cities:
+                    continue
+
+                # С5 шаг 2: город страны сида, город как направление («в москву»), город при своём месте в ключе
+                # («авиабилеты ташкент москва») — не режем, решают L1.5–L3
+                if _c5_ok(found_country, item, item_normalized, item.split()[0]):
                     continue
                 
                 # В запросе есть город НАШЕЙ страны — проверяем районы и бренды
