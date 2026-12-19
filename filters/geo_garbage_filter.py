@@ -48,6 +48,7 @@ from filters._geo_context import (
     is_complex_name_context as _g_is_complex,
     direction_positions as _c5_direction_positions,  # С5 шаг 1 (2026-12-18)
     c5_on as _c5_on,
+    c5_own2_on as _c5_own2_on,   # С5 19.12: второй свой город при гео сида — в L3
 )
 from typing import Dict, Set, List, Tuple
 
@@ -1507,9 +1508,17 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     _c5_own_cc = {target_country_upper} | seed_country_codes
                     _c5_before = len(other_cities)
                     _c5_before_set = set(other_cities)
+                    # other_cities = {
+                    #     c for c in other_cities
+                    #     if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc
+                    #     or not (_c5_has_seed_geo or _word_positions.get(_city_raw.get(c, c), -1) in _c5_dir)
+                    # }   # до С5 19.12
+                    # С5 19.12 (решение Andrew): второй свой город рядом с гео сида в ключе («такси шереметьево
+                    # домодедово», «доставка цветов москва балашиха») тоже не режется — решает L3 (метка ниже)
+                    _c5_own2 = _c5_own2_on() and _c5_has_seed_geo
                     other_cities = {
                         c for c in other_cities
-                        if (all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc
+                        if ((all_geo_entities.get(c, ('', ''))[0] or '').upper() in _c5_own_cc and not _c5_own2)
                         or not (_c5_has_seed_geo or _word_positions.get(_city_raw.get(c, c), -1) in _c5_dir)
                     }
                     if len(other_cities) < _c5_before:

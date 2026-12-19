@@ -63,6 +63,7 @@ except ImportError:
 
 from .shared_morph import morph
 from ._geo_context import direction_positions as _c5_direction_positions, c5_on as _c5_on  # С5 шаг 3
+from ._geo_context import c5_route_ff_on as _c5_route_ff_on, direction_groups as _c5_direction_groups  # С5 19.12
 import re as _re_c5l  # С5 шаг 3: латинские названия городов
 
 # Накопленные тайминги по детекторам — суммируются за весь батч.
@@ -272,12 +273,52 @@ class TailFunctionClassifier:
                     tail.lower().split(), self.target_country, tp, exclude=c5_reason_words(new[1])):
                 r = ('foreign', new[1])
             else:
-                r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
+                # r = ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")   # до С5 19.12
+                # С5 19.12: все чужие места — направления, но их два, а своего места нет («доставка цветов
+                # в сша из россии» в AM) — маршрут не нашего региона: режется, в L3 не уходит
+                _ff = '' if (new[0] or _has_place) else self._c5_foreign_route(tail, tp, _p18)
+                r = ('foreign', _ff) if _ff else ('intl', f"Международный запрос (С5) → L3: {(new[1] or old[1])}")
         if len(self._c5_cache) > 20000:
             self._c5_cache.clear()
         # self._c5_cache[(tail, _has_place)] = r   # до П18
         self._c5_cache[(tail, _has_place, _p18)] = r
         return r
+
+    def _c5_foreign_route(self, text: str, tp: dict = None, skip=()) -> str:
+        """С5 19.12: причина, если в text маршрут между двумя чужими местами и своего места нет, иначе ''.
+        Каждая группа направления («в сша», «из россии») проверяется отдельно, «откуда» — тоже
+        (обычно детектор его не смотрит: «из X в Y» — международная услуга). Своё место где угодно в
+        ключе — значит, маршрут свой: детектор тогда ничего не находит."""
+        if not _c5_route_ff_on() or not text or not self.geo_db:
+            return ''
+        words = text.lower().split()
+        groups = _c5_direction_groups(words, morph)
+        if len(groups) < 2:
+            return ''
+        allpos = set(range(len(words)))
+        _skip = set(skip or ())
+        hits = []
+        for g in groups:
+            h = detect_foreign_geo(text, self.geo_db, self.target_country, tp=tp, own_countries=self._c5_seed_ccs,
+                                   skip_positions=(allpos - set(g)) | _skip, district_bigrams=False,
+                                   origin_ok=False)
+            if h[0]:
+                hits.append(h[1])
+        if len(hits) < 2:
+            return ''
+        if c5_own_district_in(words, self.target_country, tp):
+            return ''
+        return "Маршрут между чужими местами (С5): " + "; ".join(hits[:2])
+
+    def c5_route_only(self, kw: str) -> str:
+        """С5 19.12: только проверка маршрута между двумя чужими местами для ключа, где сид не найден
+        (для ключей с меткой батч-фильтра остальная проверка чужого места не нужна)."""
+        if not _c5_on() or not kw or not self.geo_db or self._c5_kw_seed_place(kw):
+            return ''
+        words = kw.lower().split()
+        seed_set = set(self._seed_words_lower)
+        return self._c5_foreign_route(kw, None, {i for i, w in enumerate(words) if w in seed_set}
+                                      | set(self._p18_skip(kw)))
 
     def _p18_skip(self, text: str) -> tuple:
         """П18: позиции слов text, которые в текущем пакете — часть термина ниши («сплит» в «сплит система»)."""
@@ -308,6 +349,12 @@ class TailFunctionClassifier:
         # свой район в ключе (другое слово, не само чужое место) — своё место рядом с чужим: решает L3
         if hit[0] and c5_own_district_in(words, self.target_country, exclude=c5_reason_words(hit[1])):
             return False, ""
+        # С5 19.12: чужие места только как направления, но их два и своего места нет — маршрут не нашего региона
+        if not hit[0]:
+            _ff = self._c5_foreign_route(kw, None, {i for i, w in enumerate(words) if w in seed_set}
+                                         | set(self._p18_skip(kw)))
+            if _ff:
+                return True, _ff
         return hit
     
     # def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:  # до С5 шаг 4
@@ -573,7 +620,10 @@ class TailFunctionClassifier:
         # своё — по его расширенной базе: сёла, районы). Это международный запрос: не режем как чужое гео
         # и не даём VALID — решает L3.
         if intl and _c5_on():
-            if 'foreign_geo' in negative_signals:
+            # if 'foreign_geo' in negative_signals:   # до С5 19.12
+            if 'foreign_geo' in negative_signals and any('Маршрут между чужими местами' in _r for _r in reasons):
+                pass   # С5 19.12: маршрут между двумя чужими местами метка батч-фильтра не отменяет — режется
+            elif 'foreign_geo' in negative_signals:
                 negative_signals[:] = ['intl_geo' if x == 'foreign_geo' else x for x in negative_signals]
                 reasons.append("⚠ С5: батч-фильтр нашёл направление или своё место — чужое гео решает L3")
             elif 'intl_geo' not in negative_signals:

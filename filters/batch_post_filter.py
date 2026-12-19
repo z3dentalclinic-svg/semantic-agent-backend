@@ -17,6 +17,7 @@ from filters._geo_context import (
     direction_positions as _c5_direction_positions,  # С5 шаг 2 (2026-12-18)
     c5_on as _c5_on,
     compound_terms as _p18_compound_terms,  # П18 (18.12): «сплит система»
+    c5_route_ff_on as _c5_route_ff_on,       # С5 19.12: маршрут между двумя чужими местами
 )
 
 logger = logging.getLogger("BatchPostFilter")
@@ -1163,6 +1164,9 @@ class BatchPostFilter:
                 _c5_dir_words.add(lemmas_map.get(words[_ci], words[_ci]))
             _c5_seed_ccs = self._c5_seed_countries(seed, seed_cities, country_l)
         _c5_own_cache: list = []
+        # С5 19.12: чужие места, пропущенные как направление (лемма → страна), и их слова
+        _c5_dir_places: dict = {}
+        _c5_dir_excl: set = set()
 
         # def _c5_own() -> bool:   # до С5 шаг 4 (2): своё место искалось среди всех слов, включая сам чужой город
         #     if not _c5_own_cache:
@@ -1196,10 +1200,21 @@ class BatchPostFilter:
             if (_cc or '').lower() in _c5_seed_ccs:
                 return True          # страна сида — своя: не международный запрос
             # if any(_x in _c5_dir_words for _x in _ws) or _c5_own():   # до С5 шаг 4 (2)
-            if any(_x in _c5_dir_words for _x in _ws) or _c5_own(*_ws):
+            # if any(_x in _c5_dir_words for _x in _ws) or _c5_own(*_ws):   # до С5 19.12
+            _dir_hit = any(_x in _c5_dir_words for _x in _ws)
+            if _dir_hit or _c5_own(*_ws):
                 # С5 шаг 4: направление или своё место при чужом — международный запрос: L0 не даст ему VALID,
                 # решает L3 (метка c5_intl_keywords)
                 _p['c5_intl'] = True
+                if _dir_hit:
+                    # С5 19.12: запоминаем чужое место-направление — маршрут между двумя чужими местами режется ниже
+                    _k = str(next((_x for _x in _ws if _x), '')).split()
+                    _k = _k[0] if _k else ''
+                    _c5_dir_places.setdefault(lemmas_map.get(_k, _k), (_cc or '').lower())
+                    for _x in _ws:
+                        for _t in str(_x or '').split():
+                            _c5_dir_excl.add(_t)
+                            _c5_dir_excl.add(lemmas_map.get(_t, _t))
                 return True
             return False
 
@@ -1630,6 +1645,15 @@ class BatchPostFilter:
         if not self._is_grammatically_valid(keyword, language):
             _p['search'] = time.perf_counter() - _t2
             return False, "неправильная грамматическая форма", "grammar", _p
+
+        # С5 19.12 (решение Andrew): маршрут между двумя чужими местами, а своего места в ключе нет
+        # («доставка цветов в сша из россии» в AM) — это не наш регион: режется, в L3 не уходит
+        if _c5 and len(_c5_dir_places) >= 2 and _c5_route_ff_on():
+            _own_w = self._c5_own_place_words(words_set, country, _region_cover)
+            if not any(_o not in _c5_dir_excl for _o in _own_w):
+                _p['search'] = time.perf_counter() - _t2
+                return (False, f"маршрут между чужими местами (С5): {', '.join(sorted(_c5_dir_places))}",
+                        "c5_foreign_route", _p)
 
         _p['search'] = time.perf_counter() - _t2
         # Накапливаем суммарную статистику

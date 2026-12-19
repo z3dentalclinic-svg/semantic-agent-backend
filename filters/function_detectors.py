@@ -2667,9 +2667,13 @@ _COUNTRIES = {
 
 
 # def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None) -> Tuple[bool, str]:  # до С5 шаг 3
+# def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None,
+#                        skip_positions: set = None, own_countries: set = None,
+#                        ignore_own: bool = False, district_bigrams: bool = True) -> Tuple[bool, str]:   # до С5 19.12
 def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua", tp: dict = None,
                        skip_positions: set = None, own_countries: set = None,
-                       ignore_own: bool = False, district_bigrams: bool = True) -> Tuple[bool, str]:
+                       ignore_own: bool = False, district_bigrams: bool = True,
+                       origin_ok: bool = True) -> Tuple[bool, str]:
     """
     Негативный детектор: чужая география в хвосте.
     
@@ -2792,7 +2796,9 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         has_geox = any('Geox' in str(p.tag) for p in all_parses)
 
         # Origin-guard: слово в origin-scope — источник импорта, не blocking
-        if i_word in origin_scope:
+        # if i_word in origin_scope:   # до С5 19.12
+        # origin_ok=False (С5 19.12): проверка маршрута между двумя чужими местами смотрит и «откуда»
+        if origin_ok and i_word in origin_scope:
             continue
         # С5 шаг 3: слово-направление («в москву») — не чужое гео
         if i_word in _skip:
@@ -2879,7 +2885,8 @@ def detect_foreign_geo(tail: str, geo_db: dict = None, target_country: str = "ua
         # Origin-guard для биграмм: если ОБЕ позиции биграммы в origin-scope,
         # вся биграмма — источник импорта, не блокируем.
         # (origin_scope вычислено выше в основной проверке)
-        if i in origin_scope and (i + 1) in origin_scope:
+        # if i in origin_scope and (i + 1) in origin_scope:   # до С5 19.12
+        if origin_ok and i in origin_scope and (i + 1) in origin_scope:
             continue
         # С5 шаг 3: биграмма-направление («в нижний новгород»)
         if i in _skip:

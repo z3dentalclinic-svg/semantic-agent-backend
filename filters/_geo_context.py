@@ -294,3 +294,30 @@ def _compound_terms(keywords, morph, seed: str = "") -> set:
             continue
         out.add(w)
     return out
+
+
+# ═══════════════════════════════════════════════════════════════════
+# С5, правки 19.12 (решения Andrew после живого прогона 19.12)
+# ═══════════════════════════════════════════════════════════════════
+def c5_route_ff_on() -> bool:
+    """Маршрут между двумя чужими местами, своего места в ключе нет («доставка цветов в сша из россии» в AM),
+    режется, а не уходит в L3: на живом прогоне L3 пропускал такие ключи в VALID. Откат: C5_ROUTE_FF_OFF=1."""
+    return c5_on() and _os.environ.get("C5_ROUTE_FF_OFF", "").strip() != "1"
+
+
+def c5_own2_on() -> bool:
+    """Второй свой город рядом с гео сида в ключе («такси шереметьево домодедово») уходит в L3, а не режется
+    правилом «2+ города». Откат: C5_OWN2_OFF=1."""
+    return c5_on() and _os.environ.get("C5_OWN2_OFF", "").strip() != "1"
+
+
+def direction_groups(words, morph) -> list:
+    """Позиции направлений по группам: слова после одного предлога — одна группа
+    («из аэропорта тбилиси» — одна, «в сша из россии» — две)."""
+    groups = []
+    for i in sorted(direction_positions(words, morph)):
+        if groups and i == groups[-1][-1] + 1:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    return groups

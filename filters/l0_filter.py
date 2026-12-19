@@ -927,7 +927,10 @@ def apply_l0_filter(
             try:
                 # _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)   # до С5 шаг 4
                 if kw.lower().strip() in c5_intl_keywords:   # батч-фильтр видел направление или своё место
-                    _c5_hit, _c5_reason = False, ""
+                    # _c5_hit, _c5_reason = False, ""   # до С5 19.12
+                    # С5 19.12: метка батч-фильтра не отменяет маршрут между двумя чужими местами
+                    _c5_ff = clf.c5_route_only(kw)
+                    _c5_hit, _c5_reason = (True, _c5_ff) if _c5_ff else (False, "")
                 else:
                     _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)
             except Exception as _c5_e:  # noqa: BLE001
