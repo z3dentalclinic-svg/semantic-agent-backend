@@ -7,7 +7,7 @@
 set -euo pipefail
 REF=c5-wip
 STAGES="geo,bpf,l0"     # geo | geo,bpf | geo,bpf,l0
-ONLY="доставка подарков|доставка тортов москва"   # только случаи с этими сидами (через |); пусто — все
+ONLY="билеты на самолет|починка телефонов"   # только случаи с этими сидами (через |); пусто — все
 APP=/opt/fgs/app
 W=$(mktemp -d /tmp/probe-XXXXXX); chmod 755 "$W"
 trap 'rm -rf "$W"' EXIT
@@ -97,6 +97,13 @@ CASES = [
         "доставка подарков севастополь"]),
     ("доставка подарков", "ua", ["доставка подарков дзержинск", "доставка подарков мирный"]),
     ("доставка подарков", "by", ["доставка подарков дзержинск"]),
+    ("билеты на самолет", "uz", ["билеты на самолет в москву", "билеты на самолет в казань",
+        "билеты на самолет в стамбул", "билеты на самолет в германию", "билеты на самолет в турцию",
+        "билеты на самолет в новосибирск", "билеты на самолет в баку", "билеты на самолет в сочи",
+        "билеты на самолет баку"]),
+    ("починка телефонов", "uz", ["починка телефонов в москве", "починка телефонов в казани",
+        "починка телефонов в стамбуле", "починка телефонов в германии", "починка телефонов в турции",
+        "починка телефонов в новосибирске", "починка телефонов в баку", "починка телефонов в сочи"]),
     ("доставка тортов москва", "ru", ["доставка тортов москва балашиха", "доставка тортов москва химки",
         "доставка тортов москва минск", "доставка тортов москва"]),
 ]
@@ -110,6 +117,7 @@ except Exception as _e:
     print("регионы базы:", _e)
 GG_INTL = {}   # С5 шаг 4: метка geo_garbage по сидам
 GG_OWN = {}    # С5 19.12: метка «своё место рядом» geo_garbage по сидам
+GG_FIXD = {}   # П9 19.12: пакет «куда» по ответу geo_garbage
 t0 = time.time()
 ONLY = [x for x in os.environ.get("PROBE_ONLY", "").split("|") if x]
 if ONLY:
@@ -122,6 +130,7 @@ if "geo" in stages:
         kept, br = set(r["keywords"]), r.get("_blocked_reasons", {})
         GG_INTL[(seed, cc)] = set(r.get("_c5_intl_keywords") or [])
         GG_OWN[(seed, cc)] = set(r.get("_c5_own_keywords") or [])
+        GG_FIXD[(seed, cc)] = r.get("_c5_fixd_dir")
         print(f"[{cc}] {seed} | города сида {r.get('_geo_seed_cities')}")
         for k in kws:
             print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?")))
@@ -176,10 +185,14 @@ if "l0" in stages:
     import inspect as _insp
     _has_intl = "c5_intl_keywords" in _insp.signature(apply_l0_filter).parameters
     _has_own = "c5_own_keywords" in _insp.signature(apply_l0_filter).parameters
+    _has_fixd = "c5_fixd_dir" in _insp.signature(apply_l0_filter).parameters
     for seed, cc, kws in CASES:
         own, intl, c5own = set(), set(), set()
         if B is not None:
-            _br = B.filter_batch(list(kws), seed, cc, "ru")
+            if "c5_fixd_dir" in _insp.signature(B.filter_batch).parameters:
+                _br = B.filter_batch(list(kws), seed, cc, "ru", c5_fixd_dir=GG_FIXD.get((seed, cc)))
+            else:
+                _br = B.filter_batch(list(kws), seed, cc, "ru")
             own = _br.get("own_geo_keywords", set()) or set()
             intl = _br.get("c5_intl_keywords", set()) or set()
             c5own = _br.get("c5_own_keywords", set()) or set()
@@ -190,6 +203,8 @@ if "l0" in stages:
             _kw["c5_intl_keywords"] = intl
         if _has_own:
             _kw["c5_own_keywords"] = c5own
+        if _has_fixd:
+            _kw["c5_fixd_dir"] = GG_FIXD.get((seed, cc))
         r = apply_l0_filter({"keywords": list(kws), "anchors": []}, seed=seed, target_country=cc, geo_db=GEO_DB,
                             brand_db=BR, retailer_db=RT, **_kw)
         tr = {t.get("keyword"): t for t in r.get("_l0_trace", [])}
