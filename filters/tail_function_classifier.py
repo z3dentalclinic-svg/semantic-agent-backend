@@ -358,8 +358,10 @@ class TailFunctionClassifier:
         return hit
     
     # def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False) -> Dict:  # до С5 шаг 4
+    # def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False,
+    #              intl: bool = False) -> Dict:   # до С5 19.12
     def classify(self, tail: str, tail_parses: dict = None, kw: str = "", own_geo: bool = False,
-                 intl: bool = False) -> Dict:
+                 intl: bool = False, intl_own: bool = True) -> Dict:
         """
         Классифицирует хвост запроса.
 
@@ -621,8 +623,11 @@ class TailFunctionClassifier:
         # и не даём VALID — решает L3.
         if intl and _c5_on():
             # if 'foreign_geo' in negative_signals:   # до С5 19.12
-            if 'foreign_geo' in negative_signals and any('Маршрут между чужими местами' in _r for _r in reasons):
-                pass   # С5 19.12: маршрут между двумя чужими местами метка батч-фильтра не отменяет — режется
+            if 'foreign_geo' in negative_signals and not intl_own:
+                # С5 19.12: батч-фильтр пропустил только направление и своего места не видел, а L0 нашёл чужое место
+                # без направления или маршрут между двумя чужими местами («имплантация зубов в китае из
+                # казахстана» в UZ, «доставка цветов из китая в россию» в AM) — режется
+                reasons.append("⚠ С5: метка батч-фильтра без своего места — чужое гео режется")
             elif 'foreign_geo' in negative_signals:
                 negative_signals[:] = ['intl_geo' if x == 'foreign_geo' else x for x in negative_signals]
                 reasons.append("⚠ С5: батч-фильтр нашёл направление или своё место — чужое гео решает L3")

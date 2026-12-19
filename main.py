@@ -1474,6 +1474,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
     # BATCH POST-FILTER
     _bpf_own_geo = set()  # метка own_geo от BPF → передаётся в L0
     _bpf_c5_intl = set()  # С5 шаг 4: ключи с чужим местом, пропущенные BPF по правилу С5 → L0 не даёт VALID
+    _bpf_c5_own = set()   # С5 19.12: из них — со своим местом рядом
     if run_bpf:
         parser.tracer.before_filter("batch_post_filter", result.get("keywords", []))
         _t0 = time.time()
@@ -1486,6 +1487,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
         result["keywords"] = bpf_result["keywords"]
         _bpf_own_geo = bpf_result.get("own_geo_keywords", set()) or set()
         _bpf_c5_intl = bpf_result.get("c5_intl_keywords", set()) or set()   # С5 шаг 4
+        _bpf_c5_own = bpf_result.get("c5_own_keywords", set()) or set()     # С5 19.12
         _timings["batch_post_filter"] = round(time.time() - _t0, 4)
         _bpf_reasons = bpf_result.get("blocked_reasons", {})
         parser.tracer.after_filter("batch_post_filter", result.get("keywords", []), reasons=_bpf_reasons)
@@ -1518,6 +1520,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
             # С5 шаг 4: и метка geo_garbage — он пропускает «гео сида + чужое место», а батч-фильтр такие ключи
             # (с городом сида) дальше не проверяет
             c5_intl_keywords=(_bpf_c5_intl | set(result.get("_c5_intl_keywords") or [])),
+            c5_own_keywords=(_bpf_c5_own | set(result.get("_c5_own_keywords") or [])),   # С5 19.12
         )
         _timings["l0_filter"] = round(time.time() - _t0, 4)
         

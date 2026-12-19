@@ -1185,6 +1185,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     
     unique_keywords = []
     _c5_intl_keys: Set[str] = set()   # С5 шаг 4: метка для L0
+    _c5_own_keys: Set[str] = set()    # С5 19.12: из них — с гео сида в ключе (своё место рядом с чужим)
     blocked_reasons: dict = data.setdefault("_blocked_reasons", {})
     stats = {
         'total': len(data["keywords"]),
@@ -1880,11 +1881,14 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         stats['allowed'] += 1
         if _c5_intl_hit:   # С5 шаг 4
             _c5_intl_keys.add(query_lower.strip())
+            if _c5_has_seed_geo:   # С5 19.12
+                _c5_own_keys.add(query_lower.strip())
     
     # Обновляем данные
     data["keywords"] = unique_keywords
     # С5 шаг 4: ключи с чужим местом, пропущенные по правилу С5 (гео сида рядом или направление) → L0 не даёт VALID
     data["_c5_intl_keywords"] = sorted(_c5_intl_keys)
+    data["_c5_own_keywords"] = sorted(_c5_own_keys)   # С5 19.12
     
     if "total_count" in data:
         data["total_count"] = len(unique_keywords)

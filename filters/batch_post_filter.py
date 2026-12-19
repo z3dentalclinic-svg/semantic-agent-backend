@@ -962,6 +962,7 @@ class BatchPostFilter:
         final_anchors = []
         blocked_reasons: dict = {}   # kw → reason string для _trace
         c5_intl_keywords: set = set()   # С5 шаг 4: ключи с чужим местом, пропущенные по правилу С5 → в L3
+        c5_own_keywords: set = set()    # С5 19.12: из них — со своим местом рядом (батч-фильтр его видел)
         stats = {
             'total': len(unique_raw),
             'allowed': 0,
@@ -991,6 +992,8 @@ class BatchPostFilter:
                 stats['allowed'] += 1
                 if _prof.get('c5_intl'):     # С5 шаг 4: чужое место пропущено по правилу С5
                     c5_intl_keywords.add(kw)
+                    if _prof.get('c5_own'):  # С5 19.12
+                        c5_own_keywords.add(kw)
             else:
                 final_anchors.append(kw)
                 blocked_reasons[kw] = reason   # ← для _trace
@@ -1037,6 +1040,7 @@ class BatchPostFilter:
             'blocked_reasons': blocked_reasons,
             'own_geo_keywords': own_geo_keywords,
             'c5_intl_keywords': c5_intl_keywords,   # С5 шаг 4
+            'c5_own_keywords': c5_own_keywords,     # С5 19.12
             'stats': {
                 'total': stats['total'],
                 'allowed': stats['allowed'],
@@ -1167,6 +1171,7 @@ class BatchPostFilter:
         # С5 19.12: чужие места, пропущенные как направление (лемма → страна), и их слова
         _c5_dir_places: dict = {}
         _c5_dir_excl: set = set()
+        _c5_ex_words: set = set()   # С5 19.12: слова всех пропущенных чужих мест
 
         # def _c5_own() -> bool:   # до С5 шаг 4 (2): своё место искалось среди всех слов, включая сам чужой город
         #     if not _c5_own_cache:
@@ -1206,6 +1211,10 @@ class BatchPostFilter:
                 # С5 шаг 4: направление или своё место при чужом — международный запрос: L0 не даст ему VALID,
                 # решает L3 (метка c5_intl_keywords)
                 _p['c5_intl'] = True
+                for _x in _ws:   # С5 19.12: слова пропущенного чужого места — не «своё место»
+                    for _t in str(_x or '').split():
+                        _c5_ex_words.add(_t)
+                        _c5_ex_words.add(lemmas_map.get(_t, _t))
                 if _dir_hit:
                     # С5 19.12: запоминаем чужое место-направление — маршрут между двумя чужими местами режется ниже
                     _k = str(next((_x for _x in _ws if _x), '')).split()
@@ -1645,6 +1654,12 @@ class BatchPostFilter:
         if not self._is_grammatically_valid(keyword, language):
             _p['search'] = time.perf_counter() - _t2
             return False, "неправильная грамматическая форма", "grammar", _p
+
+        # С5 19.12: метка для L0 — видел ли батч-фильтр своё место рядом с пропущенным чужим. Нет — значит,
+        # пропущено только направление, и чужое место без направления, найденное L0, режется
+        if _c5 and _p.get('c5_intl'):
+            _own_all = self._c5_own_place_words(words_set, country, _region_cover)
+            _p['c5_own'] = any(_o not in _c5_ex_words for _o in _own_all)
 
         # С5 19.12 (решение Andrew): маршрут между двумя чужими местами, а своего места в ключе нет
         # («доставка цветов в сша из россии» в AM) — это не наш регион: режется, в L3 не уходит

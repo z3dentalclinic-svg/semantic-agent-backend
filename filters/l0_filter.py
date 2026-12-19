@@ -481,6 +481,7 @@ def apply_l0_filter(
     retailer_db: Set[str] = None,
     own_geo_keywords: Set[str] = None,
     c5_intl_keywords: Set[str] = None,
+    c5_own_keywords: Set[str] = None,   # С5 19.12: метка со своим местом рядом (None — как раньше: своё есть)
 ) -> Dict[str, Any]:
     """
     Применяет L0 классификатор к списку ключевых слов.
@@ -926,11 +927,15 @@ def apply_l0_filter(
             # и L3 решал их по-разному от прогона к прогону. «Из китая», «в москву» — направление, остаются GREY.
             try:
                 # _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)   # до С5 шаг 4
-                if kw.lower().strip() in c5_intl_keywords:   # батч-фильтр видел направление или своё место
+                _kwl = kw.lower().strip()
+                if _kwl in c5_intl_keywords and (c5_own_keywords is None or _kwl in c5_own_keywords):
+                    # батч-фильтр видел своё место рядом с чужим — решает L3
+                    _c5_hit, _c5_reason = False, ""
+                elif _kwl in c5_intl_keywords:
                     # _c5_hit, _c5_reason = False, ""   # до С5 19.12
-                    # С5 19.12: метка батч-фильтра не отменяет маршрут между двумя чужими местами
-                    _c5_ff = clf.c5_route_only(kw)
-                    _c5_hit, _c5_reason = (True, _c5_ff) if _c5_ff else (False, "")
+                    # С5 19.12: батч-фильтр пропустил только направление, своего места не видел — полная проверка
+                    # (чужое место без направления, маршрут между двумя чужими местами)
+                    _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)
                 else:
                     _c5_hit, _c5_reason = clf.c5_keyword_foreign(kw)
             except Exception as _c5_e:  # noqa: BLE001
@@ -980,7 +985,8 @@ def apply_l0_filter(
         t0 = time.perf_counter()
         # r = clf.classify(tail, tail_parses=tail_parses, kw=kw, own_geo=_kw_own_geo)   # до С5 шаг 4
         r = clf.classify(tail, tail_parses=tail_parses, kw=kw, own_geo=_kw_own_geo,
-                         intl=(kw.lower().strip() in c5_intl_keywords) if c5_intl_keywords else False)
+                         intl=(kw.lower().strip() in c5_intl_keywords) if c5_intl_keywords else False,
+                         intl_own=(kw.lower().strip() in c5_own_keywords) if c5_own_keywords is not None else True)
         _classify_dt = time.perf_counter() - t0
         t_classify_total += _classify_dt
         _classify_count += 1
