@@ -10,6 +10,11 @@
 set -euo pipefail
 TAG=rs5
 OUT=/var/data/regtest/$TAG
+# rs_0.3 (19.12): ради экономии — только задания, где повторы фильтров показали 10+ изменённых ключей
+# (91% изменений, 95% ключей, которые теперь уходят в L3), и без кластеров и модулей (на проверку фильтров
+# они не влияют). Пустой ONLY — все задания; LIGHT=0 — с кластерами и модулями.
+ONLY="am-C01,am-C03,am-C06,am-L00,am-L01,am-L02,am-L05,am-L06,am-L07,am-L08,az-C01,az-C03,az-C06,az-L00,az-L01,az-L02,az-L03,az-L04,az-L05,az-L06,az-L07,az-L08,az-L09,by-C01,by-C06,by-L00,by-L05,by-L06,by-L07,by-L09,ee-C01,ee-C03,ee-C06,ee-L00,ee-L01,ee-L02,ee-L03,ee-L04,ee-L05,ee-L06,ee-L07,ee-L08,ee-L09,ge-C01,ge-C03,ge-C06,ge-L00,ge-L01,ge-L03,ge-L04,ge-L05,ge-L07,kg-C01,kg-C03,kg-C06,kg-L00,kg-L02,kg-L05,kg-L08,kz-C01,kz-C03,kz-C06,kz-L00,kz-L06,kz-L08,lt-C01,lt-C03,lt-C06,lt-L00,lt-L01,lt-L02,lt-L03,lt-L04,lt-L05,lt-L06,lt-L07,lt-L08,lt-L09,lv-C01,lv-C03,lv-C06,lv-L00,lv-L01,lv-L02,lv-L03,lv-L04,lv-L05,lv-L06,lv-L07,lv-L09,md-C01,md-C03,md-C06,md-L00,md-L01,md-L02,md-L03,md-L04,md-L05,md-L07,md-L08,md-L09,ru-C01,ru-L00,ru-L03,ru-L05,ru-L08,tj-C01,tj-C03,tj-C06,tj-L00,tj-L01,tj-L02,tj-L03,tj-L05,tj-L06,tj-L09,tm-C01,tm-C03,tm-C06,tm-L00,tm-L01,tm-L02,tm-L03,tm-L04,tm-L05,tm-L08,ua-C01,ua-C06,uz-C01,uz-C03,uz-C06,uz-L00,uz-L01,uz-L02,uz-L04,uz-L05,uz-L06,uz-L07,uz-L09"
+LIGHT=1
 if systemctl is-active --quiet regtest-$TAG; then
   echo "прогон уже идёт"; cat "$OUT/status.json" 2>/dev/null; echo; tail -n 3 "$OUT/progress.log" 2>/dev/null; exit 0
 fi
@@ -119,12 +124,17 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BUILD = "rs_0.2"
+BUILD = "rs_0.3"
 OUT = sys.argv[1]
 JOBS = json.load(open(os.path.join(OUT, "jobs.json"), encoding="utf-8"))
 KEY = os.environ["ACCESS_OWNER_KEY"].strip()
 BASE = os.environ.get("REGTEST_BASE", "http://127.0.0.1:8000")
 TAG = os.environ.get("REGTEST_TAG", "rs3")
+# rs_0.3: подмножество заданий и режим без кластеров и модулей (экономия)
+ONLY = {x for x in os.environ.get("REGTEST_ONLY", "").split(",") if x.strip()}
+LIGHT = os.environ.get("REGTEST_LIGHT", "") == "1"
+if ONLY:
+    JOBS = [j for j in JOBS if j["id"] in ONLY]
 C = {"ALL_FILTERS": "pre,geo,bpf,rel,l0,l15v2,l2,l25,l3", "L3_MODEL": "gpt-5.6-sol", "L3_EFFORT": "medium",
      "CLUSTER_MODEL": "gemini-3.1-flash-lite-preview", "OPERATOR": "купить", "LANG": "ru"}
 MIN = 60
@@ -345,6 +355,8 @@ def run_direct(job, rec, run_id):
     counts(fd, rec)
     if l3_broken(rec):   # rs_0.2: кластеры и модули на сломанном L3 не тратим — задание повторится
         return
+    if LIGHT:            # rs_0.3: проверка фильтров — кластеры и модули не нужны
+        return
     cl = call_retry("POST", "/api/test-clustering", {"light_search_result": fd, "model": C["CLUSTER_MODEL"]}, 15 * MIN, run_id)
     rec["steps"]["cl"] = step(cl)
     cl_data = cl["data"] if cl["status"] == 200 and cl.get("data") else None
@@ -355,7 +367,7 @@ def run_direct(job, rec, run_id):
 def run_relevant(job, rec, run_id):
     q = ("seed=" + enc(job["seed"]) + "&country=" + job["cc"] + "&language=" + C["LANG"] + "&operator=" + enc(C["OPERATOR"])
          + "&parallel_limit=5&filters=" + enc(C["ALL_FILTERS"]) + "&l3_model=" + enc(C["L3_MODEL"]) + "&l3_effort="
-         + enc(C["L3_EFFORT"]) + "&l2_pmi_valid=2.0&l2_centroid_valid=0.92&l2_centroid_trash=0.75&clustering=true"
+         + enc(C["L3_EFFORT"]) + "&l2_pmi_valid=2.0&l2_centroid_valid=0.92&l2_centroid_trash=0.75&clustering=" + ("false" if LIGHT else "true")
          + "&cluster_model=" + enc(C["CLUSTER_MODEL"]))
     r = call_retry("GET", "/api/relevant-search?" + q, None, 40 * MIN, run_id)
     rec["steps"]["rel"] = step(r)
@@ -478,7 +490,8 @@ if __name__ == "__main__":
 PY_EOF
 chown fgs:fgs /var/data/regtest/runner.py
 systemd-run --unit=regtest-$TAG --collect -p User=fgs -p Group=fgs -p EnvironmentFile=/opt/fgs/.env \
-  -p Environment=REGTEST_TAG=$TAG -p StandardOutput=append:$OUT/runner.out -p StandardError=append:$OUT/runner.out \
+  -p Environment=REGTEST_TAG=$TAG -p Environment=REGTEST_ONLY=$ONLY -p Environment=REGTEST_LIGHT=$LIGHT \
+  -p StandardOutput=append:$OUT/runner.out -p StandardError=append:$OUT/runner.out \
   /opt/fgs/venv/bin/python -u /var/data/regtest/runner.py "$OUT"
 sleep 5
 systemctl status regtest-$TAG --no-pager | head -5
