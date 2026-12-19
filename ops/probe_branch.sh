@@ -7,6 +7,7 @@
 set -euo pipefail
 REF=c5-wip
 STAGES="geo,bpf,l0"     # geo | geo,bpf | geo,bpf,l0
+ONLY="доставка подарков"   # только случаи с этими сидами (через |); пусто — все
 APP=/opt/fgs/app
 W=$(mktemp -d /tmp/probe-XXXXXX); chmod 755 "$W"
 trap 'rm -rf "$W"' EXIT
@@ -110,6 +111,9 @@ except Exception as _e:
 GG_INTL = {}   # С5 шаг 4: метка geo_garbage по сидам
 GG_OWN = {}    # С5 19.12: метка «своё место рядом» geo_garbage по сидам
 t0 = time.time()
+ONLY = [x for x in os.environ.get("PROBE_ONLY", "").split("|") if x]
+if ONLY:
+    CASES = [c for c in CASES if c[0] in ONLY]
 if "geo" in stages:
     from filters.geo_garbage_filter import filter_geo_garbage, GEO_SQLITE_PATH
     print("geo_garbage: источник", GEO_SQLITE_PATH, "| загрузка", round(time.time() - t0, 1), "с")
@@ -197,5 +201,5 @@ print("готово за", round(time.time() - t0, 1), "с")
 PY
 chown fgs:fgs "$W/_probe.py"
 systemd-run --wait --pipe --quiet --collect -p User=fgs -p Group=fgs -p EnvironmentFile=/opt/fgs/.env \
-  -p MemoryMax=2500M -p WorkingDirectory="$W" -E PROBE_DIR="$W" -E PROBE_STAGES="$STAGES" \
-  /opt/fgs/venv/bin/python -u "$W/_probe.py" 2>&1 | grep -vE "DIAG|SharedModel|CategoryMismatch|^\[E5|^\[L0_|^\[L0 " | tail -400
+  -p MemoryMax=2500M -p WorkingDirectory="$W" -E PROBE_DIR="$W" -E PROBE_STAGES="$STAGES" -E PROBE_ONLY="$ONLY" \
+  /opt/fgs/venv/bin/python -u "$W/_probe.py" 2>&1 | grep -vE "DIAG|SharedModel|CategoryMismatch|^\[E5|^\[L0_|^\[L0 " | tail -1500
