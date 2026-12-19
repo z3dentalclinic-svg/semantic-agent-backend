@@ -178,14 +178,18 @@ def _route_context(words, morph) -> bool:
     return False
 
 
-def direction_positions(words, morph) -> set:
-    """Индексы слов списка words, стоящих как направление (С5). Пустое множество при C5_OFF=1."""
+# def direction_positions(words, morph) -> set:   # до П9 19.12
+def direction_positions(words, morph, fixd_dir: bool = False) -> set:
+    """Индексы слов списка words, стоящих как направление (С5). Пустое множество при C5_OFF=1.
+    fixd_dir (П9, 19.12): пакет ключей сида — «куда» (см. batch_fixd_dir): неизменяемое название после «в/на»
+    («в баку») — направление и без «из …»."""
     out = set()
     if not c5_on() or morph is None:
         return out
     preps = DIRECTION_ACC_PREPS | DIRECTION_GEN_PREPS
     # С5 (18.12): неизменяемое название после «в/на» — направление только в маршруте (есть «из/от/до/с …»)
-    _fixd_acc = _route_context(words, morph)
+    # _fixd_acc = _route_context(words, morph)   # до П9 19.12
+    _fixd_acc = bool(fixd_dir) or _route_context(words, morph)
     for i in range(1, len(words)):
         prep = words[i - 1]
         if prep in DIRECTION_ACC_PREPS:
@@ -311,13 +315,62 @@ def c5_own2_on() -> bool:
     return c5_on() and _os.environ.get("C5_OWN2_OFF", "").strip() != "1"
 
 
-def direction_groups(words, morph) -> list:
+# def direction_groups(words, morph) -> list:   # до П9 19.12
+def direction_groups(words, morph, fixd_dir: bool = False) -> list:
     """Позиции направлений по группам: слова после одного предлога — одна группа
     («из аэропорта тбилиси» — одна, «в сша из россии» — две)."""
     groups = []
-    for i in sorted(direction_positions(words, morph)):
+    # for i in sorted(direction_positions(words, morph)):   # до П9 19.12
+    for i in sorted(direction_positions(words, morph, fixd_dir)):
         if groups and i == groups[-1][-1] + 1:
             groups[-1].append(i)
         else:
             groups.append([i])
     return groups
+
+
+# ═══════════════════════════════════════════════════════════════════
+# П9 (19.12, решение Andrew): «в баку» — куда или где? Решает пакет ключей сида
+# ═══════════════════════════════════════════════════════════════════
+# Несклоняемое название после «в/на» («авиабилеты в баку», «в сочи», «в алматы») одинаково значит и «куда»,
+# и «где». Склоняемые места в том же пакете падежом это показывают: у «авиабилеты» почти всегда «в москву»,
+# «в казань» (винительный — куда), у «ремонт телефонов» — «в москве» (предложный — где). Если пакет — «куда»,
+# несклоняемое название после «в/на» — направление (решает L3), иначе — место, как раньше.
+# Отключение: FIXD_DIR_OFF=1.
+FIXD_DIR_MIN = 5        # в пакете хотя бы столько склоняемых мест после «в/на» в винительном
+FIXD_DIR_SHARE = 0.7    # и они — такая доля от всех склоняемых мест после «в/на»
+
+
+def fixd_dir_on() -> bool:
+    return c5_on() and _os.environ.get("FIXD_DIR_OFF", "").strip() != "1"
+
+
+def batch_fixd_counts(keywords, morph) -> tuple:
+    """(винительный, предложный): склоняемые места (Geox) после «в/во/на/через» по всему пакету."""
+    acc = loc = 0
+    for kw in keywords or ():
+        if not isinstance(kw, str):
+            kw = (kw or {}).get("query") or (kw or {}).get("keyword") or ""
+        words = kw.lower().split()
+        for i in range(1, len(words)):
+            if words[i - 1] not in DIRECTION_ACC_PREPS:
+                continue
+            ps = [p for p in _parses(words[i], morph) if 'Geox' in str(p.tag)]
+            if not ps or any('Fixd' in str(p.tag) for p in ps):
+                continue
+            if any(p.tag.case in ('loct', 'loc2') for p in ps):
+                loc += 1
+            elif any(p.tag.case == 'accs' for p in ps):
+                acc += 1
+    return acc, loc
+
+
+def batch_fixd_dir(keywords, morph) -> bool:
+    """П9: пакет ключей сида — «куда». Любая ошибка — False (как без правила)."""
+    if not fixd_dir_on() or morph is None or not keywords:
+        return False
+    try:
+        acc, loc = batch_fixd_counts(keywords, morph)
+        return acc >= FIXD_DIR_MIN and acc >= FIXD_DIR_SHARE * (acc + loc)
+    except Exception:  # noqa: BLE001
+        return False

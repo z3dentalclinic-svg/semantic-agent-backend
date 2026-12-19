@@ -1482,7 +1482,8 @@ def apply_filters_traced(result: dict, seed: str, country: str,
             keywords=result.get("keywords", []),
             seed=seed,
             country=country,
-            language=language
+            language=language,
+            c5_fixd_dir=result.get("_c5_fixd_dir"),   # П9 19.12: пакет «куда» (ответ geo_garbage)
         )
         result["keywords"] = bpf_result["keywords"]
         _bpf_own_geo = bpf_result.get("own_geo_keywords", set()) or set()
@@ -1521,6 +1522,7 @@ def apply_filters_traced(result: dict, seed: str, country: str,
             # (с городом сида) дальше не проверяет
             c5_intl_keywords=(_bpf_c5_intl | set(result.get("_c5_intl_keywords") or [])),
             c5_own_keywords=(_bpf_c5_own | set(result.get("_c5_own_keywords") or [])),   # С5 19.12
+            c5_fixd_dir=result.get("_c5_fixd_dir"),   # П9 19.12
         )
         _timings["l0_filter"] = round(time.time() - _t0, 4)
         

@@ -18,6 +18,7 @@ from filters._geo_context import (
     c5_on as _c5_on,
     compound_terms as _p18_compound_terms,  # П18 (18.12): «сплит система»
     c5_route_ff_on as _c5_route_ff_on,       # С5 19.12: маршрут между двумя чужими местами
+    batch_fixd_dir as _p9_batch_fixd_dir,    # П9 19.12: пакет «куда» — «в баку» направление
 )
 
 logger = logging.getLogger("BatchPostFilter")
@@ -925,8 +926,10 @@ class BatchPostFilter:
 
         return own_geo
 
-    def filter_batch(self, keywords: List[str], seed: str, country: str, 
-                     language: str = 'ru') -> Dict:
+    # def filter_batch(self, keywords: List[str], seed: str, country: str,
+    #                  language: str = 'ru') -> Dict:   # до П9 19.12
+    def filter_batch(self, keywords: List[str], seed: str, country: str,
+                     language: str = 'ru', c5_fixd_dir: bool = None) -> Dict:
         start_time = time.time()
 
         # Сбрасываем кэш для нового запроса
@@ -955,6 +958,9 @@ class BatchPostFilter:
         self._lemmas_map = lemmas_map  # сохраняем для _find_in_country
         # П18 (18.12): слова, которые в этом пакете — часть термина ниши («сплит» в «сплит система»), а не город
         self._batch_compound = _p18_compound_terms(unique_raw, getattr(self, 'morph_ru', None), seed)
+        # П9 (19.12): пакет «куда» — ответ geo_garbage (main.py), без него считаем сами
+        self._c5_fixd_dir = (bool(c5_fixd_dir) if c5_fixd_dir is not None
+                             else _p9_batch_fixd_dir(unique_raw, getattr(self, 'morph_ru', None)))
         if self._batch_compound:
             logger.info("[BPF] П18 термины ниши в пакете: %s", sorted(self._batch_compound)[:20])
         
@@ -1163,7 +1169,9 @@ class BatchPostFilter:
         _c5_dir_words: set = set()
         _c5_seed_ccs: set = set()
         if _c5:
-            for _ci in _c5_direction_positions(words, getattr(self, 'morph_ru', None)):
+            # for _ci in _c5_direction_positions(words, getattr(self, 'morph_ru', None)):   # до П9 19.12
+            for _ci in _c5_direction_positions(words, getattr(self, 'morph_ru', None),
+                                               fixd_dir=getattr(self, '_c5_fixd_dir', False)):
                 _c5_dir_words.add(words[_ci])
                 _c5_dir_words.add(lemmas_map.get(words[_ci], words[_ci]))
             _c5_seed_ccs = self._c5_seed_countries(seed, seed_cities, country_l)

@@ -234,7 +234,9 @@ class TailFunctionClassifier:
         # П18 (18.12): слова-термины ниши этого пакета («сплит» в «сплит система») — не место
         _p18 = self._p18_skip(tail)
         # r = self._c5_cache.get((tail, _has_place))   # до П18
-        r = self._c5_cache.get((tail, _has_place, _p18))
+        # r = self._c5_cache.get((tail, _has_place, _p18))   # до П9 19.12
+        _p9 = bool(getattr(self, '_c5_fixd_dir', False))   # П9: пакет «куда»
+        r = self._c5_cache.get((tail, _has_place, _p18, _p9))
         if r is not None:
             return r
         own = self._c5_seed_ccs if _c5_on() else None
@@ -263,7 +265,8 @@ class TailFunctionClassifier:
         elif not _c5_on():
             r = ('foreign', old[1])
         else:
-            dirs = _c5_direction_positions(tail.lower().split(), morph)
+            # dirs = _c5_direction_positions(tail.lower().split(), morph)   # до П9 19.12
+            dirs = _c5_direction_positions(tail.lower().split(), morph, fixd_dir=_p9)
             dirs = set(dirs) | set(_p18)   # П18
             new = detect_foreign_geo(tail, self.geo_db, self.target_country, tp=tp, own_countries=own,
                                      skip_positions=dirs) if dirs else old
@@ -294,7 +297,8 @@ class TailFunctionClassifier:
         if not _c5_route_ff_on() or not text or not self.geo_db:
             return ''
         words = text.lower().split()
-        groups = _c5_direction_groups(words, morph)
+        # groups = _c5_direction_groups(words, morph)   # до П9 19.12
+        groups = _c5_direction_groups(words, morph, fixd_dir=bool(getattr(self, '_c5_fixd_dir', False)))
         if len(groups) < 2:
             return ''
         allpos = set(range(len(words)))
@@ -341,7 +345,8 @@ class TailFunctionClassifier:
         # if c5_own_district_in(words, self.target_country):  # свой район в ключе — своё место, решает L3
         #     return False, ""   # до С5 шаг 4 (2): проверка шла до поиска чужого места, без исключения его слов
         seed_set = set(self._seed_words_lower)
-        skip = set(_c5_direction_positions(words, morph))
+        # skip = set(_c5_direction_positions(words, morph))   # до П9 19.12
+        skip = set(_c5_direction_positions(words, morph, fixd_dir=bool(getattr(self, '_c5_fixd_dir', False))))
         skip |= {i for i, w in enumerate(words) if w in seed_set}
         skip |= set(self._p18_skip(kw))   # П18: термин ниши («сплит система») — не чужой город
         # return detect_foreign_geo(kw, self.geo_db, self.target_country, own_countries=self._c5_seed_ccs,

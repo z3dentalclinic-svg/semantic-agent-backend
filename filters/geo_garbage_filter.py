@@ -49,6 +49,7 @@ from filters._geo_context import (
     direction_positions as _c5_direction_positions,  # С5 шаг 1 (2026-12-18)
     c5_on as _c5_on,
     c5_own2_on as _c5_own2_on,   # С5 19.12: второй свой город при гео сида — в L3
+    batch_fixd_dir as _p9_batch_fixd_dir,   # П9 19.12: пакет «куда» — «в баку» направление
 )
 from typing import Dict, Set, List, Tuple
 
@@ -975,6 +976,8 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     # биграмы, кандидаты oblast-резолвера). RAM приложения не растёт:
     # мини-словарь только по токенам ТЕКУЩЕГО пула.
     _pool_tokens = _collect_pool_tokens(seed, data["keywords"])
+    # П9 (19.12): пакет «куда» или «где» — один раз на пакет; батч-фильтр и L0 получают тот же ответ (main.py)
+    _p9_fixd = _p9_batch_fixd_dir(data["keywords"], _morph_geox)
     # _batch_geo, _batch_pop, _batch_admin1, _batch_fclass = \
     #     _sqlite_batch_geo_lookup(_pool_tokens, target_country)   # до С5 шаг 1б
     _batch_geo, _batch_pop, _batch_admin1, _batch_fclass, _batch_city_pop = \
@@ -1266,7 +1269,8 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
 
         # С5 шаг 1 (2026-12-18): позиции слов-направлений («в москву», «из еревана») и есть ли в ключе гео сида.
         # Чужое место при гео сида или как направление не режется — решает L3 (правило С5, решение Andrew).
-        _c5_dir = _c5_direction_positions(words, _morph_geox) if seed_city else set()
+        # _c5_dir = _c5_direction_positions(words, _morph_geox) if seed_city else set()   # до П9 19.12
+        _c5_dir = _c5_direction_positions(words, _morph_geox, fixd_dir=_p9_fixd) if seed_city else set()
         _c5_has_seed_geo = (_c5_on() and bool(seed_city)
                             and _kw_has_seed_geo(clean_words, clean_words_normalized, query_bigrams))
         _city_raw: Dict[str, str] = {}   # С5: город (как найден) → слово ключа, для позиции направления
@@ -1926,6 +1930,7 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     # С5 шаг 4: ключи с чужим местом, пропущенные по правилу С5 (гео сида рядом или направление) → L0 не даёт VALID
     data["_c5_intl_keywords"] = sorted(_c5_intl_keys)
     data["_c5_own_keywords"] = sorted(_c5_own_keys)   # С5 19.12
+    data["_c5_fixd_dir"] = bool(_p9_fixd)              # П9 19.12
     
     if "total_count" in data:
         data["total_count"] = len(unique_keywords)

@@ -482,6 +482,7 @@ def apply_l0_filter(
     own_geo_keywords: Set[str] = None,
     c5_intl_keywords: Set[str] = None,
     c5_own_keywords: Set[str] = None,   # С5 19.12: метка со своим местом рядом (None — как раньше: своё есть)
+    c5_fixd_dir: bool = None,           # П9 19.12: пакет «куда» (ответ geo_garbage); None — считаем сами
 ) -> Dict[str, Any]:
     """
     Применяет L0 классификатор к списку ключевых слов.
@@ -622,6 +623,14 @@ def apply_l0_filter(
                                     _p18_m, seed)
     except Exception:  # noqa: BLE001
         clf._p18_compound = set()
+    # П9 (19.12): пакет «куда» — несклоняемое «в баку» направление
+    try:
+        from ._geo_context import batch_fixd_dir as _p9_bfd
+        from .shared_morph import morph as _p9_m
+        clf._c5_fixd_dir = (bool(c5_fixd_dir) if c5_fixd_dir is not None else
+                            _p9_bfd([k if isinstance(k, str) else (k.get("query") or "") for k in keywords], _p9_m))
+    except Exception:  # noqa: BLE001
+        clf._c5_fixd_dir = False
     _t_stage['get_classifier'] = time.perf_counter() - _t
 
     # ── Глобальный словарь morph-парсов для всего батча ────────────────────
