@@ -7,7 +7,7 @@
 set -euo pipefail
 REF=c5-wip
 STAGES="geo,bpf,l0"     # geo | geo,bpf | geo,bpf,l0
-ONLY="доставка подарков"   # только случаи с этими сидами (через |); пусто — все
+ONLY="доставка подарков|доставка тортов москва"   # только случаи с этими сидами (через |); пусто — все
 APP=/opt/fgs/app
 W=$(mktemp -d /tmp/probe-XXXXXX); chmod 755 "$W"
 trap 'rm -rf "$W"' EXIT
