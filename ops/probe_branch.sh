@@ -103,6 +103,7 @@ try:
 except Exception as _e:
     print("регионы базы:", _e)
 GG_INTL = {}   # С5 шаг 4: метка geo_garbage по сидам
+GG_OWN = {}    # С5 19.12: метка «своё место рядом» geo_garbage по сидам
 t0 = time.time()
 if "geo" in stages:
     from filters.geo_garbage_filter import filter_geo_garbage, GEO_SQLITE_PATH
@@ -111,6 +112,7 @@ if "geo" in stages:
         r = filter_geo_garbage({"keywords": list(kws)}, seed, cc)
         kept, br = set(r["keywords"]), r.get("_blocked_reasons", {})
         GG_INTL[(seed, cc)] = set(r.get("_c5_intl_keywords") or [])
+        GG_OWN[(seed, cc)] = set(r.get("_c5_own_keywords") or [])
         print(f"[{cc}] {seed} | города сида {r.get('_geo_seed_cities')}")
         for k in kws:
             print("    " + ("PASS " if k in kept else "CUT  ") + k + ("" if k in kept else "  | " + str(br.get(k, "?")))
@@ -164,16 +166,21 @@ if "l0" in stages:
     print("l0: загрузка", round(time.time() - t2, 1), "с")
     import inspect as _insp
     _has_intl = "c5_intl_keywords" in _insp.signature(apply_l0_filter).parameters
+    _has_own = "c5_own_keywords" in _insp.signature(apply_l0_filter).parameters
     for seed, cc, kws in CASES:
-        own, intl = set(), set()
+        own, intl, c5own = set(), set(), set()
         if B is not None:
             _br = B.filter_batch(list(kws), seed, cc, "ru")
             own = _br.get("own_geo_keywords", set()) or set()
             intl = _br.get("c5_intl_keywords", set()) or set()
+            c5own = _br.get("c5_own_keywords", set()) or set()
         intl = set(intl) | GG_INTL.get((seed, cc), set())
+        c5own = set(c5own) | GG_OWN.get((seed, cc), set())
         _kw = dict(own_geo_keywords=own)
         if _has_intl:
             _kw["c5_intl_keywords"] = intl
+        if _has_own:
+            _kw["c5_own_keywords"] = c5own
         r = apply_l0_filter({"keywords": list(kws), "anchors": []}, seed=seed, target_country=cc, geo_db=GEO_DB,
                             brand_db=BR, retailer_db=RT, **_kw)
         tr = {t.get("keyword"): t for t in r.get("_l0_trace", [])}
