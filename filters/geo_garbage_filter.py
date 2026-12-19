@@ -588,6 +588,30 @@ OCCUPIED_TERRITORIES = {
 }
 
 
+def _occ_own_on() -> bool:
+    """П5 (19.12): переключатель правила «свой крупный город-тёзка оккупированного места». Откат: OCC_OWN_OFF=1."""
+    return os.environ.get("OCC_OWN_OFF", "").strip() != "1"
+
+
+def _occupied_own_city(name: str, own_cc: Set[str]) -> bool:
+    """П5 (19.12, решение Andrew): название из OCCUPIED_TERRITORIES — свой город, если самое крупное место
+    с этим названием (общая гео-база, населённые пункты от 1000 жителей) лежит в стране прогона или в стране
+    города сида. «дзержинск» в RU-прогоне — Дзержинск Нижегородской области (230 тыс.), а не Торецк
+    (бывший Дзержинск, 30 тыс.): правило оккупированных к нему не применяется. «донецк» в RU-прогоне —
+    по-прежнему Донецк (крупнейший — в Украине, а не Донецк Ростовской области).
+    Если среди своих стран есть Украина, правило прежнее: названия из списка — её оккупированные места."""
+    if not name or not own_cc or "ua" in own_cc or not _occ_own_on():
+        return False
+    try:
+        from geo import geobase as _gbo
+        if not _gbo.enabled():
+            return False
+        winner = _gbo.city_index(1000)[0]
+    except Exception:  # noqa: BLE001 — нет базы → правило прежнее
+        return False
+    return winner.get(name, "") in own_cc
+
+
 # ═══════════════════════════════════════════════════════════════════
 # БАЗА РАЙОНОВ ГОРОДОВ
 # ═══════════════════════════════════════════════════════════════════
@@ -1105,6 +1129,8 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     if seed_city:
         logger.info(f"[GEO_WHITE_LIST] seed_cities={seed_cities} canonicals={seed_canonicals} "
                     f"countries={sorted(seed_country_codes)} → {len(allowed_districts)} allowed districts")
+    # П5 (19.12): свои страны для правила оккупированных — страна прогона и страны городов сида
+    _occ_own_cc = {c.lower() for c in ({target_country_upper} | seed_country_codes) if c}
 
     # С5 шаг 1 (2026-12-18, район-сид): район в сиде («купить квартиру в арабкире») — его город свой.
     # На общей базе «ереван» в ключе считался вторым городом («2+ города: ['ереван']») и «гео сида» не давал.
@@ -1252,10 +1278,21 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         # ═══════════════════════════════════════════════════════════
         
         has_occupied = False
+        # for raw_word, word_norm in zip(clean_words, clean_words_normalized):   # до П5 19.12
+        #     if raw_word in OCCUPIED_TERRITORIES or word_norm in OCCUPIED_TERRITORIES:
+        #         has_occupied = True
+        #         matched = raw_word if raw_word in OCCUPIED_TERRITORIES else word_norm
+        #         stats['blocked_occupied'] += 1
+        #         break
+        # П5 (19.12): свой крупный город-тёзка оккупированного места — свой город, не оккупированное место
         for raw_word, word_norm in zip(clean_words, clean_words_normalized):
             if raw_word in OCCUPIED_TERRITORIES or word_norm in OCCUPIED_TERRITORIES:
+                _occ_m = raw_word if raw_word in OCCUPIED_TERRITORIES else word_norm
+                if _occupied_own_city(_occ_m, _occ_own_cc):
+                    stats['occupied_own_city'] = stats.get('occupied_own_city', 0) + 1
+                    continue
                 has_occupied = True
-                matched = raw_word if raw_word in OCCUPIED_TERRITORIES else word_norm
+                matched = _occ_m
                 stats['blocked_occupied'] += 1
                 break
         
