@@ -286,7 +286,10 @@ def main():
     probes = []
     for seed, cc, kws in PROBES:
         st, d = call_filters(kws, seed, cc, (TAG + "-probe")[:40])
-        probes.append({"seed": seed, "cc": cc, "status": st, "dec": decisions(d) if isinstance(d, dict) else {}})
+        # только мои фразы: ответ сервиса содержит и срезанные ключи прогона с тем же сидом
+        _dec = decisions(d) if isinstance(d, dict) else {}
+        probes.append({"seed": seed, "cc": cc, "status": st, "kws": list(kws),
+                       "dec": {k: v for k, v in _dec.items() if k in set(kws)}})
     write_json(os.path.join(OUT, "_probes.json"), probes)
     status["state"] = "finished"
     status["finished"] = now_iso()

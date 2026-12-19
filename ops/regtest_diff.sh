@@ -89,7 +89,14 @@ pa_map = {(p["seed"], p["cc"]): p for p in pa}
 for p in pb:
     q = pa_map.get((p["seed"], p["cc"]), {"dec": {}})
     print(f"  [{p['cc']}] сид «{p['seed']}»")
+    # Только мои проверочные фразы пробы. Сервис в ответе на пробу возвращает и чужие срезанные ключи
+    # (из данных прогона с тем же сидом) — их в открытый журнал не печатаем.
+    _mine = set(p.get("kws") or [])
+    if not _mine:
+        print("     (список фраз пробы не сохранён — ключи не печатаются)")
     for kw, y in p["dec"].items():
+        if kw not in _mine:
+            continue
         x = q["dec"].get(kw)
         mark = " " if x and short(x) == short(y) else "*"
         print(f"   {mark} {kw} | {short(x) if x else '—'} → {short(y)}")
