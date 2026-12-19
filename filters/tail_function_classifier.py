@@ -39,6 +39,7 @@ from .function_detectors import (
     detect_wrong_geo_token,
     # Хелпер: доп-гео после seed-города → снять структурные позитивы (→ GREY→L3)
     content_after_seed_city,
+    kw_has_seed_city,   # С5 19.12 (правило 2): город сида в ключе
     # Множество городов seed — для гейта own_geo (городской seed vs нет)
     _extract_seed_cities,
     # Product spec — технические спецификации товара (12в, 4т, 220 ом)
@@ -64,6 +65,7 @@ except ImportError:
 from .shared_morph import morph
 from ._geo_context import direction_positions as _c5_direction_positions, c5_on as _c5_on  # С5 шаг 3
 from ._geo_context import c5_route_ff_on as _c5_route_ff_on, direction_groups as _c5_direction_groups  # С5 19.12
+from ._geo_context import c5_own2_on as _c5_own2_on  # С5 19.12: второй свой город рядом с городом сида — в L3
 import re as _re_c5l  # С5 шаг 3: латинские названия городов
 
 # Накопленные тайминги по детекторам — суммируются за весь батч.
@@ -617,6 +619,16 @@ class TailFunctionClassifier:
                 reasons.append(f"❌ {reason}")
 
         self.classify_stages['negative_loop'] = self.classify_stages.get('negative_loop', 0.0) + (time.perf_counter() - _stage_t0)
+
+        # С5 19.12 (решение Andrew, правило 2): второй свой город рядом с городом сида («доставка цветов москва
+        # одинцово», «такси аэропорт минск бобруйск») не режется как «другой город» — решает L3 (VALID не выше GREY).
+        # Без города сида в ключе («доставка цветов одинцово» при сиде с Москвой) — режется, как раньше.
+        # Откат: C5_OWN2_OFF=1 (вместе с правилом в geo_garbage).
+        if 'wrong_geo_token' in negative_signals and _c5_own2_on() and kw_has_seed_city(kw or tail, self.seed, tp=tp):
+            negative_signals[:] = [x for x in negative_signals if x != 'wrong_geo_token']
+            if 'intl_geo' not in negative_signals:
+                negative_signals.append('intl_geo')
+            reasons.append("⚠ С5: второй свой город рядом с городом сида — решает L3")
 
         # С5 шаг 4: батч-фильтр пропустил ключ с чужим местом по правилу С5 (направление или своё место рядом,
         # своё — по его расширенной базе: сёла, районы). Это международный запрос: не режем как чужое гео

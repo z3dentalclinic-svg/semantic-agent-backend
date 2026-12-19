@@ -3921,6 +3921,25 @@ def detect_wrong_geo_token(
 _CONTENT_SKIP_POS = {'PREP', 'CONJ', 'PRCL', 'INTJ'}
 
 
+def kw_has_seed_city(kw: str, seed: str = "", tp: dict = None) -> bool:
+    """С5 19.12 (правило 2): в ключе есть город сида (в любой форме: «москва», «из москвы»).
+    Нужен L0, чтобы второй свой город рядом с городом сида отдавать в L3, а не резать."""
+    if not kw or not seed or not _CITY_NORMALIZE:
+        return False
+    seed_cities = _extract_seed_cities(seed, tp=tp)
+    if not seed_cities:
+        return False
+    for w in kw.lower().split():
+        norm = _CITY_NORMALIZE.get(w)
+        if norm is None:
+            p = _get_parses(w, tp)
+            if p:
+                norm = _CITY_NORMALIZE.get(p[0].normal_form)
+        if norm in seed_cities:
+            return True
+    return False
+
+
 def content_after_seed_city(kw: str, seed: str = "", tp: dict = None) -> bool:
     """True, если в seed есть город И в kw ПОСЛЕ токена seed-города идёт
     содержательный токен (не предлог/союз/частица).
