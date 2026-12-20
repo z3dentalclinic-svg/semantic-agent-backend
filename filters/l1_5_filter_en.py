@@ -6,13 +6,18 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
     • он остаётся в GREY, если в нём сохранились якоря сида: предмет и действие;
     • VALID фильтр не выдаёт — это работа следующих фильтров.
 
-Версия l15_en_0.2 (20.12.2026). Правила версии 0.1 выверены на разметке Andrew: 88 нерешённых ключей из 260
+Версия l15_en_0.3 (20.12.2026). Правила версии 0.1 выверены на разметке Andrew: 88 нерешённых ключей из 260
 (из 50 мусорных уходит 39, из 38 нормальных теряется 1) и 100 срезанных ключей (ошибок нет, один спорный).
 В 0.2 добавлено два правила (Andrew 20.12.2026: «мусор проходит — это плохо»; «по юристу Лондон согласен»):
     • якорь без информации — если к слову сида «близко» больше 10% слов сбора (tyre: 36%), близость к нему
       не считается (см. NOISE_SHARE);
     • другое место — места из сида в ключе нет, а названо другое место: «solicitor kilkenny», «solicitors
       leeds» при сиде «solicitors london» (см. L15FilterEN._other_place). Нужны сведения гео-базы о местах.
+
+В 0.3 добавлено одно правило (Andrew 20.12.2026: «надо работать, чтобы ключи по смыслу проходили»):
+    • остальной сид на месте — в ключе нет только слова действия, а все остальные обязательные слова сида есть
+      (и их не меньше двух): «bringing a car from uk to ireland» при сиде «import car from uk». Такой ключ не
+      режется, а остаётся в GREY (см. REST_MIN_WORDS).
 
 Якоря сида
     предмет   — главное существительное: iphone (iphone repair), car (car hire no deposit), boiler.
@@ -66,7 +71,8 @@ except ImportError:                                        # запуск фай
 logger = logging.getLogger(__name__)
 
 # L15_EN_BUILD = "l15_en_0.1"   # первая версия (20.12.2026): место — только другая страна от 50 тыс. жителей; шумный якорь не проверялся
-L15_EN_BUILD = "l15_en_0.2"
+# L15_EN_BUILD = "l15_en_0.2"   # 20.12.2026: ключ без слова действия шёл в мусор, даже когда весь остальной сид на месте («bringing a car from uk to ireland»)
+L15_EN_BUILD = "l15_en_0.3"
 
 T_OBJECT = 0.60          # близость слова ключа к предмету сида
 T_ACTION = 0.55          # близость слова ключа к действию сида
@@ -87,6 +93,17 @@ PLACE_R_MIN, PLACE_R_MAX = 15.0, 40.0                      # км: что счи
 PLACE_POP_NEAR = 1000      # место, которое идёт в счёт: от стольких жителей
 PLACE_POP_FAR = GEO_MIN_POP   # без предлога места и не редкое слово: только от 50 тыс. жителей (фамилии: kennedy, moore)
 PLACE_CC_SHARE = 0.20      # «страна сбора»: на неё приходится от 20% названий, стоящих в сборе после предлога места (при 5% в сбор про Лондон попадали США: fairview, smithfield — районы Дублина с тёзками в США)
+# ── l15_en_0.3 (Andrew 20.12.2026: «надо работать, чтобы ключи по смыслу проходили, а не только по прямому совпадению») ──
+# Остальной сид на месте. В ключе нет слова действия (и нет его синонима или близкого слова), но все остальные
+# обязательные слова сида есть — и их не меньше двух: «bringing a car from uk to ireland», «buy car from uk»,
+# «duty on cars from uk» при сиде «import car from uk»; «mobile tyres galway», «mobile tyre repair near me» при
+# сиде «mobile tyre fitting near me». Такой ключ отличается от сида одним словом: действие названо иначе или
+# опущено. Узнать по одному слову, то же это действие или другое (bring — import, но finance — не hire), модель
+# векторов не умеет (замер 20.12.2026: bring — import 0,53, rental — hire 0,27, finance — hire 0,27), поэтому ключ
+# не режется, а остаётся в GREY — решают следующие фильтры. Место сида должно стоять с тем же предлогом
+# направления, что в сиде («from uk»): «how to register a car in uk» под правило не попадает.
+# Сид из двух слов (iphone repair) под правило не попадает: одного предмета мало — как раньше, нужно действие.
+REST_MIN_WORDS = 2
 TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
@@ -500,6 +517,26 @@ class L15FilterEN:
                 return name
         return None
 
+    def _rest_kept(self, a: dict, cov: Set[int]) -> bool:
+        """l15_en_0.3. Все обязательные слова сида, кроме действия, в ключе есть (и их не меньше REST_MIN_WORDS);
+        место сида стоит с тем же предлогом направления, что в сиде (from uk)."""
+        f, act = self.f, self.st['action']
+        rest = [i for i in f.CORE_IDX if i != act]
+        if len(rest) < REST_MIN_WORDS or any(i not in cov for i in rest):
+            return False
+        P = [_strip_pos(p) for p in a['P']]
+        for gi, prep in f.DIRECTION.items():
+            same = False
+            for i in [k for k, so in enumerate(a['seed_of']) if gi in so]:
+                j = i - 1
+                while j >= 0 and P[j] == 'the':
+                    j -= 1
+                if j >= 0 and P[j] == prep:
+                    same = True
+            if not same:
+                return False
+        return True
+
     def texts_for(self, key: str) -> List[str]:
         """Тексты, чья близость может понадобиться для ключа (для расчёта векторов заранее)."""
         return self._candidates(self.f.parse(key), key)[0]
@@ -586,13 +623,22 @@ class L15FilterEN:
                 diag['action'] = 'synonym'
             elif 'action' in self.noisy:                   # l15_en_0.2: близость к якорю без информации не считаем
                 diag['action_noisy'] = True
-                return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
+                # return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')   # l15_en_0.2
+                if not self._rest_kept(a, cov):            # l15_en_0.3: остальной сид на месте — не режем
+                    return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
+                diag['action'] = 'rest_kept'
             else:
                 v, c = self._closest(cand, [f.SW[act]])
                 diag['action_closest'] = (round(v, 3), c)
-                if v < T_ACTION:
+                # if v < T_ACTION:                                                          # l15_en_0.2
+                #     return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
+                # diag['action'] = 'close'
+                if v >= T_ACTION:
+                    diag['action'] = 'close'
+                elif self._rest_kept(a, cov):              # l15_en_0.3
+                    diag['action'] = 'rest_kept'
+                else:
                     return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
-                diag['action'] = 'close'
 
         # 4. место сида.
         # l15_en_0.2: места из сида в ключе нет, а названо другое место — мусор (Andrew 20.12.2026). Нужны сведения
@@ -609,6 +655,8 @@ class L15FilterEN:
             name = self._other_place(a)                    # l15_en_0.2
             if name:
                 return out('TRASH', f"названо другое место: «{name}»", '-other_place')
+        if diag.get('action') == 'rest_kept':              # l15_en_0.3
+            return out('GREY', f"нет только действия сида («{f.SW[act]}»), остальной сид на месте")
         return out('GREY', 'якоря сида на месте')
 
 

@@ -105,6 +105,22 @@ CASES = [
         ('ibuprofen 400mg', None, G, 'нет слова вопроса сида'),
         ('ibuprofen taken by cats', None, G, 'PMI'),
     ]),
+    ('rtx 3060 price', ['ti', 'msi', 'laptop'], ['white'], [                  # l2_en_0.4: уточнитель сида обязателен
+        ('how much is rtx 3060', None, G, 'сид найден'),                      # «how much» — вопрос о цене: сид найден уже в L0
+        ('rtx 3060 cost dublin', None, V, 'якоря сида названы'),              # cost — синоним price по словарю
+        ('rtx 3060 laptop cost', None, V, 'PMI'),
+        ('rtx 3060 12gb', None, G, 'нет уточнителя сида'),                    # Andrew 20.12.2026: без цены — мусор
+        ('is rtx 3060 worth it', None, G, 'нет уточнителя сида'),
+        ('rtx 3060 ram size', None, G, 'нет уточнителя сида'),
+        ('rtx 3060 laptop', None, G, 'нет уточнителя сида'),                  # частое слово хвоста уточнитель не заменяет
+        ('rtx 3060 white cost', None, G, 'PMI'),
+    ]),
+    ('how much does it cost to replace a boiler', ['gas', 'oil'], [], [
+        ('how much to replace a gas boiler dublin', None, G, 'сид найден'),   # нет «cost», но вопрос о цене: сид найден уже в L0
+        ('how long does it take to replace a boiler', None, G, 'нет уточнителя сида'),
+        ('gas boiler replacement price', None, V, 'PMI'),
+        ('boiler replacement price', None, V, 'якоря сида названы'),          # price — синоним cost
+    ]),
     ('is it worth getting solar panels', ['battery', 'ireland'], [], [
         ('are solar panels worth it', None, V, 'якоря сида названы'),          # одно из слов вопроса (worth) на месте
         ('getting solar panels with battery', None, V, 'PMI'),

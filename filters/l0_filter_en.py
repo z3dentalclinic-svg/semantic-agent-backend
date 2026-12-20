@@ -7,12 +7,13 @@ l0_filter_en.py — английский L0: раскладывает ключи
     3) по сигналам решаем: VALID — хвост понятен; TRASH — есть жёсткий минус; GREY — остальное
        (решают следующие фильтры).
 
-Версия l0_en_0.4 (20.12.2026). L0 решает сам: вердикт пре-фильтра «живой / спорный» в решении не участвует
+Версия l0_en_0.6 (20.12.2026). L0 решает сам: вердикт пре-фильтра «живой / спорный» в решении не участвует
 (пре-фильтр — предпроверка, L0 — окончательная проверка). Правила выверены по разметке Andrew (260 ключей).
 
 Что сделано иначе, чем в русском L0, и почему:
   • Сид найден, если в ключе есть его ядро: слова сида без служебных (what is a …), без марки перед моделью
-    (samsung galaxy s21 → достаточно s21) и без слов-уточнителей (price, cost, reviews …). Список уточнителей
+    (samsung galaxy s21 → достаточно s21). Слова-уточнители сида (price, cost, reviews …) с версии 0.6 обязательны,
+    как остальные (до 0.5 были необязательными). Список уточнителей
     фильтр не хранит — его даёт вызывающий код из меток парсера (fin_*). Формы слова — одно слово
     (fitting — fitters, replace — replacement, tyre — tire). Место из сида обязательно (solicitors london).
   • Сид найден → слова хвоста принимаются: обычное слово, название, место (любая страна), число, модель.
@@ -60,7 +61,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 # L0_EN_BUILD = "l0_en_0.2"   # 20.12.2026: L0 решает сам, без вердикта пре-фильтра; точка между словами считалась разделителем
 # L0_EN_BUILD = "l0_en_0.3"   # 20.12.2026: точка между буквами внутри слова — TRASH (резало и адреса сайтов: apple.com)
 # L0_EN_BUILD = "l0_en_0.4"   # 20.12.2026: адрес сайта (apple.com) — не склейка; слова, склеенные плюсом, проходили в GREY
-L0_EN_BUILD = "l0_en_0.5"
+# L0_EN_BUILD = "l0_en_0.5"   # 20.12.2026: уточнитель сида (price, cost) был необязательным — принимались «rtx 3060 12gb» при сиде «rtx 3060 price»
+L0_EN_BUILD = "l0_en_0.6"
 
 # ── общий код с пре-фильтром (формы слов сида, язык слова) ──────────────────────────────────────────
 try:                                                     # обычный импорт внутри пакета filters
@@ -111,6 +113,10 @@ _STRAND_PREP = frozenset("of for with from into onto upon via per than among bet
                          "against despite except".split())
 _WH_START = frozenset((_WH + " " + _AUX).split())
 _DIR_OPPOSITE = {'from': ('to', 'into'), 'to': ('from',), 'into': ('from',)}      # предлоги направления
+# 0.6: вопрос «how much …» — вопрос о цене. Он заменяет уточнитель сида price / cost: «how much is rtx 3060» при сиде
+# «rtx 3060 price», «how much to replace a boiler» при сиде «how much does it cost to replace a boiler». Это оборот
+# языка (как отрицания no / without), а не слова ниши. Синонимы уточнителя по словарю (cost — price) узнаёт L2.
+PRICE_QUALIFIERS = frozenset({'price', 'prices', 'pricing', 'cost', 'costs'})
 _CONTR_TAILS = frozenset("re ve ll d m".split())                    # you re · i ve · we ll · i d · i m
 _CONTR_HEADS = frozenset("i you we they he she it that there what who".split())
 _CONTR_JOINED = frozenset("shouldnt wouldnt couldnt doesnt didnt dont isnt arent wasnt werent hasnt havent hadnt "
@@ -292,7 +298,7 @@ class L0FilterEN:
             elif i in geo_idx:
                 r = 'geo'
             elif p in self.QUALIFIERS and len(SW) >= 2:
-                r = 'qual'                                 # уточнитель: в ключе может отсутствовать
+                r = 'qual'                                 # уточнитель (метки парсера): до 0.5 в ключе мог отсутствовать, с 0.6 обязателен
             else:
                 r = 'core'
             R.append(r)
@@ -324,9 +330,16 @@ class L0FilterEN:
         self.role = {w: R[i] for i, w in enumerate(SW)}
         # self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg')]   # 0.1: место из сида было необязательным
         # 0.2 (разметка Andrew 20.12.2026): место из сида обязательно — «roe solicitors dublin» при «solicitors london» это мусор.
-        self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo')]
-        if not [i for i in self.CORE_IDX if R[i] not in ('neg', 'geo')]:   # сид из уточнителей и места (reviews london): обязательны и уточнители
-            self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo', 'qual')]
+        # self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo')]   # 0.2–0.5: уточнитель сида (price, cost) был необязательным
+        # if not [i for i in self.CORE_IDX if R[i] not in ('neg', 'geo')]:   # сид из уточнителей и места (reviews london): обязательны и уточнители
+        #     self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo', 'qual')]
+        # 0.6 (Andrew 20.12.2026): уточнитель сида обязателен, как остальные его слова. При сиде «rtx 3060 price» ключи
+        # без цены («rtx 3060 12gb», «is rtx 3060 worth it», «rtx 3060 ram size») — мусор, а в 0.5 они принимались.
+        # Ключ без уточнителя теперь «сид не найден» (GREY). Вопрос о цене «how much …» заменяет price / cost здесь же
+        # (PRICE_QUALIFIERS, см. parse); синоним уточнителя по словарю («rtx 3060 cost») узнаёт L2.
+        # Откат к 0.5: вернуть три строки выше.
+        self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo', 'qual')]
+        self.PRICE_IDX = [i for i, r in enumerate(R) if r == 'qual' and P[i] in PRICE_QUALIFIERS]   # 0.6: их заменяет вопрос «how much»
         # направление: «from uk» в сиде — в ключе это место не должно стоять с обратным предлогом («to uk»)
         self.DIRECTION: Dict[int, str] = {}
         for i, r in enumerate(R):
@@ -460,6 +473,10 @@ class L0FilterEN:
                 for j, st in enumerate(starts):            # слова ключа, в которые попала модель, — слова сида
                     if st < m.end() and st + len(P[j]) > m.start():
                         seed_of[j].add(mi)
+        if self.PRICE_IDX and not all(i in covered for i in self.PRICE_IDX):   # 0.6: «how much …» — вопрос о цене
+            Q = [_strip_pos(p) for p in P]
+            if any(Q[j] == 'how' and Q[j + 1] == 'much' for j in range(len(Q) - 1)):
+                covered.update(self.PRICE_IDX)
         missing = [self.SW[i] for i in self.CORE_IDX if i not in covered]
         tail_idx = [i for i in range(len(T)) if not seed_of[i]]
         return {'T': T, 'P': P, 'seed_of': seed_of, 'covered': covered, 'missing': missing, 'tail_idx': tail_idx,

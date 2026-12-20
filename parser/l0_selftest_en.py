@@ -119,7 +119,12 @@ CASES = [
         ("rtx 3060 ti price in pakistan", L, 'A', None, 'VALID', ''),
         ("rtx 3060 vs rtx 3060 ti price", L, 'A', None, 'VALID', ''),
         ("3060 ti price", L, 'A', None, 'VALID', ''),                           # число модели есть — приставка rtx не обязательна
-        ("how much is rtx 3060", L, 'A', None, 'VALID', ''),                    # «price» — уточнитель, в ключе может отсутствовать
+        ("how much is rtx 3060", L, 'A', None, 'VALID', ''),                    # l0_en_0.6: уточнитель обязателен, но «how much» — вопрос о цене, он заменяет price
+        ("rtx 3060 cost", L, 'A', None, 'GREY', ''),                            # синоним уточнителя узнаёт L2 (по словарю), L0 оставляет спорным
+        ("rtx 3060 12gb", L, 'A', None, 'GREY', ''),                            # Andrew 20.12.2026: без цены — мусор; L0 оставляет спорным
+        ("is rtx 3060 worth it", L, 'A', None, 'GREY', ''),
+        ("rtx 3060 ram size", L, 'A', None, 'GREY', ''),
+        ("rtx 3060 prices in ireland", L, 'A', None, 'VALID', 'geo'),           # форма слова price
         ("rtx series price", L, 'A', None, 'GREY', ''),                         # нет самой модели
     ]),
     ("epson et 2850 driver download", [
@@ -152,7 +157,8 @@ CASES = [
         ("boiler replacement cost", L, 'A', None, 'VALID', ''),
         ("how much does it cost to replace boiler", L, 'A', None, 'VALID', 'exact_seed'),
         ("how much does it cost to remove a boiler", L, 'A', None, 'GREY', ''),
-        ("how much to replace a gas boiler ireland", L, 'A', None, 'VALID', 'geo'),   # без «cost»
+        ("how much to replace a gas boiler ireland", L, 'A', None, 'VALID', 'geo'),   # без «cost», но «how much» — вопрос о цене
+        ("how long does it take to replace a boiler", L, 'A', None, 'GREY', ''),      # вопрос не о цене
     ]),
     ("what is a heat pump", [
         ("why is a heat pump called a heat pump", L, 'A', None, 'VALID', ''),         # сид дважды — настоящий вопрос

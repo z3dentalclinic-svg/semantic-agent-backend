@@ -8,7 +8,8 @@ l2_filter_en.py — английский L2: поднимает спорные �
     • остальное остаётся в GREY (решает L3). В мусор L2 ничего не отправляет — как и русский L2 сейчас
       (правила «в мусор» по похожести там отключены).
 
-Версия l2_en_0.3 (20.12.2026). Порог 2,5 — тот же, что в русском L2. Проверен на разметке Andrew
+Версия l2_en_0.4 (20.12.2026): добавлена проверка уточнителя сида (price, cost) — см. шаг 2б в classify.
+Цифры ниже — проверка версии 0.3. Порог 2,5 — тот же, что в русском L2. Проверен на разметке Andrew
 (260 ключей: L2 поднял 7, все отмечены им как нормальные) и на выборке поднятых ключей, размеченной Claude
 по его мерке (185 ключей по 7 сидам: нормальных 173, спорных 10, мусорных 2). Прогон 13 сидов на сервере
 20.12.2026 (L0 0.5, L1.5 0.2): из 12 242 спорных после L1.5 поднято 1 864.
@@ -31,6 +32,8 @@ l2_filter_en.py — английский L2: поднимает спорные �
                    в сиде-вопросе (can you take …) вместо действия нужно хотя бы одно знаменательное
                    слово вопроса (take; worth или getting) — само или синоним по словарю;
         место    — место из сида обязательно (solicitors london);
+        уточнитель — слово-уточнитель сида (price, cost; список — из меток парсера) или его синоним по словарю
+                   (cost — price); без него ключ о другом («rtx 3060 12gb» при сиде «rtx 3060 price»);
         отрицание — если в сиде «no deposit», а в ключе «deposit» без отрицания — смысл обратный.
     Ключи, где предмет заменён близким словом (apple вместо iphone, lawyers вместо solicitors) или назван
     не полностью (runners, solar), L2 не поднимает: по частоте замену (apple phone) не отличить от
@@ -73,7 +76,8 @@ logger = logging.getLogger(__name__)
 
 # L2_EN_BUILD = "l2_en_0.1"   # первая версия (20.12.2026): предмет считался названным, если оба его слова есть где угодно в ключе
 # L2_EN_BUILD = "l2_en_0.2"   # 20.12.2026: предмет должен быть назван подряд; в сиде-вопросе поднимались ключи без слова вопроса
-L2_EN_BUILD = "l2_en_0.3"
+# L2_EN_BUILD = "l2_en_0.3"   # 20.12.2026: уточнитель сида (price, cost) не проверялся — L0 до версии 0.5 считал его необязательным
+L2_EN_BUILD = "l2_en_0.4"
 
 PMI_VALID = 2.5          # как в русском L2 (pmi_valid_threshold): log2(df + 1) ≥ 2,5 — слово есть в хвостах пяти принятых ключей
 
@@ -175,6 +179,14 @@ class L2FilterEN:
                 return False
         return True
 
+    def _qualifier_named(self, a: dict, i: int) -> Optional[List[str]]:
+        """Уточнитель сида (слово i) назван в ключе синонимом по словарю (cost — price): возвращает эти слова;
+        None — не назван. Вопрос о цене «how much …» засчитывает сам L0 (с версии 0.6)."""
+        q = _strip_pos(self.f.SW[i])
+        P = [_strip_pos(p) for p in a['P']]
+        syn = [w for j, w in enumerate(P) if a['kind'].get(j) == 'word' and not a['seed_of'][j] and is_synonym(w, q)]
+        return syn or None
+
     def _action(self, a: dict, key: str) -> Tuple[str, List[str]]:
         """Чем доказано действие сида: ('word' | 'synonym' | 'close' | 'not_needed' | '', слова ключа, которые его несут)."""
         f, st = self.f, self.st
@@ -224,6 +236,18 @@ class L2FilterEN:
                 tw = [_strip_pos(a['P'][i]) for i in a['tail_idx'] if a['kind'][i] == 'word']
                 if not any(is_synonym(w, f.SW[i]) for i in intent for w in tw):
                     return out('GREY', f"нет слова вопроса сида: «{' / '.join(f.SW[i] for i in intent)}»")
+        # 2б. (l2_en_0.4, Andrew 20.12.2026) Уточнитель сида (price у «rtx 3060 price», cost у «how much does it cost
+        #     to replace a boiler») с версии l0_en_0.6 обязателен. Здесь он может быть назван синонимом по словарю
+        #     (cost — price); вопрос о цене «how much …» засчитывает сам L0. Ключ без уточнителя — о другом
+        #     («rtx 3060 12gb», «is rtx 3060 worth it», «rtx 3060 ram size» — мусор) и остаётся в GREY.
+        #     Откат к 0.3: закомментировать этот блок (и вернуть прежний список обязательных слов в L0).
+        qual_words: List[str] = []                         # слова ключа, которыми назван уточнитель (cost вместо price)
+        for i in f.CORE_IDX:
+            if f.ROLE_AT[i] == 'qual' and i not in a['covered']:
+                named = self._qualifier_named(a, i)
+                if named is None:
+                    return out('GREY', f"нет уточнителя сида: «{f.SW[i]}»")
+                qual_words += named
         # 3. действие сида
         how, carriers = self._action(a, key)
         dbg['action'] = how
@@ -248,6 +272,7 @@ class L2FilterEN:
         # l2_en_0.3: слово хвоста, которое есть само слово сида в другой форме (taken — take: неправильный глагол,
         # список форм сида его не знает), редким не считается — это не новое слово.
         skip |= {self._lemma(f.SW[i]) for i in f.CORE_IDX}
+        skip |= {self._lemma(w) for w in qual_words}       # l2_en_0.4: синоним уточнителя (cost — price) — то же слово сида, не новое
         if how == 'close':                                 # близкое слово доказано только моделью — оно само должно быть частым
             rare = [w for w in carriers if self._score(self._lemma(w)) < self.pmi_valid]
             if rare:
