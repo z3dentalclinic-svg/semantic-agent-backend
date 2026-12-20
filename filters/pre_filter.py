@@ -8,6 +8,15 @@ pre_filter.py — санитарная очистка парсинга 1.
 import re
 
 
+def _reduplicated_place(word: str) -> bool:
+    """23 (20.12): «баден баден» — название места, не повтор (filters/_geo_context.reduplicated_place)."""
+    try:
+        from filters._geo_context import reduplicated_place
+        return reduplicated_place(word)
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def normalize(text: str) -> str:
     """Lowercase + убрать лишние пробелы."""
     return ' '.join(text.lower().split())
@@ -31,10 +40,14 @@ def pre_filter(query: str, seed: str) -> tuple:
     # при русском/украинском сиде. Смешанные запросы ("доставка цветов interflora")
     # проходят: у них lat-доля обычно <50%.
     _kw_lat = len(re.findall(r'[a-zA-Z]', query))
-    _kw_cyr = len(re.findall(r'[а-яёіїєґА-ЯЁІЇЄҐ]', query))
+    # _kw_cyr = len(re.findall(r'[а-яёіїєґА-ЯЁІЇЄҐ]', query))   # до М3 (20.12)
+    # М3 (20.12, Andrew «надо исправить все баги»): кириллица — весь блок U+0400–U+04FF: казахские ә ғ қ ң ө ұ ү һ,
+    # белорусская ў, узбекские қ ғ ҳ тоже считаются кириллицей. Откат: вернуть строки с «до М3».
+    _kw_cyr = len(re.findall(r'[\u0400-\u04ff]', query.lower()))
     _kw_alpha = _kw_lat + _kw_cyr
     if _kw_alpha > 0 and _kw_lat / _kw_alpha > 0.8:
-        _s_cyr = len(re.findall(r'[а-яёіїєґА-ЯЁІЇЄҐ]', seed))
+        # _s_cyr = len(re.findall(r'[а-яёіїєґА-ЯЁІЇЄҐ]', seed))   # до М3
+        _s_cyr = len(re.findall(r'[\u0400-\u04ff]', seed.lower()))
         _s_lat = len(re.findall(r'[a-zA-Z]', seed))
         _s_alpha = _s_cyr + _s_lat
         if _s_alpha > 0 and _s_cyr / _s_alpha > 0.8:
@@ -184,6 +197,9 @@ def pre_filter(query: str, seed: str) -> tuple:
     # 5. Подряд одинаковые слова: "цветов цветов"
     for i in range(len(tail_words) - 1):
         if tail_words[i] == tail_words[i + 1]:
+            # 23 (20.12): название места из двух одинаковых слов («баден баден») — не повтор
+            if _reduplicated_place(tail_words[i]):
+                continue
             return True, f"повтор подряд: '{tail_words[i]}'"
     
     # 6. Одиночный символ: "ремонт пылесосов а"
@@ -211,8 +227,10 @@ def pre_filter(query: str, seed: str) -> tuple:
     # Разделители между цифрами: / - : × х x (slash, dash, colon,
     # юникод-умножение, кириллическое "х", латинское "x")
     for token in tail_words:
-        has_letters = re.search(r'[а-яёіїєґa-z]', token)
-        has_special = re.search(r'[^а-яёіїєґa-z0-9]', token)
+        # has_letters = re.search(r'[а-яёіїєґa-z]', token)        # до М3
+        # has_special = re.search(r'[^а-яёіїєґa-z0-9]', token)     # до М3
+        has_letters = re.search(r'[\u0400-\u04ffa-z]', token)
+        has_special = re.search(r'[^\u0400-\u04ffa-z0-9]', token)
         if has_letters or not has_special:
             continue
         # Валидные цифро-символьные паттерны:

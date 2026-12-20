@@ -1628,6 +1628,14 @@ def detect_duplicate_words(tail: str, tp: dict = None) -> Tuple[bool, str]:
         if has_model_comparison:
             return False, ""
 
+    # 23 (20.12, Andrew «надо исправить все баги»): название места из двух одинаковых слов подряд («баден баден»)
+    # — не дублирование: второе слово пары не считается повтором. Откат: REDUP_PLACE_OFF=1.
+    try:
+        from filters._geo_context import reduplicated_place as _redup
+        words = [w for i, w in enumerate(words) if not (i > 0 and words[i - 1] == w and _redup(w))]
+    except Exception:  # noqa: BLE001
+        pass
+
     # Проверка точных дубликатов
     if len(words) != len(set(words)):
         dupes = [w for w in words if words.count(w) > 1]

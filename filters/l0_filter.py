@@ -878,6 +878,22 @@ def apply_l0_filter(
     _ua_skip_count = 0
     _no_seed_count = 0
     _empty_tail_count = 0
+    def _m1_reason(_k: str) -> str:
+        import os as _m1_os
+        if _m1_os.environ.get("L0_M1_OFF", "").strip() == "1":
+            return "Не русский язык: UA-буквы (і/ї/є/ґ) — нужна UA-копия пайплайна"
+        _hit = sorted(_UA_EXCLUSIVE_LETTERS.intersection(_k))
+        _set = set(_k)
+        if _set & {'ї', 'є', 'ґ'}:
+            _lang = "украинский"
+        elif 'ў' in _set:
+            _lang = "белорусский"
+        elif _set & set('әғқңөұүһ'):
+            _lang = "казахский"
+        else:
+            _lang = "украинский, белорусский или казахский"
+        return f"Не русский язык ({_lang}): буква «{_hit[0] if _hit else '?'}»"
+
     for kw_item, kw, tail in _kw_tail_pairs:
 
         # ── UA-язык → TRASH (ДО любой другой классификации) ───────────────
@@ -901,7 +917,10 @@ def apply_l0_filter(
                 "tail": tail,
                 "label": "TRASH",
                 "decided_by": "l0",
-                "reason": "Не русский язык: UA-буквы (і/ї/є/ґ) — нужна UA-копия пайплайна",
+                # "reason": "Не русский язык: UA-буквы (і/ї/є/ґ) — нужна UA-копия пайплайна",   # до М1 (20.12)
+                # М1 (20.12, Andrew «надо исправить все баги»): причина называет букву и вероятный язык — «і» есть
+                # в украинском, белорусском и казахском; решение то же. Откат текста: L0_M1_OFF=1.
+                "reason": _m1_reason(kw),
                 "signals": ["-wrong_language"],
             })
             continue

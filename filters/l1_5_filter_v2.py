@@ -291,6 +291,12 @@ NEIGHBOR_MIN_FREQ = 2
 # отрицательный, но так же у «цена», «заказ», «мастер», поэтому порог не крутим, а смотрим, где слово стоит в ключах:
 # «установка цена» не встречается. Откат: L15_SLOT_OFF=1.
 OBJECT_SLOT_MIN = 3
+# 21 (20.12, совет консилиума; Andrew «надо исправить все баги»): ключ, у которого лучший кандидат в объекты (из соседей
+# объекта) не дотянул до COS_OBJECT_HIGH или COS_GAP_MIN не больше чем на EDGE_MARGIN, не режется по объекту, а уходит
+# в GREY с меткой GREY_EDGE — дальше решают L2 и L3. Вектор E5 слова теперь один и тот же при любом пакете (ed_0.1),
+# но решение «на волоске» L1.5 не принимает. В платном прогоне rl3 таких 11 ключей из 22 909 срезанных по объекту.
+# Откат: L15_EDGE_OFF=1.
+EDGE_MARGIN = 0.01
 
 # Non-content POS (фильтруем при extraction content_lemmas)
 _NON_CONTENT_POS = {
@@ -613,9 +619,33 @@ def _extract_seed_structure(seed: str) -> Dict[str, Any]:
             object_anchor = object_candidates[-1].normal_form
 
     # Single-content seed: единственная лемма = object, action=None
+    # if object_anchor is None and len(content_parses) == 1:          # до п. 21 (20.12)
+    #     object_anchor = content_parses[0].normal_form
+    #     action_anchor = None
+    # 21 (20.12, Andrew «надо исправить все баги»): если единственное content-слово — глагол действия («купить»),
+    # а рядом есть слово вне словаря pymorphy (UNKN) или латиница («ртх», «rtx»), объект — это слово, действие —
+    # глагол: «купить ртх 3060» → действие «купить», объект «ртх». Раньше объектом становился «купить», и ключи без
+    # него «доказывали» объект случайной близостью к названию города. Откат: L15_UNKN_OBJ_OFF=1.
+    object_unknown = False
     if object_anchor is None and len(content_parses) == 1:
-        object_anchor = content_parses[0].normal_form
-        action_anchor = None
+        _unk: List[str] = []
+        if (_os.environ.get("L15_UNKN_OBJ_OFF", "").strip() != "1"
+                and content_parses[0].tag.POS in {'VERB', 'INFN'}):
+            for _t in tokens:
+                if _t.isdigit() or len(_t) < 2:
+                    continue
+                _pt = _pick_token_parse(_t)
+                _tag0 = str(_pt.tag).replace(' ', ',').split(',')[0] if _pt is not None else 'UNKN'
+                if _tag0 in ('UNKN', 'LATN'):
+                    _unk.append(_t)
+        if _unk:
+            action_anchor = content_parses[0].normal_form
+            object_anchor = _unk[0]
+            object_unknown = True
+            content_lemmas = content_lemmas + [object_anchor]
+        else:
+            object_anchor = content_parses[0].normal_form
+            action_anchor = None
 
     # Qualifier = САМОСТОЯТЕЛЬНЫЙ числовой токен сида ('16' в 'iphone 16'),
     # НЕ цифры внутри alnum-модели. Старое re.findall(r'\d+', seed) выдирало
@@ -631,6 +661,7 @@ def _extract_seed_structure(seed: str) -> Dict[str, Any]:
         'action_anchor': action_anchor,
         'object_anchor': object_anchor,
         'qualifier': qualifier,
+        'object_unknown': object_unknown,   # 21: объект — слово вне словаря («ртх»)
     }
 
 
@@ -912,6 +943,7 @@ def _prove_object(
     seed_content_lemmas: Set[str],
     object_cohyponyms: Optional[Set[str]] = None,
     object_slot: Optional[Set[str]] = None,
+    qualifier_model: Optional[str] = None,
 ) -> Tuple[bool, dict]:
     """
     Возвращает (proven, diag).
@@ -948,6 +980,14 @@ def _prove_object(
         diag['method'] = 'substring'
         diag['matched_lemma'] = object_anchor
         diag['reason'] = f'substring:{object_anchor}'
+        return True, diag
+
+    # 21: объект сида — слово вне словаря рядом с номером модели («купить ртх 3060»): номер модели в ключе
+    # («rtx 3060 ti», «видеокарта 3060») доказывает объект. Номер и так обязателен (QUALIFIER_HARD выше).
+    if qualifier_model and _qualifier_in_tokens(qualifier_model, kw_tokens)[0]:
+        diag['method'] = 'qualifier_model'
+        diag['matched_lemma'] = qualifier_model
+        diag['reason'] = f'qualifier_model:{qualifier_model}'
         return True, diag
 
     # 2. прямая лемма (через ВСЕ парсы токена — омонимы).
@@ -1004,6 +1044,9 @@ def _prove_object(
         best_slot_cos = -1.0
         best_slot_lem = None
         best_slot_act = 0.0
+        # 21: лучший кандидат «у порога» (в соседях объекта, недобор до порогов ≤ EDGE_MARGIN)
+        best_edge = None
+        _edge_on = _os.environ.get("L15_EDGE_OFF", "").strip() != "1"
 
         # Уникальные NOUN-леммы среди ВСЕХ парсов всех токенов keyword
         # (омонимия: цветов → цвет/цветок). Фильтруем короткие леммы (предлоги).
@@ -1053,6 +1096,11 @@ def _prove_object(
             #     continue
             if not in_n and not (in_slot and slot_near_ok):   # С1 (2)
                 continue
+            # 21: недобор до порогов у кандидата из соседей объекта — для GREY_EDGE, если объект не докажется
+            if _edge_on and in_n:
+                _miss = max(COS_OBJECT_HIGH - cos_obj, COS_GAP_MIN - gap, 0.0)
+                if 0.0 < _miss <= EDGE_MARGIN and (best_edge is None or _miss < best_edge[0]):
+                    best_edge = (_miss, lem, cos_obj, gap)
             if cos_obj < COS_OBJECT_HIGH:
                 continue
             # if gap < COS_GAP_MIN:
@@ -1081,6 +1129,11 @@ def _prove_object(
                 f'(obj={best_cos_obj:.2f},act={best_cos_act_overall:.2f})'
             )
             return True, diag
+
+        # 21: запомнить кандидата у порога (решение — в apply, если объект так и не доказан)
+        if best_edge is not None:
+            diag['edge'] = {'lemma': best_edge[1], 'miss': round(best_edge[0], 4),
+                            'cos_obj': round(best_edge[2], 3), 'gap': round(best_edge[3], 3)}
 
         # С1: объект по слоту после действия («установка сплит системы»)
         if best_slot_lem:
@@ -1537,6 +1590,7 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
             excluded_lemmas, action_anchor, set(content_lemmas),
             object_cohyponyms=object_cohyponyms,
             object_slot=object_slot,   # С1
+            qualifier_model=(qualifier if seed_struct.get('object_unknown') else None),   # 21
         )
         _t_prove_obj_total += _pf_time.perf_counter() - _t
 
@@ -1574,6 +1628,14 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
             label = 'GREY_SOFT'
             missing = [r for ok, r in other_results if not ok]
             reason = 'main_axes_proven_other_missing:' + ','.join(missing)
+        elif (not obj_ok) and act_ok and (obj_diag or {}).get('edge') is not None:
+            # 21: объект не доказан, но лучший кандидат у самого порога (EDGE_MARGIN) — решают L2 и L3
+            new_grey.append(kw)
+            label = 'GREY_EDGE'
+            _e = obj_diag['edge']
+            reason = f"object_at_threshold:{_e['lemma']}(obj={_e['cos_obj']},gap={_e['gap']})"
+            if not all_other_ok:
+                reason += ',other_missing:' + ','.join(r for ok, r in other_results if not ok)
         else:
             label = 'TRASH'
             failed: List[str] = []

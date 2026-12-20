@@ -585,3 +585,37 @@ def p8_variant_of(word: str, city_words, morph, places) -> str:
         if cw and cw != word and len(cw) >= 5 and edit_le1(word, cw):
             return cw
     return ''
+
+
+# ═══ 23 (20.12, Andrew «надо исправить все баги»): название места из двух одинаковых слов ═══
+# «баден баден», «бора бора» — не повтор слова: правило «повтор подряд» (pre_filter) и «дублирование слов» (L0)
+# резали такие ключи с неверной причиной. Название берётся из общей гео-базы: страна/регион (fclass A), город от
+# 1000 жителей (P) или остров (ISL, ISLS, ATOL) с ключом «X-X» или «X X». Чужое место дальше режут гео-фильтры
+# с верной причиной. Откат: REDUP_PLACE_OFF=1.
+_redup_cache: dict = {}
+
+
+def reduplicated_place(word: str) -> bool:
+    w = (word or "").strip().lower()
+    if not w or _os.environ.get("REDUP_PLACE_OFF", "").strip() == "1":
+        return False
+    r = _redup_cache.get(w)
+    if r is not None:
+        return r
+    r = False
+    try:
+        from geo import geobase as _gb
+        if _gb.enabled():
+            rows = _gb.lookup([f"{w}-{w}", f"{w} {w}"])
+            for lst in rows.values():
+                for x in lst:
+                    if (x["fclass"] == "A" or (x["fclass"] == "P" and x["pop"] >= 1000)
+                            or x["fcode"] in ("ISL", "ISLS", "ATOL")):
+                        r = True
+                        break
+                if r:
+                    break
+    except Exception:  # noqa: BLE001
+        r = False
+    _redup_cache[w] = r
+    return r
