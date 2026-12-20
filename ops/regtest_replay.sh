@@ -8,7 +8,10 @@ set -euo pipefail
 D=/var/data/regtest
 # Только эти задания (id через пробел; пусто — все 290). Решение Andrew 20.12: сначала проблемные сиды, потом один
 # полный прогон на регрессии.
-ONLY=""
+ONLY="by-L09 am-L00"
+# Цепочка фильтров вручную (например «all» — с geo_exist и L3, это платно); пусто — бесплатная детерминированная
+# часть. С цепочкой вручную метка повтора — rlN, а не rpN (сравнение rp* её не видит).
+FILTERS_OVERRIDE="all"
 if systemctl is-active --quiet regtest-replay; then echo "повтор уже идёт"; exit 0; fi
 if systemctl is-active --quiet regtest-rs5; then echo "идёт полный прогон rs5 — повтор не запускаю"; exit 0; fi
 install -d -o fgs -g fgs -m 750 "$D"
@@ -120,7 +123,7 @@ BASE_DIR = os.environ.get("REGTEST_DIR", "/var/data/regtest")
 OUT = os.path.join(BASE_DIR, TAG)
 KEY = os.environ["ACCESS_OWNER_KEY"].strip()
 API = os.environ.get("REGTEST_BASE", "http://127.0.0.1:8000")
-FILTERS = "pre,geo,nogeoexist,bpf,l0"
+FILTERS = os.environ.get("REPLAY_FILTERS", "").strip() or "pre,geo,nogeoexist,bpf,l0"
 RUNS = os.environ.get("REGTEST_RUNS", "/var/data/runs/0")
 T_LO, T_HI = 1797233400, 1797544800  # окно браузерной части r3: 14.12 07:30 — 17.12 22:00 UTC
 
@@ -284,13 +287,21 @@ def main():
         if st != 200 or not isinstance(d, dict):
             status["errors"].append(f"{job['id']}:{st}")
         else:
-            write_json(path, {"id": job["id"], "cc": job["cc"], "seed": seed, "src": rid, "n_in": len(kws),
-                              "dec": decisions(d)})
+            _rec = {"id": job["id"], "cc": job["cc"], "seed": seed, "src": rid, "n_in": len(kws),
+                    "dec": decisions(d)}
+            if os.environ.get("REPLAY_FILTERS", "").strip():   # цепочка вручную: метки С5 и счётчики geo_exist
+                _rec["c5"] = sorted(d.get("_c5_intl_keywords") or [])
+                _rec["geo_exist_stats"] = {k: v for k, v in (d.get("geo_exist_stats") or {}).items()
+                                           if k in ("checked", "trash", "c5_skipped", "skipped", "reason")}
+                _rec["l3_stats"] = {k: v for k, v in (d.get("l3_stats") or {}).items()
+                                    if k in ("input_grey", "l3_valid", "l3_trash", "cost_usd")}
+            write_json(path, _rec)
         status["done"] += 1
         status["last"] = job["id"]
         write_json(os.path.join(OUT, "_status.json"), status)
     probes = []
-    for seed, cc, kws in PROBES:
+    # для цепочки вручную (платной) пробы не гоняем — только выбранные задания
+    for seed, cc, kws in (PROBES if not os.environ.get("REPLAY_FILTERS", "").strip() else []):
         st, d = call_filters(kws, seed, cc, (TAG + "-probe")[:40])
         # только мои фразы: ответ сервиса содержит и срезанные ключи прогона с тем же сидом
         _dec = decisions(d) if isinstance(d, dict) else {}
@@ -307,12 +318,13 @@ if __name__ == "__main__":
     main()
 PY_EOF
 chown fgs:fgs "$D/replay.py"
-N=0; while [ -e "$D/rp$N" ]; do N=$((N+1)); done
-TAG="rp$N"
+PREFIX=rp; [ -n "$FILTERS_OVERRIDE" ] && PREFIX=rl
+N=0; while [ -e "$D/$PREFIX$N" ]; do N=$((N+1)); done
+TAG="$PREFIX$N"
 install -d -o fgs -g fgs -m 750 "$D/$TAG"
 systemd-run --unit=regtest-replay --collect -p User=fgs -p Group=fgs -p EnvironmentFile=/opt/fgs/.env \
   -p StandardOutput=append:$D/$TAG/replay.out -p StandardError=append:$D/$TAG/replay.out \
-  -E REPLAY_ONLY="$ONLY" \
+  -E REPLAY_ONLY="$ONLY" -E REPLAY_FILTERS="$FILTERS_OVERRIDE" \
   /opt/fgs/venv/bin/python -u "$D/replay.py" "$TAG"
 sleep 3
 echo "повтор $TAG запущен; DEPLOYED $(cut -c1-12 /opt/fgs/DEPLOYED 2>/dev/null); заданий: ${ONLY:+$(echo $ONLY | wc -w) (выборка)}${ONLY:-все}"
