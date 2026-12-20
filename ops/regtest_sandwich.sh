@@ -48,7 +48,8 @@ for fn in sorted(os.listdir(D)):
         if lem(w)[1] == "NOUN" and not lem(w)[2]:
             seed_noun_all |= lem(w)[0]
     for kw, v in r["dec"].items():
-        if v[0] != "T" or v[1] not in ("batch_post", "l0", "geo_garbage", "geo"):
+        by = (v[1] or "").replace("_filter", "")
+        if v[0] != "T" or by not in ("batch_post", "l0", "geo_garbage", "geo", "geo_exist"):
             continue
         q = re.findall(r"'([^']+)'", v[2])
         ws = TOK.findall(kw.lower())
@@ -70,8 +71,8 @@ for fn in sorted(os.listdir(D)):
                     continue
                 if R - L - 1 > 3:
                     continue
-                cnt[v[1]] += 1; jobs[r["id"]] += 1
-                lines.append(f"{r['id']} | {kw} | {word} | {v[1]}: {v[2][:120]}")
+                cnt[by] += 1; jobs[r["id"]] += 1
+                lines.append(f"{r['id']} | {kw} | {word} | {by}: {v[2][:120]}")
                 break
 print(f"{TAG}: гео-срезов внутри фразы сида: {sum(cnt.values())} {dict(cnt)}; заданий: {len(jobs)}")
 payload = gzip.compress(json.dumps({"A": TAG, "B": "sandwich", "lines": lines}, ensure_ascii=False).encode("utf-8"), 9)
