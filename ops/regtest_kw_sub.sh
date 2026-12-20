@@ -3,8 +3,8 @@
 # и фильтру, сами ключи и причины — зашифрованными открытым ключом рабочей сессии Claude (журнал Actions публичный).
 # Запуск: Actions → Server task → ops/regtest_reason.sh (на VPS от root). Только чтение.
 set -euo pipefail
-SUBS="дзержинск|алмату"
-TAG_OVERRIDE="rp13"   # пусто — последний завершённый повтор
+SUBS="минск фрунзенский"
+TAG_OVERRIDE="rp14"   # пусто — последний завершённый повтор
 D=/var/data/regtest
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
