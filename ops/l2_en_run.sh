@@ -9,7 +9,7 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python      # интерпретатор сервиса: в нём есть библиотека векторов; используем только на чтение
 NEED_MB=2000
-ONLY="solicitors london|mobile tyre fitting near me"                                 # какие сиды гнать: список через «|» (например "iphone repair|solicitors london"); пусто — все 13
+ONLY="solicitors london"                                 # какие сиды гнать: список через «|» (например "iphone repair|solicitors london"); пусто — все 13
 GEOS="mixed"                             # источник мест: mixed — места из geonamescache (как в выверенном L0), страны мест из общей гео-базы
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }

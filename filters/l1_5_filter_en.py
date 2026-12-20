@@ -86,6 +86,7 @@ LOCATIVE = frozenset({'in', 'near', 'around'})             # предлоги м
 PLACE_R_MIN, PLACE_R_MAX = 15.0, 40.0                      # км: что считать «в том же месте» (Лондон — 35 км, город на 100 тыс. — 15)
 PLACE_POP_NEAR = 1000      # место, которое идёт в счёт: от стольких жителей
 PLACE_POP_FAR = GEO_MIN_POP   # без предлога места и не редкое слово: только от 50 тыс. жителей (фамилии: kennedy, moore)
+PLACE_CC_SHARE = 0.05      # «страна сбора»: на неё приходится от 5% названий, стоящих в сборе после предлога места
 TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
@@ -331,10 +332,13 @@ class L15FilterEN:
         self.district_of = (getattr(f.geo, 'district_of', None) if f.geo else None) or {}   # {название: {город}}
         self.seed_place: Optional[tuple] = None            # запись места из сида
         self.seed_place_name = ' '.join(f.SW[i] for i in self.geo_idx)
+        self.loc_names: Set[str] = set()                   # названия, которые в сборе стоят после предлога места
+        self.attested: Set[str] = set()                    # «страны сбора»
         if self.places and self.geo_idx:
             strong = [r for r in (self.places.get(self.seed_place_name) or []) if r[4] in 'PCR']
             if strong:
                 self.seed_place = max(strong, key=lambda r: r[1])
+                self.attested.add(self.seed_place[0])
 
     def prepare(self, keys: Iterable[str]) -> None:
         """Проверка якорей по сбору: к какому якорю «близко» слишком много слов сбора (см. NOISE_SHARE)."""
@@ -357,6 +361,8 @@ class L15FilterEN:
             self.anchor_share[role] = round(share, 3)
             if share > NOISE_SHARE:
                 self.noisy.add(role)
+        if self.seed_place:
+            self._prepare_places(keys)
 
     @staticmethod
     def _km(a: tuple, b: tuple) -> float:
@@ -364,79 +370,132 @@ class L15FilterEN:
         h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
         return 6371.0 * 2 * math.asin(min(1.0, math.sqrt(h)))
 
-    def _other_place(self, a: dict) -> Optional[str]:
-        """Название другого места в ключе, где места из сида нет. None — другого места не видно.
+    # ── правило «другое место» (l15_en_0.2) ─────────────────────────────────────────────────────────
+    def _radius(self) -> float:
+        S = self.seed_place
+        return min(PLACE_R_MAX, max(PLACE_R_MIN, 15.0 + 10.0 * math.log10(max(S[1], 1) / 100000.0))) if S[4] == 'P' else 0.0
 
-        Место идёт в счёт, если это основное или английское название населённого пункта, страны или региона в
-        гео-базе и оно стоит как место: дальше — конец ключа, слово сида, число, служебное слово или другое место
-        («solicitors dublin 7», «leeds solicitors», но не «liverpool street station»). После предлога места
-        (in, near, around) хватает 1000 жителей. Без предлога: редкое слово (athlone, kinlough) — от 1000 жителей;
-        слово средней частоты (hull, moore, stafford — бывают фамилиями) — город от 50 тыс., и перед ним тоже не
-        должно быть обычного слова («pc moore solicitors» — фамилия); обычное слово (bath, reading) — только
-        после предлога или очень крупное место.
-        Не «другое место»: район города из сида (таблица районов гео-базы), место в пределах радиуса от него
-        (croydon, watford), страна и регион, где он находится (uk, england).
-        """
-        f, S = self.f, self.seed_place
-        T, P = a['T'], [_strip_pos(p) for p in a['P']]
-        n = len(P)
-        is_seed = [bool(f.tok2seed.get(T[i]) or f.tok2seed.get(a['P'][i])) for i in range(n)]
-        radius = min(PLACE_R_MAX, max(PLACE_R_MIN, 15.0 + 10.0 * math.log10(max(S[1], 1) / 100000.0))) if S[4] == 'P' else 0.0
-        spans: List[Tuple[int, int, str]] = []
-        i = 0
+    def _spans(self, P: List[str], is_seed: List[bool]) -> List[Tuple[int, int, str]]:
+        """Названия из гео-базы в ключе: самое длинное совпадение слева направо; слова сида, служебные слова
+        и слова короче трёх букв (me, no, at, dk — коды стран) названиями не считаются."""
+        n, i, out = len(P), 0, []
         while i < n:
             hit = 0
             for L in (3, 2, 1):
-                if i + L <= n and not any(is_seed[i:i + L]):
-                    name = ' '.join(P[i:i + L])
-                    if name in self.places or name in self.district_of:
-                        spans.append((i, L, name))
-                        hit = L
-                        break
-            i += hit or 1
-        starts = {i for i, _, _ in spans}
-        ends = {i + L for i, L, _ in spans}
-
-        def free(k: int) -> bool:
-            """Позиция k не занята обычным словом: край ключа, слово сида, число, служебное слово или другое место."""
-            return k < 0 or k >= n or is_seed[k] or P[k].isdigit() or P[k] in FUNCTION_WORDS
-
-        for i, L, name in spans:
-            if self.seed_place_name in self.district_of.get(name, ()):   # район города из сида
-                continue
-            recs = self.places.get(name) or []
-            strong = [r for r in recs if r[4] in 'PCR']
-            if not strong:
-                continue
-            best = max(strong, key=lambda r: r[1])
-            if any(r[4] == 'C' and r[0] == S[0] for r in strong):                      # страна, где место сида
-                continue
-            if any(r[4] == 'R' and r[0] == S[0] and r[5] and r[5] == S[5] for r in strong):   # его регион
-                continue
-            if S[4] == 'P':
-                if any(self._km(r, S) <= radius for r in recs):
-                    continue                                # рядом с местом сида есть место с этим названием (от 1000 жителей)
-            elif S[4] == 'C':
-                if any(r[0] == S[0] for r in recs):         # сид про страну: место в этой же стране
+                if i + L > n or any(is_seed[i:i + L]):
                     continue
-            elif any(r[0] == S[0] and r[5] and r[5] == S[5] for r in recs):            # сид про регион
+                name = ' '.join(P[i:i + L])
+                if L == 1 and (len(name) < 3 or name in FUNCTION_WORDS):
+                    continue
+                if name in self.places or name in self.district_of:
+                    out.append((i, L, name))
+                    hit = L
+                    break
+            i += hit or 1
+        return out
+
+    def _elsewhere(self, name: str) -> Optional[tuple]:
+        """Лучшая запись места, если оно не в месте сида; None — это само место сида, его район, место рядом,
+        его страна или регион, либо надёжной записи нет."""
+        S = self.seed_place
+        if self.seed_place_name in self.district_of.get(name, ()):   # район города из сида
+            return None
+        recs = self.places.get(name) or []
+        strong = [r for r in recs if r[4] in 'PCR']
+        if not strong:
+            return None
+        if any(r[4] == 'C' and r[0] == S[0] for r in strong):                      # страна, где место сида
+            return None
+        if any(r[4] == 'R' and r[0] == S[0] and r[5] and r[5] == S[5] for r in strong):   # его регион
+            return None
+        if S[4] == 'P':
+            radius = self._radius()
+            if any(self._km(r, S) <= radius for r in recs):   # рядом с местом сида есть место с этим названием (от 1000 жителей)
+                return None
+        elif S[4] == 'C':
+            if any(r[0] == S[0] for r in recs):              # сид про страну: место в этой же стране
+                return None
+        elif any(r[0] == S[0] and r[5] and r[5] == S[5] for r in recs):            # сид про регион
+            return None
+        return max(strong, key=lambda r: r[1])
+
+    def _free(self, P: List[str], is_seed: List[bool], k: int) -> bool:
+        """Позиция k не занята обычным словом: край ключа, слово сида, число или служебное слово."""
+        return k < 0 or k >= len(P) or is_seed[k] or P[k].isdigit() or P[k] in FUNCTION_WORDS
+
+    def _tokens(self, a: dict) -> Tuple[List[str], List[bool]]:
+        f = self.f
+        P = [_strip_pos(p) for p in a['P']]
+        return P, [bool(f.tok2seed.get(a['T'][i]) or f.tok2seed.get(a['P'][i])) for i in range(len(P))]
+
+    def _prepare_places(self, keys: Iterable[str]) -> None:
+        """По сбору: какие названия стоят после предлога места («solicitors in athlone») и в каких странах
+        такие места — эти страны считаются «странами сбора»."""
+        self.loc_names: Set[str] = set()
+        self.attested: Set[str] = {self.seed_place[0]}
+        by_cc: Dict[str, int] = {}
+        for k in keys:
+            if not k:
+                continue
+            a = self.f.parse(k)
+            P, is_seed = self._tokens(a)
+            for i, L, name in self._spans(P, is_seed):
+                if i > 0 and P[i - 1] in LOCATIVE and self._free(P, is_seed, i + L) and name not in self.loc_names:
+                    strong = [r for r in (self.places.get(name) or []) if r[4] in 'PCR']
+                    if strong:
+                        self.loc_names.add(name)
+                        cc = max(strong, key=lambda r: r[1])[0]
+                        by_cc[cc] = by_cc.get(cc, 0) + 1
+        total = sum(by_cc.values())
+        if total:
+            self.attested |= {cc for cc, c in by_cc.items() if c / total >= PLACE_CC_SHARE}
+
+    def _other_place(self, a: dict) -> Optional[str]:
+        """Название другого места в ключе, где места из сида нет. None — другого места не видно.
+
+        В счёт идёт основное или английское название населённого пункта, страны или региона из гео-базы, после
+        которого нет обычного слова («solicitors dublin 7», но не «liverpool street station»). Дальше — по тому,
+        насколько слово похоже на место, а не на фамилию или обычное слово:
+          • после предлога места (in, near, around) — от 1000 жителей (обычное слово вроде bath — от 15 тыс.);
+          • редкое слово (athlone, kinlough) — от 1000 жителей, если это место в «стране сбора» (страны, чьи
+            места в этом сборе стоят после предлога) или в сборе есть ключ, где оно стоит после предлога;
+            иначе от 50 тыс. (так отсекаются редкие фамилии: noonan, forde, bourke — посёлки в Канаде и Норвегии);
+          • слово средней частоты (hull, leeds, moore, stafford — бывают фамилиями): перед ним тоже не должно
+            быть обычного слова («pc moore solicitors» — фамилия); в конце ключа — город от 50 тыс.
+            («yd solicitors bradford»); в начале («thornton solicitors» — чаще фамилия) — только если в сборе
+            оно стоит после предлога;
+          • частое слово (bath, reading, sale, liverpool) — только после предлога.
+        Не «другое место»: район города из сида (таблица районов гео-базы), место в пределах радиуса от него
+        (croydon, watford), страна и регион, где он находится (uk, england).
+        """
+        P, is_seed = self._tokens(a)
+        n = len(P)
+        for i, L, name in self._spans(P, is_seed):
+            best = self._elsewhere(name)
+            if best is None:
                 continue
             j = i + L
-            after = free(j) or j in starts                  # дальше не обычное слово («liverpool street» — улица, не город)
-            if not after:
+            if not self._free(P, is_seed, j):               # дальше обычное слово («liverpool street», «paul smith») — не место
                 continue
-            loc = i > 0 and P[i - 1] in LOCATIVE
             z = zf(name, 'en') if L == 1 else 0.0
-            if loc:
+            known = name in self.loc_names
+            if i > 0 and P[i - 1] in LOCATIVE:
                 need = PLACE_POP_NEAR if z < 4.3 else 15000
-            elif best[4] == 'R' and z >= 4.3:              # регион с названием-обычным словом (centre, north, east) — только после предлога
+            elif z >= 4.3:                                  # частое слово — только после предлога
                 continue
-            elif z < 3.0 or best[4] == 'C':                # редкое слово (athlone, kinlough) или страна — фамилией быть не может
-                need = PLACE_POP_NEAR if z < 3.0 else (400000 if z < 5.0 else 2000000)
-            else:                                           # слово средней частоты (hull, moore, stafford) бывает фамилией:
-                if not (free(i - 1) or i in ends):          # перед ним тоже не должно быть обычного слова («pc moore solicitors»)
+            elif z < 3.0:
+                near_cc = any(r[4] in 'PCR' and r[0] in self.attested and r[1] >= PLACE_POP_NEAR for r in self.places.get(name) or [])
+                need = PLACE_POP_NEAR if (known or near_cc) else PLACE_POP_FAR
+            else:
+                if not self._free(P, is_seed, i - 1):       # перед словом средней частоты — обычное слово: это фамилия
                     continue
-                need = PLACE_POP_FAR if z < 4.3 else (400000 if z < 5.0 else 2000000)
+                at_end = all(t.isdigit() for t in P[j:])
+                if known:
+                    need = PLACE_POP_NEAR
+                elif at_end:
+                    need = PLACE_POP_FAR
+                else:
+                    continue
             if best[1] >= need:
                 return name
         return None

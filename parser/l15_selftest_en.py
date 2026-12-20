@@ -192,32 +192,38 @@ GEO2.places = {                                            # (страна, жи
     'ireland': [('ie', 5484000, 53.0, -8.0, 'C', '')],
     'centre': [('bf', 3030000, 12.3, -1.5, 'R', '03')],
     'victoria': [('au', 7012000, -37.0, 144.0, 'R', '07'), ('gb', 20000, 51.4965, -0.1447, 'w', 'ENG')],
+    'noonan': [('ca', 1500, 45.0, -75.0, 'P', '08')],
+    'me': [('me', 620000, 42.7, 19.3, 'C', '')],
+    'tallinn': [('ee', 395000, 59.44, 24.75, 'P', '01')],
 }
 GEO2.district_of = {'whitehall': {'london'}, 'brixton': {'london'}}
 PLACE_CASES = [                                            # сид «solicitors london»
     ('solicitors in kilkenny', T, '-other_place'),         # после предлога — хватает малого города
-    ('solicitor kilkenny', T, '-other_place'),             # редкое слово в конце ключа
-    ('athlone solicitors', T, '-other_place'),             # редкое слово перед словом сида
-    ('roe solicitors dublin', T, '-foreign_geo'),           # другая страна, город от 50 тыс. — прежнее правило 0.1
+    ('solicitor kilkenny', T, '-other_place'),             # в сборе это название стоит после предлога
+    ('athlone solicitors', T, '-other_place'),             # редкое слово, место в «стране сбора» (Ирландия)
+    ('noonan solicitors', G, ''),                          # редкая фамилия: посёлок в Канаде, Канады в сборе нет
+    ('tallinn solicitors', T, '-other_place'),             # редкое слово, крупный город — страна сбора не нужна
+    ('roe solicitors dublin', T, '-foreign_geo'),
     ('solicitors dublin 7', T, '-foreign_geo'),
-    ('solicitors leeds', T, '-other_place'),               # другой город той же страны
-    ('solicitors in bath', T, '-other_place'),             # обычное слово — только после предлога
+    ('solicitors waterford ireland', T, '-foreign_geo'),
+    ('solicitors leeds', T, '-other_place'),               # другой город той же страны, в конце ключа
+    ('solicitors leeds 7', T, '-other_place'),             # дальше только число
+    ('leeds solicitors', G, ''),                           # в начале ключа слово средней частоты — чаще фамилия
+    ('solicitors in bath', T, '-other_place'),             # частое слово — только после предлога
     ('bath solicitors', G, ''),
-    ('solicitor john moore', G, ''),                       # фамилия в конце ключа: перед ней обычное слово
-    ('hull solicitors', G, ''),                            # места hull в учебных данных нет
+    ('solicitors near me', G, ''),                         # me — служебное слово, а не Черногория
     ('well known solicitors in scotland', T, '-other_place'),
     ('solicitors croydon', G, ''),                         # в пределах радиуса от Лондона
     ('solicitors whitehall', G, ''),                       # район Лондона по таблице районов
     ('solicitors near victoria', G, ''),                   # рядом с Лондоном есть место с этим названием
     ('solicitors uk', G, ''),                              # страна, где находится Лондон
     ('solicitors england', G, ''),                         # его регион
-    ('solicitors near liverpool street station', G, ''),   # дальше обычное слово — это не место, а улица
-    ('kennedy solicitors', G, ''),                         # фамилия: место мелкое, слово не редкое
+    ('solicitors near liverpool street station', G, ''),   # дальше обычное слово — это улица, а не город
+    ('kennedy solicitors', G, ''),                         # фамилия
     ('pc moore solicitors', G, ''),
+    ('solicitor john moore', G, ''),                       # фамилия в конце ключа: перед ней обычное слово
     ('citizens advice centre solicitors', G, ''),          # регион с названием-обычным словом
     ('solicitor dawson street', G, ''),                    # места нет
-    ('solicitors waterford ireland', T, '-foreign_geo'),
-    ('solicitors leeds 7', T, '-other_place'),             # дальше число
 ]
 
 
@@ -227,6 +233,7 @@ def main() -> int:
     # l15_en_0.2: правило «другое место»
     keys2 = [k for k, _, _ in PLACE_CASES]
     flt2 = l15.L15FilterEN(l0.L0FilterEN('solicitors london', geo=GEO2, keys_for_forms=keys2, qualifiers=QUAL), sim)
+    flt2.prepare(keys2)                                    # по сбору: названия после предлога места и «страны сбора»
     for k, lab, sig in PLACE_CASES:
         r = flt2.classify(k)
         n += 1
