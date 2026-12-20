@@ -571,6 +571,14 @@ def apply_l0_filter(
                     _p8_city_words.append(_sw)
     except Exception:  # noqa: BLE001
         _p8_city_words = []
+
+    def _p8_sub(_kw: str) -> str:
+        """П8: ключ, где город сида в другом написании заменён словом сида («в алмате» → «в алматы»)."""
+        if not _p8_city_words or not _kw:
+            return _kw
+        _ws = _kw.lower().split()
+        _sub = [(_p8_variant_of(_w, _p8_city_words, _p8_m, geo_db or {}) or _w) for _w in _ws]
+        return " ".join(_sub) if _sub != _ws else _kw
     if _skip_last_eligible:
         _short_seed = ' '.join(seed_ctx['words'][:-1])
         _short_seed_ctx = build_seed_ctx(_short_seed)
@@ -678,11 +686,10 @@ def apply_l0_filter(
         # П8: сид не найден, но в ключе город сида в другом написании («в алмате») — ищем сид в ключе, где это
         # слово заменено словом сида; хвост — то, что останется от ключа
         if tail is None and _p8_city_words:
-            _p8_ws = kw.lower().split()
-            _p8_sub = [(_p8_variant_of(_w, _p8_city_words, _p8_m, geo_db or {}) or _w) for _w in _p8_ws]
-            if _p8_sub != _p8_ws:
+            _p8_kw = _p8_sub(kw)
+            if _p8_kw != kw:
                 tail = extract_tail(
-                    " ".join(_p8_sub), seed, seed_ctx=seed_ctx,
+                    _p8_kw, seed, seed_ctx=seed_ctx,
                     geo_db=geo_db, target_country=target_country,
                 )
         _t_extract_primary += time.perf_counter() - _t_primary_start
@@ -1087,7 +1094,8 @@ def apply_l0_filter(
         for kw_item in valid_keywords:
             kw = kw_item if isinstance(kw_item, str) else kw_item.get("query", "")
             _t_si = time.perf_counter()
-            reason = _sanity_check_valid(kw, _sanity_ctx, brand_db, _morph)
+            # reason = _sanity_check_valid(kw, _sanity_ctx, brand_db, _morph)   # до П8 20.12
+            reason = _sanity_check_valid(_p8_sub(kw), _sanity_ctx, brand_db, _morph)   # П8: «в алмате» = «в алматы»
             _t_sanity_inner += time.perf_counter() - _t_si
             _sanity_check_count += 1
             if reason is None:
