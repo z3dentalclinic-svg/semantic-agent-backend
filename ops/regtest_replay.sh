@@ -8,7 +8,7 @@ set -euo pipefail
 D=/var/data/regtest
 # Только эти задания (id через пробел; пусто — все 290). Решение Andrew 20.12: сначала проблемные сиды, потом один
 # полный прогон на регрессии.
-ONLY="am-C07 am-L02 am-L06 az-C07 az-L02 az-L06 by-C01 by-C07 by-L02 by-L04 by-L05 by-L06 by-L08 ee-C07 ee-L02 ge-C07 ge-L02 ge-L06 ge-L07 ge-L08 kg-C07 kg-L02 kg-L06 kz-C07 kz-L02 kz-L06 kz-L08 lt-C07 lt-L02 lv-C07 lv-L02 lv-L06 md-C07 md-L02 md-L06 ru-C07 ru-L01 ru-L02 ru-L06 ru-L07 tj-C07 tj-L02 tj-L06 tm-C07 tm-L02 ua-C07 uz-C07 uz-L02 uz-L06 uz-L07"
+ONLY=""
 # Цепочка фильтров вручную (например «all» — с geo_exist и L3, это платно); пусто — бесплатная детерминированная
 # часть. С цепочкой вручную метка повтора — rlN, а не rpN (сравнение rp* её не видит).
 FILTERS_OVERRIDE=""
