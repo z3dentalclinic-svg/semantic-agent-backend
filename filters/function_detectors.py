@@ -336,10 +336,17 @@ def _build_truncated_geo_index(geo_db: dict) -> Dict[str, str]:
         return _truncated_geo_index
     # Соединители в составных топонимах — часть после них не самостоятельна
     _CONNECTORS = {'на', 'при', 'над', 'по', 'под', 'за', 'из', 'у', 'во', 'в'}
+    # П7 (20.12, решение Andrew): обрывки — только у составных названий ГОРОДОВ («йошкар» → Йошкар-Ола).
+    # Районы из districts.json попали в geo_db позже, и первые слова их названий тоже стали «обрывками»:
+    # «мкр» из «мкр курманбек», «посёлок», «микрорайон». Название, которое есть среди районов и нет среди
+    # городов, в индекс не берём. Откат: P7_OFF=1.
+    _p7 = os.environ.get("P7_OFF", "").strip() != "1" and bool(_DISTRICT_TO_CANONICAL)
     index = {}
     for city_name in geo_db:
         sep = '-' if '-' in city_name else (' ' if ' ' in city_name else None)
         if not sep:
+            continue
+        if _p7 and city_name in _DISTRICT_TO_CANONICAL and city_name not in _CITY_NORMALIZE:
             continue
         parts = city_name.split(sep)
         # Первая часть — всегда (как было)

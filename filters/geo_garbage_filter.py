@@ -286,6 +286,23 @@ def _has_geo_parse(word: str) -> bool:
 
 _GEO_PARSE_CACHE: Dict[str, bool] = {}
 _CYR_RE = re.compile(r'[а-яёіїєґ]')
+
+
+def _edit_le1(a: str, b: str) -> bool:
+    """П8: строки отличаются не больше чем на одну букву (замена, вставка или удаление)."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        return sum(1 for x, y in zip(a, b) if x != y) == 1
+    if la > lb:
+        a, b, la, lb = b, a, lb, la
+    i = 0
+    while i < la and a[i] == b[i]:
+        i += 1
+    return a[i:] == b[i + 1:]
 _ADJ_STYLE_CACHE: Dict[str, bool] = {}
 
 
@@ -1191,6 +1208,26 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             return False
         return bool({CITY_CANONICAL_MAP.get(c, c) for c in _gd_districts.cities(_n)} & seed_canonicals)
 
+    def _p8_seed_variant(_w: str) -> bool:
+        """П8 (20.12, решение Andrew): слово — город сида в разговорном написании: отличается от названия города
+        сида одной буквой («алмата», «в алмате», «в алмату» при «алматы»), и его нет ни в словаре, ни в базе мест
+        (так другой город не спутать: «томск» — место в базе, Омском не станет). Откат: P8_OFF=1."""
+        if os.environ.get("P8_OFF", "").strip() == "1" or not _w or len(_w) < 5 or not _CYR_RE.search(_w):
+            return False
+        if _w in all_geo_entities or _w in seed_cities:
+            return False
+        try:
+            if _morph_geox is not None and _morph_geox.word_is_known(_w):
+                return False
+        except Exception:  # noqa: BLE001
+            return False
+        for _sc in seed_cities:
+            if not _sc or len(_sc) < 5 or ' ' in _sc or '-' in _sc or abs(len(_sc) - len(_w)) > 1:
+                continue
+            if _edit_le1(_w, _sc):
+                return True
+        return False
+
     def _kw_has_seed_geo(_clean_words, _clean_norm, _bigrams) -> bool:
         """Есть ли в ключе гео сида (те же правила, что у ПРОВЕРКИ 7; вынесено для С5)."""
         _cw = set(_clean_words) | set(_clean_norm)
@@ -1223,6 +1260,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         if _c5_on() and seed_canonicals and any(
                 CITY_CANONICAL_MAP.get(_rw, '') in seed_canonicals or CITY_CANONICAL_MAP.get(_wn, '') in seed_canonicals
                 for _rw, _wn in zip(_clean_words, _clean_norm)):
+            return True
+        # 8) П8 (20.12): город сида в разговорном написании с отличием в одну букву («в алмате» при «алматы»)
+        if any(_p8_seed_variant(_rw) for _rw in _clean_words):
             return True
         return False
 

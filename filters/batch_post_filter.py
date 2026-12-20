@@ -928,6 +928,33 @@ class BatchPostFilter:
 
     # def filter_batch(self, keywords: List[str], seed: str, country: str,
     #                  language: str = 'ru') -> Dict:   # до П9 19.12
+    # П4 (20.12): общее название района рядом со словом «район/округ/микрорайон»
+    _P4_MARKERS = frozenset({'район', 'округ', 'микрорайон'})
+
+    def _p4_generic_district(self, item: str, item_normalized: str, words, lemmas_map, country_l: str) -> bool:
+        """П4: item — общее название района (районы с ним во многих городах или странах), такой район есть
+        в стране прогона, и рядом в ключе стоит «район», «округ» или «микрорайон» в любой форме.
+        Откат: P4_OFF=1."""
+        if os.environ.get("P4_OFF", "").strip() == "1" or _gd_districts is None or not words:
+            return False
+        try:
+            names = {item, item_normalized, (item or '').replace('ё', 'е')}
+            if not any(_gd_districts.is_generic(n) and (country_l or '').lower() in _gd_districts.countries(n)
+                       for n in names if n):
+                return False
+            first = (item or '').split()[0] if item else ''
+            for i, w in enumerate(words):
+                if w != first and lemmas_map.get(w, w) not in names:
+                    continue
+                for j in (i - 1, i + 1):
+                    if 0 <= j < len(words):
+                        wj = words[j]
+                        if lemmas_map.get(wj, wj) in self._P4_MARKERS or wj in ('р-н', 'р-на', 'р-не'):
+                            return True
+        except Exception:  # noqa: BLE001
+            return False
+        return False
+
     def filter_batch(self, keywords: List[str], seed: str, country: str,
                      language: str = 'ru', c5_fixd_dir: bool = None) -> Dict:
         start_time = time.time()
@@ -1619,6 +1646,15 @@ class BatchPostFilter:
                 # («авиабилеты ташкент москва») — не режем, решают L1.5–L3
                 if _c5_ok(found_country, item, item_normalized, item.split()[0]):
                     continue
+
+                # П4 (20.12, решение Andrew): «центральный район» — общее название района (во многих городах),
+                # рядом слово «район/округ/микрорайон», и такой район есть в стране прогона: это район, а не
+                # посёлок-тёзка из базы городов. Не режем, решает L3 (метка С5: VALID не выше GREY). Название,
+                # которое районом есть только в чужих странах, режется, как раньше; «метро …» правило не трогает.
+                if self._p4_generic_district(item, item_normalized, words, lemmas_map, country_l):
+                    _p['c5_intl'] = True
+                    _p['p4_district'] = True
+                    continue
                 
                 # В запросе есть город НАШЕЙ страны — проверяем районы и бренды
                 if keyword_has_target_city:
@@ -1668,6 +1704,8 @@ class BatchPostFilter:
         if _c5 and _p.get('c5_intl'):
             _own_all = self._c5_own_place_words(words_set, country, _region_cover)
             _p['c5_own'] = any(_o not in _c5_ex_words for _o in _own_all)
+            if _p.get('p4_district'):   # П4: общий район своей страны — своё место
+                _p['c5_own'] = True
 
         # С5 19.12 (решение Andrew): маршрут между двумя чужими местами, а своего места в ключе нет
         # («доставка цветов в сша из россии» в AM) — это не наш регион: режется, в L3 не уходит
