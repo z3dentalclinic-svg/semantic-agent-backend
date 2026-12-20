@@ -13,9 +13,10 @@ sudo -u fgs -H env ${GBP:-GEOBASE_PATH=/var/data/geobase.sqlite} nice -n 19 "$BA
 import sys
 sys.path.insert(0, '.')
 from parser import l0_run_en as R
-names = ['london', 'ennis', 'charleville', 'fairview', 'whitehall', 'westport', 'milltown', 'hudson', 'holland', 'zion', 'kyle',
-         'dun laoghaire', 'lifford', 'athlone', 'kennedy', 'kingston', 'berwick', 'lynn', 'camden', 'south dublin', 'new york',
-         'dalkey', 'kilkenny', 'sallins', 'tinahely', 'naas', 'navan', 'swords', 'croydon', 'manchester', 'leeds', 'cork', 'galway']
+names = ['london', 'uk', 'usa', 'us', 'ie', 'england', 'scotland', 'ireland', 'munich', 'rome', 'vienna', 'nyc', 'holland',
+         'hudson', 'kyle', 'zion', 'fairview', 'whitehall', 'westport', 'milltown', 'dun laoghaire', 'athlone', 'kennedy',
+         'kingston', 'berwick', 'lynn', 'camden', 'south dublin', 'new york', 'dalkey', 'kilkenny', 'naas', 'navan', 'swords',
+         'croydon', 'manchester', 'cork', 'galway', 'dublin', 'paris', 'atlanta', 'dubai', 'sydney', 'toronto', 'wexford']
 geo, info = R.geo_mixed(names)
 gb = R._load('geobase', 'geo/geobase.py')
 found = gb.lookup(names)
@@ -24,6 +25,13 @@ for n in names:
     c = geo.countries.get(n) or {}
     other = bool(c) and home not in c and max(c.values()) >= 50000
     recs = sorted(found.get(n, []), key=lambda r: -r['pop'])[:4]
-    top = ' ; '.join(f"{r['cc']} {r['pop']} {r['fclass']}.{r['fcode']} f{r['flags']} {r['lang'] or '-'} [{(r['city'] or '')[:18]}]" for r in recs)
+    seen, recs2 = set(), []
+    for r in sorted(found.get(n, []), key=lambda r: (-r['pop'], -(r['flags'] or 0))):
+        if r['gid'] in seen:
+            continue
+        seen.add(r['gid'])
+        how = sorted({('main' if (x['flags'] or 0) & 48 else (x['lang'] or 'alt')) for x in found[n] if x['gid'] == r['gid']})
+        recs2.append((r, how))
+    top = ' ; '.join(f"{r['cc']} {r['pop']} {r['fcode']} ({','.join(h[:6])})" for r, h in recs2[:4])
     print(f"{n:14} L0 знает: {'да' if geo.population(n) is not None else 'нет':3} | стран {len(c):2} {'ДРУГАЯ СТРАНА' if other else 'не режется  '} | {top}")
 PY
