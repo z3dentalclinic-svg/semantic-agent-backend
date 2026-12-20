@@ -3,8 +3,8 @@
 # прогоны «<TAG>-<id>», поле _l1_5_diag): метки, способы доказательства объекта, якоря сида. Открыто — числа;
 # ключи — зашифрованы.
 set -uo pipefail
-TAG="rl3"
-SEEDSUB="ртх|rtx|айфон"
+TAG="rl7"
+SEEDSUB="принима"
 W=$(mktemp -d /tmp/l15j-XXXXXX); chmod 755 "$W"; trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
 -----BEGIN PUBLIC KEY-----
