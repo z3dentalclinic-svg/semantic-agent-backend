@@ -284,6 +284,13 @@ MIN_OBJECT_LEMMA_LEN = 3  # минимальная длина леммы object-
                           # От backend НЕ зависит.
 NEIGHBOR_WINDOW = 2
 NEIGHBOR_MIN_FREQ = 2
+# С1 (20.12, Andrew «надо исправить все баги»): объект сида по слоту после действия. Слово засчитывается объектом без
+# проверки запаса E5 (cos к объекту − cos к действию ≥ COS_GAP_MIN), если оно в соседях объекта, cos к объекту
+# ≥ COS_OBJECT_HIGH и стоит сразу после действия сида минимум в OBJECT_SLOT_MIN ключах прогона («установка сплит
+# системы», «монтаж сплит системы»). У «сплит» E5 даёт 0,813 к «кондиционер» и 0,821 к «установка» — запас
+# отрицательный, но так же у «цена», «заказ», «мастер», поэтому порог не крутим, а смотрим, где слово стоит в ключах:
+# «установка цена» не встречается. Откат: L15_SLOT_OFF=1.
+OBJECT_SLOT_MIN = 3
 
 # Non-content POS (фильтруем при extraction content_lemmas)
 _NON_CONTENT_POS = {
@@ -760,6 +767,38 @@ def _build_object_neighbors(
     return {lem for lem, freq in counter.items() if freq >= min_freq}
 
 
+def _build_object_slot(
+    keywords: List[str],
+    action_anchor: Optional[str],
+    action_synonyms: Set[str],
+    object_anchor: Optional[str],
+    excluded_lemmas: Set[str],
+    min_freq: int = OBJECT_SLOT_MIN,
+) -> Set[str]:
+    """
+    С1: NOUN-леммы, которые стоят сразу после действия сида (лемма действия или её синоним RuWordNet) минимум
+    в min_freq ключах — слово занимает место объекта: «установка сплит системы», «монтаж сплит системы».
+    Считается по ключам прогона (L0 VALID + GREY), один ключ — один голос.
+    """
+    if _morph is None or not action_anchor or not object_anchor:
+        return set()
+    act = {action_anchor} | set(action_synonyms or ())
+    counter: Counter = Counter()
+    for kw in keywords:
+        toks = _tokenize(kw)
+        seen: Set[str] = set()
+        for i in range(len(toks) - 1):
+            if not (act & _token_lemmas(toks[i])):
+                continue
+            for lem in _token_lemmas(toks[i + 1], pos_filter={'NOUN'}):
+                if lem == object_anchor or lem in excluded_lemmas or len(lem) < MIN_OBJECT_LEMMA_LEN:
+                    continue
+                seen.add(lem)
+        for lem in seen:
+            counter[lem] += 1
+    return {lem for lem, freq in counter.items() if freq >= min_freq}
+
+
 def _build_action_neighbors(
     l0_valid_keywords: List[str],
     action_anchor: str,
@@ -844,6 +883,7 @@ def _prove_object(
     action_anchor: Optional[str],
     seed_content_lemmas: Set[str],
     object_cohyponyms: Optional[Set[str]] = None,
+    object_slot: Optional[Set[str]] = None,
 ) -> Tuple[bool, dict]:
     """
     Возвращает (proven, diag).
@@ -932,6 +972,10 @@ def _prove_object(
         best_cos_obj = -1.0
         best_lem_overall = None
         best_cos_act_overall = 0.0
+        # С1: лучший кандидат, прошедший по слоту после действия (без проверки запаса)
+        best_slot_cos = -1.0
+        best_slot_lem = None
+        best_slot_act = 0.0
 
         # Уникальные NOUN-леммы среди ВСЕХ парсов всех токенов keyword
         # (омонимия: цветов → цвет/цветок). Фильтруем короткие леммы (предлоги).
@@ -961,6 +1005,7 @@ def _prove_object(
                 'gap': round(gap, 3),
                 'in_neighbors': in_n,
                 'in_seed': in_seed,
+                'in_slot': bool(object_slot and lem in object_slot),   # С1
             })
 
             # BYPASS для лемм из seed (для 3+ word seeds где content_lemmas
@@ -978,6 +1023,11 @@ def _prove_object(
             if cos_obj < COS_OBJECT_HIGH:
                 continue
             if gap < COS_GAP_MIN:
+                # С1: слово в слоте объекта после действия — засчитываем без проверки запаса
+                if object_slot and lem in object_slot and cos_obj > best_slot_cos:
+                    best_slot_cos = cos_obj
+                    best_slot_lem = lem
+                    best_slot_act = cos_act
                 continue
 
             if cos_obj > best_cos_obj:
@@ -994,6 +1044,19 @@ def _prove_object(
             diag['reason'] = (
                 f'hyponym:{best_lem_overall}'
                 f'(obj={best_cos_obj:.2f},act={best_cos_act_overall:.2f})'
+            )
+            return True, diag
+
+        # С1: объект по слоту после действия («установка сплит системы»)
+        if best_slot_lem:
+            diag['best_cos'] = round(best_slot_cos, 3)
+            diag['best_cos_act'] = round(best_slot_act, 3)
+            diag['best_gap'] = round(best_slot_cos - best_slot_act, 3)
+            diag['method'] = 'slot_object'
+            diag['matched_lemma'] = best_slot_lem
+            diag['reason'] = (
+                f'slot_object:{best_slot_lem}'
+                f'(obj={best_slot_cos:.2f},act={best_slot_act:.2f})'
             )
             return True, diag
 
@@ -1306,6 +1369,15 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
     other_synonyms = {lem: _get_synonyms(lem) for lem in other_lemmas}
     _t_stage['rwn_other_syn'] = _pf_time.perf_counter() - _t
 
+    # С1: слова в слоте объекта после действия (по ключам прогона: L0 VALID + GREY)
+    _t = _pf_time.perf_counter()
+    object_slot: Set[str] = set()
+    if object_anchor and action_anchor and _os.environ.get("L15_SLOT_OFF", "").strip() != "1":
+        object_slot = _build_object_slot(list(l0_valid) + list(grey_keywords), action_anchor,
+                                         action_synonyms, object_anchor, excluded_lemmas)
+    _t_stage['build_object_slot'] = _pf_time.perf_counter() - _t
+    logger.info(f"[L1.5/v3] object_slot({action_anchor} → ?)={sorted(object_slot)[:30]}")
+
     logger.info(
         f"[L1.5/v3] neighbors({object_anchor})={len(object_neighbors)} "
         f"act_q_anchors({action_anchor})={sorted(action_question_anchors)} "
@@ -1426,6 +1498,7 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
             tokens, lemmas, parses, object_anchor, object_neighbors, object_synonyms,
             excluded_lemmas, action_anchor, set(content_lemmas),
             object_cohyponyms=object_cohyponyms,
+            object_slot=object_slot,   # С1
         )
         _t_prove_obj_total += _pf_time.perf_counter() - _t
 
