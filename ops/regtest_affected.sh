@@ -59,7 +59,7 @@ PREPS = {"в", "во", "на", "до", "из", "с", "со", "от", "через
 def occ(name, own):
     G._OCC_OWN_CACHE.clear()
     return G._occupied_own_city(name, own)
-lines, jobs6, jobs7 = [], collections.Counter(), collections.Counter()
+lines, jobs6, jobs7, jobsU = [], collections.Counter(), collections.Counter(), collections.Counter()
 for fn in sorted(os.listdir(D)):
     if not fn.endswith(".json") or fn.startswith("_"):
         continue
@@ -76,6 +76,20 @@ for fn in sorted(os.listdir(D)):
                     if old != new:
                         jobs7[r["id"]] += 1
                         lines.append(f"7 | {r['id']} | {kw} | {w}: свой {old} → {new} | было {c}:{by}")
+        # У1: улица с номером дома — только если слово (или его начальная форма) есть в гео-базе
+        try:
+            from filters._geo_context import street_with_number as _u1
+            pos = {}
+            for i, x in enumerate(ws):
+                pos.setdefault(x, i)
+            for w in ws:
+                if _u1(w, pos, ws):
+                    lem = morph.parse(w)[0].normal_form
+                    if gb.lookup([w, lem]) or w in GEO_DB or lem in GEO_DB:
+                        jobsU[r["id"]] += 1
+                        lines.append(f"У1 | {r['id']} | {kw} | {w} | было {c}:{by}")
+        except Exception as e:
+            print("У1:", e)
         # баг 6
         for i in range(1, len(ws)):
             if ws[i - 1] not in PREPS or ws[i] in seedw:
@@ -89,6 +103,7 @@ for fn in sorted(os.listdir(D)):
                 lines.append(f"6 | {r['id']} | {kw} | {ws[i]} → {v} | было {c}:{by}")
 print(f"баг 7: ключей {sum(jobs7.values())}, заданий {len(jobs7)}: " + " ".join(sorted(jobs7)))
 print(f"баг 6: ключей {sum(jobs6.values())}, заданий {len(jobs6)}: " + " ".join(sorted(jobs6)))
+print(f"У1: ключей {sum(jobsU.values())}, заданий {len(jobsU)}: " + " ".join(sorted(jobsU)))
 payload = gzip.compress(json.dumps({"A": "aff", "B": os.environ["AFF_TAG"], "lines": lines}, ensure_ascii=False).encode("utf-8"), 9)
 _AL = "абвгдежзийклмноп"
 def _enc2(b):
