@@ -1759,7 +1759,10 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         # ПРОВЕРКА 5: Область с чужим городом
         # ═══════════════════════════════════════════════════════════
         
-        has_oblast = any(oblast_word in query_lower for oblast_word in ['область', 'обл', 'област', 'области'])
+        # has_oblast = any(oblast_word in query_lower for oblast_word in ['область', 'обл', 'област', 'области'])
+        # П1 (19.12): «обл» искалось внутри слов — «проблемы», «облицовка», «облепиха» включали проверку области.
+        # Теперь только отдельное слово: «обл», «обл.» или любая форма «област…»
+        has_oblast = any(_t in ('обл', 'обл.') or _t.startswith('област') for _t in query_lower.split())
         
         if has_oblast and seed_city:
             # Собираем города из запроса (нормализованные + adjective resolution)
@@ -1769,6 +1772,12 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                 if word_norm in all_geo_entities:
                     entity_country, entity_type = all_geo_entities[word_norm]
                     if entity_type == 'city':
+                        # cities_in_query_oblast.add(word_norm)   # до П1 19.12
+                        # П1: место в области города сида — своё («гюмри ширакская область»: «ширакская» →
+                        # «ширак», Ширакская область, а Гюмри — её центр). Та же проверка, что ниже для
+                        # прилагательных, — по паре «страна + область» городов сида
+                        if ((entity_country or '').upper(), _batch_admin1.get(word_norm, '')) in seed_region_pairs:
+                            continue
                         cities_in_query_oblast.add(word_norm)
                 
                 # Adjective resolution: "одесская" → "одесса"/"одеса"
