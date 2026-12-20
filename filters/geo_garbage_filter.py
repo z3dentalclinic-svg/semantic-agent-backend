@@ -1298,8 +1298,8 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         if any(_p8_seed_variant(_rw) for _rw in _clean_words):
             return True
         # 9) П4 (20.12): общий район своей страны («центральный район») — может быть районом города сида, решает L3
-        if any(_p4_district_bigram(_bg) for _bg in _bigrams):
-            return True
+        # if any(_p4_district_bigram(_bg) for _bg in _bigrams):   # до П4 (2): проверка вынесена в ПРОВЕРКУ 7, чтобы
+        #     return True                                          # метку получали только спасённые от среза ключи
         return False
 
     # Совместимость со старыми ветками (основной = первый город)
@@ -1375,8 +1375,10 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         _city_raw: Dict[str, str] = {}   # С5: город (как найден) → слово ключа, для позиции направления
         _c5_intl_hit = False   # С5 шаг 4: чужое место пропущено по правилу С5 → метка для L0 (решает L3)
         # П4 (20.12): общий район своей страны («центральный район») — метка для L0: VALID не выше GREY, решает L3
-        if seed_city and any(_p4_district_bigram(_bg) for _bg in query_bigrams):
-            _c5_intl_hit = True
+        # if seed_city and any(_p4_district_bigram(_bg) for _bg in query_bigrams):   # до П4 (2): метка ставилась
+        #     _c5_intl_hit = True   # всем таким ключам, и VALID «доставка цветов минск фрунзенский район» стал GREY
+        # П4 (2): метка — только ключам, которые без П4 были бы срезаны (ПРОВЕРКА 2 и ПРОВЕРКА 7)
+        _p4_hit = bool(seed_city) and any(_p4_district_bigram(_bg) for _bg in query_bigrams)
         
         # ═══════════════════════════════════════════════════════════
         # ПРОВЕРКА 1: Оккупированные территории (блокируем ВСЕГДА!)
@@ -2023,6 +2025,12 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         #                     break
         if seed_city:
             _has_seed_geo = _kw_has_seed_geo(clean_words, clean_words_normalized, query_bigrams)
+            # П4 (2): гео сида нет, но есть общий район своей страны («курсы английского центральный район») —
+            # районом какого города, неизвестно: не режем, решает L3 (метка С5)
+            if not _has_seed_geo and _p4_hit:
+                _has_seed_geo = True
+                _c5_intl_hit = True
+                _c5_has_seed_geo = True   # район своей страны — своё место (метка «своё рядом» для L0)
 
             if not _has_seed_geo:
                 stats['blocked_no_geo'] += 1
