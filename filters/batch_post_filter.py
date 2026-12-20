@@ -631,6 +631,18 @@ class BatchPostFilter:
         
         if word_lower in known_brands:
             return False
+
+        # 20.12 (Andrew «надо исправить все баги»): бренды и магазины из общих словарей сервиса (brands.json,
+        # retailers.json) — тоже не города: «пылесос рейнбоу» (Rainbow — город в США), «тойота», «линкольн».
+        # Среди названий словарей, совпадающих с городами от 15 тыс., нет ни одного города стран RU-версии
+        # (ops/brand_city_overlap.sh: 74 совпадения, все — США, Япония, Аргентина и т. п.). Откат: BPF_BRANDS_OFF=1.
+        if os.environ.get("BPF_BRANDS_OFF", "").strip() != "1":
+            try:
+                from geo.district_junk import _brand_names as _bpf_brand_names
+                if word_lower in _bpf_brand_names():
+                    return False
+            except Exception:  # noqa: BLE001
+                pass
         
         # Латинские слова скорее бренды, чем города
         if word_lower.isascii() and word_lower.isalpha():
