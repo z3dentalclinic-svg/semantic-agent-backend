@@ -3,7 +3,8 @@
 # и фильтру, сами ключи и причины — зашифрованными открытым ключом рабочей сессии Claude (журнал Actions публичный).
 # Запуск: Actions → Server task → ops/regtest_reason.sh (на VPS от root). Только чтение.
 set -euo pipefail
-SUBS="алмат|чкаловск|мкр|центральн|в баку|кирби|облас|дзержинск"
+SUBS="дзержинск|алмату"
+TAG_OVERRIDE="rp13"   # пусто — последний завершённый повтор
 D=/var/data/regtest
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
@@ -60,7 +61,8 @@ for i in range(0, len(p64), 3000):
     print("ENC-DATA2 " + p64[i:i + 3000])
 print("ENC-END")
 PY_EOF
-TAG=$(for t in $(ls -d $D/rp* 2>/dev/null | sed 's#.*/##' | sort -V); do
+TAG="$TAG_OVERRIDE"
+[ -n "$TAG" ] || TAG=$(for t in $(ls -d $D/rp* 2>/dev/null | sed 's#.*/##' | sort -V); do
   if grep -q '"state": "finished"' "$D/$t/_status.json" 2>/dev/null; then echo "$t"; fi; done | tail -1)
 [ -n "$TAG" ] || { echo "нет завершённых повторов"; exit 0; }
 /usr/bin/python3 "$W/rs.py" "$D" "$TAG" "$SUBS" "$W/ws_pub.pem"
