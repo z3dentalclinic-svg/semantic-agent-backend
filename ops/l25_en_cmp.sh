@@ -14,8 +14,10 @@ SVC_PY=/opt/fgs/venv/bin/python
 # ONLY="Cm,Ch"                          # вторая проверка 20.12.2026: 3.5 Flash-Lite на уровнях medium и high
 # PARALLEL=1
 # ONLY="E1,E2,E3"                       # третья проверка 20.12.2026: новая редакция инструкции на 3.5 low
-ONLY="F1,F2"                            # имена вариантов через запятую (A,B,C,D,B2,D2,Bs,Ds,Cm,Ch,Dm,Dh,E1,E2,E3,F1,F2); пусто — все
-PARALLEL=0                              # 1 — выбранные варианты идут одновременно
+# ONLY="F1,F2"                          # четвёртая проверка 20.12.2026: новая редакция на 3.1 low и 3.5 medium
+# PARALLEL=0
+ONLY="G1,G2,G3"                         # имена вариантов через запятую (A,B,C,D,B2,D2,Bs,Ds,Cm,Ch,Dm,Dh,E1,E2,E3,F1,F2,G1,G2,G3); пусто — все
+PARALLEL=1                              # 1 — выбранные варианты идут одновременно
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }

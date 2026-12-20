@@ -42,7 +42,8 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.1"   # 8 вариантов, все на уровне размышления low, по очереди
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.2"   # + варианты с уровнем размышления medium / high и запуск вариантов одновременно (--parallel)
-L25_CMP_EN_BUILD = "l25_cmp_en_0.3"     # + кандидаты новой редакции инструкции (E1–E3) и пачки по 10 ключей
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.3"   # + кандидаты новой редакции инструкции (E1–E3) и пачки по 10 ключей
+L25_CMP_EN_BUILD = "l25_cmp_en_0.4"     # + перемешивание ключей сида перед нарезкой на пачки (G1–G3)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -65,6 +66,9 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     # та же новая редакция (условие + строка о внимании) на более «медленных» настройках: 3.5 на уровне low
     # решает пачками — одну пачку «van for sale» режет целиком, соседнюю целиком оставляет
     ("F1", M31, "ru", False, "low"), ("F2", M35, "ru", False, "medium"),
+    # 0.4 (консилиум 20.12.2026: все четыре модели первым пунктом назвали перемешивание): та же редакция, что в E2,
+    # но ключи сида перемешаны перед нарезкой на пачки. G1 и G2 — два разных перемешивания (один ключ — разные соседи).
+    ("G1", M35, "ru", False, "low"), ("G2", M35, "ru", False, "low"), ("G3", M31, "ru", False, "low"),
 ]
 # Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
 EXTRA = {
@@ -73,6 +77,9 @@ EXTRA = {
     "E3": {"prompt": "cond+care", "batch": 10},     # то же, пачки по 10 ключей вместо 20
     "F1": {"prompt": "cond+care"},                  # новая редакция на gemini-3.1-flash-lite (low, temperature 0)
     "F2": {"prompt": "cond+care"},                  # новая редакция на gemini-3.5-flash-lite с уровнем размышления medium
+    "G1": {"prompt": "cond+care", "shuffle": 1},    # E2 + перемешивание №1
+    "G2": {"prompt": "cond+care", "shuffle": 2},    # E2 + перемешивание №2 (другие соседи у каждого ключа)
+    "G3": {"prompt": "cond+care", "shuffle": 1},    # F1 (3.1 low, temperature 0) + перемешивание №1
 }
 
 # Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
@@ -104,6 +111,11 @@ def slug_of(seed: str) -> str:
 
 def h12(kind: str, seed: str, key: str) -> str:
     return hashlib.sha256(f"{kind}|{seed}|{key}".encode('utf-8')).hexdigest()[:12]
+
+
+def shuffled_order(keys, seed: str, n: int):
+    """Порядок ключей сида для отправки: перемешивание по отпечатку (одно и то же при каждом запуске)."""
+    return sorted(range(len(keys)), key=lambda i: h12(f'l25shuf{n}', seed, keys[i]))
 
 
 def select(valid, seed: str, want: set, per_seed: int):
@@ -212,7 +224,16 @@ def main(argv=None) -> int:
         times, errors, per_seed = [], set(), {}
         t0 = time.time()
         for seed, keys in sample.items():
-            labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))
+            # labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))   (до 0.4)
+            shuf = EXTRA.get(name, {}).get("shuffle")
+            if shuf:
+                order = shuffled_order(keys, seed, shuf)
+                got, st = l25._run([keys[i] for i in order], seed, config_for(l25, model, lang, schema, key, thinking, name))
+                labels = [None] * len(keys)
+                for j, i in enumerate(order):
+                    labels[i] = got[j]                       # вердикт возвращается на место ключа в алфавитном порядке
+            else:
+                labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))
             line = ''.join('e' if x is None else str(x) for x in labels)
             per_seed[seed] = line
             slug = slug_of(seed)
