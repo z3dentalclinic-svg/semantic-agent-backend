@@ -54,6 +54,59 @@ _ADJ_SUFFIXES = (
 )
 
 
+# У1 (20.12, Andrew «да»): улица, названная по человеку, с номером дома — «евроопт пушкина 75», «дзержинского 94
+# цветы», «нестерова 49». Слово в родительном падеже (не начальная форма), за ним номер дома, перед ним нет предлога
+# родительного падежа («из минска 5» — не улица) → улица, а не город: раньше «пушкина» резался как город Пушкин (RU),
+# «дзержинского» — как Дзержинский (RU). Общая проверка для geo_garbage, батч-фильтра и L0. Откат: STREET_NUM_OFF=1.
+_U1_HOUSE_NUM = __import__("re").compile(r'\d{1,4}[а-яa-z]?(/\d{1,4}[а-яa-z]?)?(к\d{1,2})?$')
+_U1_GEN_PREPS = frozenset({'из', 'изо', 'от', 'до', 'с', 'со', 'у', 'для', 'около', 'возле', 'без', 'после',
+                           'вдоль', 'мимо', 'напротив', 'вокруг', 'среди', 'кроме', 'против'})
+_U1_GENT_CACHE = {}
+_U1_MORPH = None
+
+
+def _u1_gent_inflected(word):
+    """Слово — форма родительного падежа, отличная от начальной («пушкина» ← «пушкин», «дзержинского»)."""
+    global _U1_MORPH
+    r = _U1_GENT_CACHE.get(word)
+    if r is not None:
+        return r
+    r = False
+    try:
+        if _U1_MORPH is None:
+            try:
+                from .shared_morph import morph as _m
+            except Exception:  # noqa: BLE001
+                from filters.shared_morph import morph as _m
+            _U1_MORPH = _m
+        _ps = _U1_MORPH.parse(word)
+        # слово само — начальная форма в каком-то разборе («астана», «гатчина», «баку») — не родительный падеж
+        if not any(p.normal_form == word for p in _ps):
+            r = any('gent' in p.tag and p.normal_form != word for p in _ps)
+    except Exception:  # noqa: BLE001
+        r = False
+    _U1_GENT_CACHE[word] = r
+    return r
+
+
+def street_with_number(raw_word, word_positions, words):
+    """У1: слово — название улицы в родительном падеже, за которым номер дома («пушкина 75», «дзержинского 3б»)."""
+    if __import__("os").environ.get("STREET_NUM_OFF", "").strip() == "1":
+        return False
+    pos = word_positions.get(raw_word, -1)
+    if pos < 0 or pos + 1 >= len(words):
+        return False
+    _nx = words[pos + 1] or ''
+    if not _U1_HOUSE_NUM.match(_nx):
+        return False
+    # «24/7», «24 7», «24 часа» — круглосуточно, не номер дома
+    if _nx == '24/7' or (_nx == '24' and pos + 2 < len(words) and words[pos + 2] in ('7', 'часа', 'часов')):
+        return False
+    if pos >= 1 and words[pos - 1] in _U1_GEN_PREPS:
+        return False
+    return _u1_gent_inflected(raw_word)
+
+
 def is_street_name_context(raw_word, word_norm, word_positions, words):
     """
     G4: raw_word — адъективная форма города AND следующее слово —
@@ -67,7 +120,12 @@ def is_street_name_context(raw_word, word_norm, word_positions, words):
       raw_word='николаев' word_norm='николаев' → raw==norm → не адъектив → False
       raw_word='харьков'  word_norm='харьков'  → не адъектив → False
       raw_word='харьковский' но справа ничего → False
+
+    У1 (20.12): ещё — улица по человеку с номером дома («пушкина 75»), см. street_with_number.
     """
+    # У1: улица с номером дома
+    if street_with_number(raw_word, word_positions, words):
+        return True
     # Не адъектив (raw == norm означает чистое имя города, не склоняемое)
     if raw_word == word_norm:
         return False
