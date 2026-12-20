@@ -59,12 +59,20 @@ for job in jobs:
         t0 = next(iter((ta or tb).values()))
         print("поля трассы geo_exist:", sorted(t0.keys()))
         shown = True
+    _lab = set(b.get("_c5_intl_keywords") or [])
+    stat["has_label_field"] += 1 if "_c5_intl_keywords" in b else 0
+    stat["ge_cut_rs5_labelled"] += len(cb & _lab)
+    stat["flip_rs5cut_labelled"] += len((cb - ca) & _lab & global_keys)
+    stat["flip_rs5cut"] += len((cb - ca) & global_keys)
     for kw in flips:
         t = (tb.get(kw) if kw in cb else ta.get(kw)) or {}
         other = (ta.get(kw) if kw in cb else tb.get(kw)) or {}
         by_pass[(str(t.get("by") or t.get("class") or "?"), str(other.get("class") or "нет в трассе"),
                  str(other.get("area") or "-"))] += 1
 print("заданий", stat["jobs"], "| общих срезов geo_exist rs3", stat["cut_rs3"], "rs5", stat["cut_rs5"], "| переключений", stat["flips"])
+print("в ответах rs5 есть поле метки С5:", stat["has_label_field"], "| срезано geo_exist в rs5 из ключей с меткой С5:",
+      stat["ge_cut_rs5_labelled"], "| новых срезов geo_exist в rs5:", stat["flip_rs5cut"], "из них с меткой С5:",
+      stat["flip_rs5cut_labelled"])
 print("переключения: (чем срезан там, где срезан) | (класс в другом прогоне, ответ прохода 2 в другом прогоне)")
 for k, v in by_pass.most_common(30):
     print(f"   {v:5d}  {k[0]} | {k[1]} | {k[2]}")
