@@ -23,7 +23,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import l15_embed_en as E   # noqa: E402  (кеш векторов и отпечатки — общие)
 
-L15_EMBED_ANY_EN_BUILD = "l15_embed_any_en_0.1"
+L15_EMBED_ANY_EN_BUILD = "l15_embed_any_en_0.2"
 STS = "task: sentence similarity | query: "                # подсказка EmbeddingGemma для сравнения двух текстов
 INSTR = "Instruct: Retrieve semantically similar text.\nQuery: "   # подсказка «instruct»-моделей для того же
 
@@ -42,6 +42,26 @@ MODELS = {
     "e5-instruct": {"repo": "intfloat/multilingual-e5-large-instruct", "pool": "mean", "prefix": INSTR},
     "bge-m3":      {"repo": "BAAI/bge-m3", "pool": "cls", "prefix": ""},
     "qwen3-0.6b":  {"repo": "onnx-community/Qwen3-Embedding-0.6B-ONNX", "pool": "last", "prefix": INSTR},
+    # вторая волна (20.12.2026): модели, обученные на перефразах, английские и свежие малые модели
+    "minilm-para-fp32":   {"repo": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", "pool": "mean", "prefix": ""},
+    "minilm-para-en":     {"repo": "sentence-transformers/paraphrase-MiniLM-L12-v2", "pool": "mean", "prefix": ""},
+    "mpnet-para-en":      {"repo": "sentence-transformers/paraphrase-mpnet-base-v2", "pool": "mean", "prefix": ""},
+    "distilroberta-para": {"repo": "sentence-transformers/paraphrase-distilroberta-base-v2", "pool": "mean", "prefix": ""},
+    "gist-small":         {"repo": "avsolatorio/GIST-small-Embedding-v0", "pool": "auto", "prefix": ""},
+    "bge-small-en":       {"repo": "BAAI/bge-small-en-v1.5", "pool": "cls", "prefix": ""},
+    "e5-small":           {"repo": "intfloat/multilingual-e5-small", "pool": "mean", "prefix": "query: "},
+    "leaf-ir":            {"repo": "MongoDB/mdbr-leaf-ir", "pool": "auto", "prefix": ""},
+    "bekko-8m":           {"repo": "hotchpotch/bekko-embedding-v1-a8m", "pool": "auto", "prefix": ""},
+    "ogma-small":         {"repo": "axiotic/ogma-small", "pool": "auto", "prefix": ""},
+    "granite-small-en":   {"repo": "ibm-granite/granite-embedding-small-english-r2", "pool": "auto", "prefix": ""},
+    "granite-en":         {"repo": "ibm-granite/granite-embedding-english-r2", "pool": "auto", "prefix": ""},
+    "gte-modernbert":     {"repo": "Alibaba-NLP/gte-modernbert-base", "pool": "cls", "prefix": ""},
+    "mxbai-large":        {"repo": "mixedbread-ai/mxbai-embed-large-v1", "pool": "cls", "prefix": ""},
+    "arctic-l2":          {"repo": "Snowflake/snowflake-arctic-embed-l-v2.0", "pool": "cls", "prefix": "query: "},
+    "nomic-v2":           {"repo": "nomic-ai/nomic-embed-text-v2-moe", "pool": "mean", "prefix": "search_query: "},
+    "harrier-270m":       {"repo": "microsoft/harrier-oss-v1-270m", "pool": "auto", "prefix": INSTR},
+    "elephant-small":     {"repo": "llm-semantic-router/elephant-embeddings-v1-text-small", "pool": "auto", "prefix": ""},
+    "kalm-mini":          {"repo": "KaLM-Embedding/KaLM-embedding-multilingual-mini-instruct-v2.5", "pool": "auto", "prefix": INSTR},
 }
 PHASE = "start"
 
@@ -108,9 +128,18 @@ class Model:
         self.tok.enable_truncation(max_length=128)
         self.inputs = [i.name for i in self.sess.get_inputs()]
         self.outputs = [o.name for o in self.sess.get_outputs()]
-        extra = [n for n in self.inputs if n not in ("input_ids", "attention_mask", "token_type_ids")]
-        if extra:
-            raise RuntimeError(f"модель ждёт входы, которых замер не умеет давать: {extra[:4]}")
+        # Прочие входы (с версии 0.2): номера позиций — по порядку; «память» прошлых шагов и поля для картинок, видео
+        # и звука — пустые (нулевой длины): мы подаём только текст и только один раз.
+        kinds = {"tensor(float)": np.float32, "tensor(float16)": np.float16, "tensor(int64)": np.int64,
+                 "tensor(int32)": np.int32, "tensor(bool)": np.bool_, "tensor(double)": np.float64}
+        self.extra = {}
+        for i in self.sess.get_inputs():
+            if i.name in ("input_ids", "attention_mask", "token_type_ids", "position_ids"):
+                continue
+            if i.type not in kinds:
+                raise RuntimeError(f"вход {i.name} неизвестного вида {i.type}")
+            shape = [d if isinstance(d, int) else (1 if n == 0 else 0) for n, d in enumerate(i.shape)]
+            self.extra[i.name] = np.zeros(shape, dtype=kinds[i.type])
         self.ready = next((n for n in ("sentence_embedding", "dense_vecs") if n in self.outputs), None)
         self.pool = pool
         if not self.ready and has_dense(path):
@@ -124,10 +153,14 @@ class Model:
             feed["attention_mask"] = np.ones_like(ids)
         if "token_type_ids" in self.inputs:
             feed["token_type_ids"] = np.zeros_like(ids)
+        if "position_ids" in self.inputs:
+            feed["position_ids"] = np.arange(ids.shape[1], dtype=np.int64)[None, :]
+        feed.update(self.extra)
         if self.ready:
             v = self.sess.run([self.ready], feed)[0][0]
         else:
-            h = self.sess.run([self.outputs[0]], feed)[0][0]   # [токены, размерность]
+            name = "last_hidden_state" if "last_hidden_state" in self.outputs else self.outputs[0]
+            h = self.sess.run([name], feed)[0][0]          # [токены, размерность]
             v = h[0] if self.pool == "cls" else (h[-1] if self.pool == "last" else h.mean(axis=0))
         v = np.asarray(v, dtype=np.float32).reshape(-1)
         n = float(np.linalg.norm(v))
