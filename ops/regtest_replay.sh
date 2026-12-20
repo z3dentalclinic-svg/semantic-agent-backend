@@ -8,10 +8,10 @@ set -euo pipefail
 D=/var/data/regtest
 # Только эти задания (id через пробел; пусто — все 290). Решение Andrew 20.12: сначала проблемные сиды, потом один
 # полный прогон на регрессии.
-ONLY=""
+ONLY="tj-C02 kz-C02 uz-C02 am-C02 by-C02 kg-C02 ua-C02 ge-C02 kz-C05 ua-C05 uz-C05 tj-C05 by-C05 kg-C05 az-C05 ru-C05 by-C06 kz-C06 am-C06 uz-C06 ru-C06 ua-C06 ge-C06 md-C06 lt-C00 lv-C00 ua-C00 kz-C00 am-C00 tm-C00 by-C00 tj-C00 ru-C08 kz-C08 tj-C08 ua-C08 uz-C08 by-C08 am-C03 ru-C03 by-C04 am-C09 kz-C09 kg-L05 am-L05 tj-L09 ru-L09 by-C01 by-L08 by-L03 ru-L03 uz-L07 ru-L01 am-L06 kz-L06 by-L06"
 # Цепочка фильтров вручную (например «all» — с geo_exist и L3, это платно); пусто — бесплатная детерминированная
 # часть. С цепочкой вручную метка повтора — rlN, а не rpN (сравнение rp* её не видит).
-FILTERS_OVERRIDE=""
+FILTERS_OVERRIDE="all"
 if systemctl is-active --quiet regtest-replay; then echo "повтор уже идёт"; exit 0; fi
 if systemctl is-active --quiet regtest-rs5; then echo "идёт полный прогон rs5 — повтор не запускаю"; exit 0; fi
 install -d -o fgs -g fgs -m 750 "$D"
