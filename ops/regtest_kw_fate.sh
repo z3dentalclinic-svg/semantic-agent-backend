@@ -3,8 +3,8 @@
 # срезаны, в прогонах rs3 и rs5 (ответы /api/apply-filters из кабинета). Только числа — без ключей.
 # Запуск: Actions → Server task → ops/regtest_kw_fate.sh (на VPS от root). Только чтение.
 set -euo pipefail
-SUB="сплит"
-JOBS_SUFFIX="-C06"
+SUB="алмат"
+JOBS_SUFFIX="kz-L00"
 cat > /tmp/kwfate.py <<'PY_EOF'
 import collections, gzip, json, os, sqlite3, sys
 SUB, SUF = sys.argv[1], sys.argv[2]
