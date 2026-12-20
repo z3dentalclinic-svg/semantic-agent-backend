@@ -1718,7 +1718,8 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
         # Г2: покупка, выраженная коммерческим словом или магазином (объект доказан)
         if (not act_ok) and obj_ok and _commerce_seed:
             try:
-                _kw_c = ' '.join(tokens)
+                # _kw_c = ' '.join(tokens)          # токены режут «б/у» на «б» и «у»
+                _kw_c = str(kw).lower()
                 _c_ok, _c_why = _commerce_fn(_kw_c)
                 if not _c_ok and _retailers:
                     _c_ok, _c_why = _retailer_fn(_kw_c, _retailers)
