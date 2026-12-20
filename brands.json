@@ -1,8 +1,9 @@
 {
   "meta": {
     "source": "manual + fetch_brands.py (Wikidata)",
-    "count": 642,
-    "note": "Стартовая база. Запусти fetch_brands.py чтобы расширить из Wikidata."
+    "count": 644,
+    "note": "Стартовая база. Запусти fetch_brands.py чтобы расширить из Wikidata.",
+    "changes_2026_12_20": "П3 (решение Andrew 20.12): + kirby / кирби — пылесосы Kirby; в districts.json «кирби» записан районом Хьюстона и резал 72 ключа. Откат — убрать две строки."
   },
   "brands": [
     "abbott",
@@ -158,6 +159,7 @@
     "kardon",
     "kfa2",
     "kia",
+    "kirby",
     "kitchenaid",
     "knipex",
     "knorr",
@@ -445,6 +447,7 @@
     "кельвин кляйн",
     "керхер",
     "киа",
+    "кирби",
     "китченэйд",
     "книпекс",
     "кнорр",
