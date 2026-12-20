@@ -1208,6 +1208,28 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             return False
         return bool({CITY_CANONICAL_MAP.get(c, c) for c in _gd_districts.cities(_n)} & seed_canonicals)
 
+    _P4_MARKERS = ('район', 'округ', 'микрорайон')
+
+    def _p4_district_bigram(_bg: str) -> bool:
+        """П4 (20.12, решение Andrew): биграмма «<общее название района> район/округ/микрорайон» («центральный
+        район», «в центральном районе»), и район с таким названием есть в стране прогона: это район, а не город.
+        Какого города — неизвестно, поэтому решает L3 (метка С5). Откат: P4_OFF=1."""
+        if os.environ.get("P4_OFF", "").strip() == "1" or _gd_districts is None or not _bg:
+            return False
+        _parts = _bg.split()
+        if len(_parts) != 2:
+            return False
+        try:
+            def _lem(_x):
+                return _morph_geox.parse(_x)[0].normal_form if _morph_geox is not None else _x
+            if _lem(_parts[1]) not in _P4_MARKERS and _parts[1] not in ('р-н', 'р-на', 'р-не'):
+                return False
+            _cc = (target_country or '').lower()
+            return any(_n and _gd_districts.is_generic(_n) and _cc in _gd_districts.countries(_n)
+                       for _n in {_parts[0], _lem(_parts[0]), _parts[0].replace('ё', 'е')})
+        except Exception:  # noqa: BLE001
+            return False
+
     def _p8_seed_variant(_w: str) -> bool:
         """П8 (20.12, решение Andrew): слово — город сида в разговорном написании: отличается от названия города
         сида одной буквой («алмата», «в алмате», «в алмату» при «алматы»), и его нет ни в словаре, ни в базе мест
@@ -1263,6 +1285,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
             return True
         # 8) П8 (20.12): город сида в разговорном написании с отличием в одну букву («в алмате» при «алматы»)
         if any(_p8_seed_variant(_rw) for _rw in _clean_words):
+            return True
+        # 9) П4 (20.12): общий район своей страны («центральный район») — может быть районом города сида, решает L3
+        if any(_p4_district_bigram(_bg) for _bg in _bigrams):
             return True
         return False
 
@@ -1338,6 +1363,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                             and _kw_has_seed_geo(clean_words, clean_words_normalized, query_bigrams))
         _city_raw: Dict[str, str] = {}   # С5: город (как найден) → слово ключа, для позиции направления
         _c5_intl_hit = False   # С5 шаг 4: чужое место пропущено по правилу С5 → метка для L0 (решает L3)
+        # П4 (20.12): общий район своей страны («центральный район») — метка для L0: VALID не выше GREY, решает L3
+        if seed_city and any(_p4_district_bigram(_bg) for _bg in query_bigrams):
+            _c5_intl_hit = True
         
         # ═══════════════════════════════════════════════════════════
         # ПРОВЕРКА 1: Оккупированные территории (блокируем ВСЕГДА!)
@@ -1571,6 +1599,10 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                         continue
                     # С5 шаг 1б: район города сида по общей базе («каменная горка» при «минск») — не второй город
                     if _is_seed_city_district(bigram):
+                        continue
+                    # П4 (20.12): «центральный район» — общий район своей страны, не второй город: решает L3
+                    if _p4_district_bigram(bigram):
+                        _c5_intl_hit = True
                         continue
                     entity_country, entity_type = all_geo_entities[bigram]
                     if entity_type == 'city' and _batch_pop.get(bigram, 0) > 50000:
