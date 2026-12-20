@@ -33,12 +33,19 @@ from typing import Any, Dict, Iterable, Optional
 logger = logging.getLogger(__name__)
 
 # BUILD = "sag_0.1"
-BUILD = "sag_0.2"
+# BUILD = "sag_0.2"
+BUILD = "sag_0.3"
 # Способы L1.5, которыми действие сида доказано точно:
 #   substring / lemma   — само слово действия в ключе
 #   ruwordnet           — словарный синоним (RuWordNet)
 #   no_action_in_seed   — в сиде нет действия, доказывать нечего
 EXACT_ACTION_METHODS = frozenset({"substring", "lemma", "ruwordnet", "no_action_in_seed"})
+# sag_0.3 (20.12, Andrew: «rtx 3060 цена ташкент — тот же интент, зачем мы его режем»): правило — для ключей
+# БЕЗ слов сида. L0 называет «seed не найден» и ключ, где сида нет целиком, а его объект есть («айфон 16 цена в
+# узбекистане», «видеокарта ртх 3060 цена»). Если L1.5 нашёл в ключе само слово объекта сида (substring, lemma)
+# или номер модели из сида (qualifier_model), слова сида в ключе есть — шаг его не трогает, решают L2 и L3.
+# Откат: SEEDLESS_GATE_OBJ_OFF=1.
+SEED_WORD_OBJECT_METHODS = frozenset({"substring", "lemma", "qualifier_model"})
 ANCHOR_REASON = "SEEDLESS_NO_SEED_ACTION"
 BLOCKED_BY = "seedless_action_gate"
 
@@ -91,8 +98,14 @@ def apply_seedless_action_gate(result: Dict[str, Any], gate_keys: Optional[Itera
         r = diag.get(k)
         act = (r or {}).get("act") if isinstance((r or {}).get("act"), dict) else None
         method = (act or {}).get("method")
+        # sag_0.3: в ключе есть слово объекта сида — это не «ключ без слов сида»
+        _obj = (r or {}).get("obj") if isinstance((r or {}).get("obj"), dict) else None
+        _has_seed_word = (os.environ.get("SEEDLESS_GATE_OBJ_OFF", "").strip() != "1"
+                          and (_obj or {}).get("method") in SEED_WORD_OBJECT_METHODS)
+        # if (k in gate and k in seedless and r is not None and r.get("label") == "GREY"
+        #         and method and method not in EXACT_ACTION_METHODS):          # sag_0.2
         if (k in gate and k in seedless and r is not None and r.get("label") == "GREY"
-                and method and method not in EXACT_ACTION_METHODS):
+                and method and method not in EXACT_ACTION_METHODS and not _has_seed_word):
             text = item if isinstance(item, str) else (item.get("keyword") or item.get("query") or k)
             why = reason_text(method, (act or {}).get("matched_lemma"))
             result.setdefault("anchors", []).append({

@@ -546,7 +546,8 @@ class TailFunctionClassifier:
             ('brand_collision', lambda: detect_brand_collision(tail, self.brand_db, tp=tp)),
             ('noise_suffix',    lambda: detect_noise_suffix(tail, tp=tp)),
             ('seed_echo',       lambda: detect_seed_echo(tail, self.seed, tp=tp)),
-            ('broken_grammar',  lambda: detect_broken_grammar(tail, tp=tp)),
+            # ('broken_grammar',  lambda: detect_broken_grammar(tail, tp=tp)),   # до Б (20.12)
+            ('broken_grammar',  lambda: detect_broken_grammar(tail, tp=tp, batch_freq=getattr(self, '_bg_freq', None))),
             ('number_hijack',   lambda: detect_number_hijack(tail, self.seed, tp=tp)),
             ('short_garbage',   lambda: detect_short_garbage(tail, tp=tp)),
             ('tech_garbage',    lambda: detect_technical_garbage(tail, tp=tp)),

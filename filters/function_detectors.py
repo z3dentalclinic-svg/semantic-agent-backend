@@ -1710,7 +1710,11 @@ def detect_seed_echo(tail: str, seed: str = "ремонт пылесосов", t
     return False, ""
 
 
-def detect_broken_grammar(tail: str, tp: dict = None) -> Tuple[bool, str]:
+# Б (20.12): с какого числа ключей пакета слово после предлога считается названием, а не ошибкой грамматики
+BG_FREQ_MIN = 3
+
+
+def detect_broken_grammar(tail: str, tp: dict = None, batch_freq: dict = None) -> Tuple[bool, str]:
     """
     Детектор сломанной грамматики: предлог + слово в неправильном падеже.
     
@@ -1887,6 +1891,11 @@ def detect_broken_grammar(tail: str, tp: dict = None) -> Tuple[bool, str]:
                 break
         
         if not has_valid_case:
+            # Б (20.12, Andrew «баги а и б нужно исправить»): слово, которое есть хотя бы в BG_FREQ_MIN ключах
+            # пакета, — название, а не ошибка: модели («в приору», «на гранту»), города («в йошкар оле»,
+            # «из саларьево», «до … бишкек»). Частоты пакета без слов сида считает L0. Откат: BG_FREQ_OFF=1.
+            if batch_freq and batch_freq.get(second_word, 0) >= BG_FREQ_MIN:
+                return False, ""
             actual_case = second_parses[0].tag.case
             return True, f"Грамматика: '{first}' требует {required_cases}, а '{second_word}' в {actual_case}"
     

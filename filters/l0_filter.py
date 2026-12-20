@@ -705,6 +705,29 @@ def apply_l0_filter(
                                     _p18_m, seed)
     except Exception:  # noqa: BLE001
         clf._p18_compound = set()
+    # Б (20.12): в скольких ключах пакета встречается слово (без слов сида) — для «ошибки грамматики»
+    clf._bg_freq = None
+    try:
+        import os as _bg_os
+        if _bg_os.environ.get("BG_FREQ_OFF", "").strip() != "1":
+            import re as _bg_re
+            from .shared_morph import morph as _bg_m
+            _bg_seed = set()
+            for _w in _bg_re.findall(r'[а-яёa-z0-9-]+', (seed or "").lower()):
+                _bg_seed.add(_w)
+                try:
+                    _bg_seed.add(_bg_m.parse(_w)[0].normal_form)
+                except Exception:  # noqa: BLE001
+                    pass
+            _bg_cnt = {}
+            for _k in keywords:
+                _t = _k if isinstance(_k, str) else (_k.get("query") or _k.get("keyword") or "")
+                for _w in set(_bg_re.findall(r'[а-яёa-z0-9-]+', str(_t).lower())):
+                    if _w not in _bg_seed:
+                        _bg_cnt[_w] = _bg_cnt.get(_w, 0) + 1
+            clf._bg_freq = _bg_cnt
+    except Exception:  # noqa: BLE001
+        clf._bg_freq = None
     # П9 (19.12): пакет «куда» — несклоняемое «в баку» направление
     try:
         from ._geo_context import batch_fixd_dir as _p9_bfd

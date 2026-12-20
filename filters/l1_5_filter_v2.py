@@ -297,6 +297,14 @@ OBJECT_SLOT_MIN = 3
 # но решение «на волоске» L1.5 не принимает. В платном прогоне rl3 таких 11 ключей из 22 909 срезанных по объекту.
 # Откат: L15_EDGE_OFF=1.
 EDGE_MARGIN = 0.01
+# А (20.12, Andrew: «аккумулятор хонда дио 27 в старом фильтре не резало, нужно сохранять такие ключи»): объект сида,
+# названный брендом или моделью. Бренд из brands.json, который в ключах пакета (L0 VALID + GREY) стоит рядом со словом
+# объекта (±2) хотя бы в OBJECT_BRAND_MIN ключах («аккумулятор на скутер хонда»), доказывает объект («аккумулятор
+# хонда дио 27», «ремонт дайсона»). Модель — слово сразу после такого бренда хотя бы в OBJECT_BRAND_MIN ключах и
+# не реже чем в OBJECT_MODEL_SHARE своих появлений («дио» в «хонда дио»): тоже доказывает объект («аккумулятор
+# дио 27»). Решают дальше L2 и L3. Откат: L15_BRAND_OBJ_OFF=1.
+OBJECT_BRAND_MIN = 2
+OBJECT_MODEL_SHARE = 0.5
 
 # Non-content POS (фильтруем при extraction content_lemmas)
 _NON_CONTENT_POS = {
@@ -858,6 +866,70 @@ def _slot_terms_only(
     return {lem for lem in slot if lem in term_lemmas and lem in near}
 
 
+_brands_cache: Optional[Set[str]] = None
+
+
+def _brands() -> Set[str]:
+    """Бренды из brands.json (без магазинов) — для правила А."""
+    global _brands_cache
+    if _brands_cache is None:
+        try:
+            import json as _json
+            _p = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "brands.json")
+            _brands_cache = {str(x).lower().replace("ё", "е") for x in _json.load(open(_p, encoding="utf-8"))["brands"]}
+        except Exception:  # noqa: BLE001
+            _brands_cache = set()
+    return _brands_cache
+
+
+def _build_object_brands(
+    keywords: List[str],
+    object_anchor: Optional[str],
+    seed_lemmas: Set[str],
+) -> Tuple[Set[str], Set[str]]:
+    """
+    А (20.12): бренды объекта и их модели в этом пакете (см. OBJECT_BRAND_MIN).
+    Возвращает (бренды, модели) — поверхностные формы токенов.
+    """
+    if not object_anchor or _os.environ.get("L15_BRAND_OBJ_OFF", "").strip() == "1":
+        return set(), set()
+    brands = _brands()
+    if not brands:
+        return set(), set()
+    near: Counter = Counter()
+    toks_all: List[List[str]] = []
+    for kw in keywords:
+        toks = _tokenize(kw)
+        toks_all.append(toks)
+        pos = [i for i, t in enumerate(toks) if object_anchor in _token_lemmas(t)]
+        seen = set()
+        for i in pos:
+            for j in range(max(0, i - 2), min(len(toks), i + 3)):
+                if j != i and toks[j] in brands:
+                    seen.add(toks[j])
+        for b in seen:
+            near[b] += 1
+    obj_brands = {b for b, c in near.items() if c >= OBJECT_BRAND_MIN}
+    if not obj_brands:
+        return set(), set()
+    after: Counter = Counter()
+    total: Counter = Counter()
+    for toks in toks_all:
+        for i, t in enumerate(toks):
+            total[t] += 1
+            if i > 0 and toks[i - 1] in obj_brands:
+                after[t] += 1
+    models = set()
+    for m, c in after.items():
+        if c < OBJECT_BRAND_MIN or m.isdigit() or len(m) < 2 or m in brands:
+            continue
+        if _token_lemmas(m) & (seed_lemmas | {object_anchor}):
+            continue
+        if c / max(1, total[m]) >= OBJECT_MODEL_SHARE:
+            models.add(m)
+    return obj_brands, models
+
+
 def _build_action_neighbors(
     l0_valid_keywords: List[str],
     action_anchor: str,
@@ -944,6 +1016,8 @@ def _prove_object(
     object_cohyponyms: Optional[Set[str]] = None,
     object_slot: Optional[Set[str]] = None,
     qualifier_model: Optional[str] = None,
+    object_brands: Optional[Set[str]] = None,
+    object_models: Optional[Set[str]] = None,
 ) -> Tuple[bool, dict]:
     """
     Возвращает (proven, diag).
@@ -989,6 +1063,21 @@ def _prove_object(
         diag['matched_lemma'] = qualifier_model
         diag['reason'] = f'qualifier_model:{qualifier_model}'
         return True, diag
+
+    # А (20.12): объект назван брендом или моделью («аккумулятор хонда дио 27», «ремонт дайсона»)
+    if object_brands or object_models:
+        for t in kw_tokens:
+            if object_brands and t in object_brands:
+                diag['method'] = 'object_brand'
+                diag['matched_lemma'] = t
+                diag['reason'] = f'object_brand:{t}'
+                return True, diag
+        for t in kw_tokens:
+            if object_models and t in object_models:
+                diag['method'] = 'object_model'
+                diag['matched_lemma'] = t
+                diag['reason'] = f'object_model:{t}'
+                return True, diag
 
     # 2. прямая лемма (через ВСЕ парсы токена — омонимы).
     #    'цветов' → {цвет, цветок}, anchor='цветок' → match.
@@ -1469,6 +1558,32 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
     _t_stage['build_object_slot'] = _pf_time.perf_counter() - _t
     logger.info(f"[L1.5/v3] object_slot({action_anchor} → ?)={sorted(object_slot)[:30]}")
 
+    # А (20.12): бренды объекта и их модели в этом пакете
+    _t = _pf_time.perf_counter()
+    object_brands, object_models = _build_object_brands(list(l0_valid) + list(grey_keywords), object_anchor,
+                                                        set(content_lemmas))
+    _t_stage['build_object_brands'] = _pf_time.perf_counter() - _t
+    logger.info(f"[L1.5/v3] object_brands={sorted(object_brands)[:20]} models={sorted(object_models)[:20]}")
+
+    # Г2 (20.12, Andrew: «rtx 3060 цена ташкент — тот же интент»): сид с действием покупки («купить», «заказать»,
+    # «приобрести», «арендовать» — COMMERCE_INFN_LEMMAS L0). Коммерческое слово ключа из словаря L0 («цена»,
+    # «сколько стоит», «рассрочка», «б/у»…) или магазин из retailers.json («авито», «олх») — это то же действие,
+    # если объект в ключе доказан. Откат: L15_COMMERCE_ACT_OFF=1.
+    _commerce_seed = False
+    _commerce_fn = _retailer_fn = None
+    _retailers: Set[str] = set()
+    if action_anchor and _os.environ.get("L15_COMMERCE_ACT_OFF", "").strip() != "1":
+        try:
+            from filters.function_detectors import (COMMERCE_INFN_LEMMAS as _cil, detect_commerce as _commerce_fn,
+                                                    detect_retailer as _retailer_fn)
+            _commerce_seed = action_anchor in _cil
+            if _commerce_seed:
+                import json as _json
+                _rp = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "retailers.json")
+                _retailers = {str(x).lower() for x in (_json.load(open(_rp, encoding="utf-8")).get("retailers") or {})}
+        except Exception:  # noqa: BLE001
+            _commerce_seed = False
+
     logger.info(
         f"[L1.5/v3] neighbors({object_anchor})={len(object_neighbors)} "
         f"act_q_anchors({action_anchor})={sorted(action_question_anchors)} "
@@ -1591,6 +1706,7 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
             object_cohyponyms=object_cohyponyms,
             object_slot=object_slot,   # С1
             qualifier_model=(qualifier if seed_struct.get('object_unknown') else None),   # 21
+            object_brands=object_brands, object_models=object_models,   # А
         )
         _t_prove_obj_total += _pf_time.perf_counter() - _t
 
@@ -1599,6 +1715,20 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
             tokens, lemmas, parses, action_anchor, action_synonyms,
             action_question_anchors=action_question_anchors,
         )
+        # Г2: покупка, выраженная коммерческим словом или магазином (объект доказан)
+        if (not act_ok) and obj_ok and _commerce_seed:
+            try:
+                _kw_c = ' '.join(tokens)
+                _c_ok, _c_why = _commerce_fn(_kw_c)
+                if not _c_ok and _retailers:
+                    _c_ok, _c_why = _retailer_fn(_kw_c, _retailers)
+            except Exception:  # noqa: BLE001
+                _c_ok, _c_why = False, ""
+            if _c_ok:
+                act_ok = True
+                act_diag = dict(act_diag or {})
+                act_diag['method'] = 'commerce'
+                act_diag['reason'] = f'commerce:{_c_why}'
         _t_prove_act_total += _pf_time.perf_counter() - _t
 
         # OTHER (для 3+ word seeds) — без cos, просто substring/lemma/synonym
