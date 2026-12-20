@@ -83,4 +83,14 @@ sudo -u fgs -H env PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 nice -n 19 ionice 
   "$SVC_PY" parser/l15_embed_en.py "$BASE/out/l15_texts.json" "$BASE/out/l15_vec" "$THREADS" 2>&1 \
   | grep -vE '^\[E5|Warning|warn' || echo "расчёт близости завершился с ошибкой"
 
+FREE_MB=$(df -Pm "$BASE" | awk 'NR==2 {print $4}')
+echo "== близость, вторая модель (свободно на диске: ${FREE_MB} МБ) =="
+if [ "${FREE_MB:-0}" -ge 2000 ]; then
+  sudo -u fgs -H env PYTHONDONTWRITEBYTECODE=1 nice -n 19 ionice -c3 timeout 2400 \
+    "$SVC_PY" parser/l15_embed_en.py "$BASE/out/l15_texts.json" "$BASE/out/l15_vec" "$THREADS" minilm 2>&1 \
+    | grep -vE 'Warning|warn|Fetching|%\|' || echo "расчёт близости второй моделью завершился с ошибкой"
+else
+  echo "мало места на диске — вторую модель не считаю"
+fi
+
 echo "сервис после: $(systemctl is-active fgs-backend || true); свободной памяти: $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) МБ; место: $(du -sh "$BASE" | cut -f1)"

@@ -9,7 +9,10 @@ l15_embed_en.py — замер близости для английского L1
   W слаг отпечаток_слова   c1 … cN cP     — к каждому слову сида по порядку и к сиду целиком
   K слаг отпечаток_ключа   c1 … cN cP     — то же для ключа целиком
 
-  <python сервиса> parser/l15_embed_en.py СПИСОК.json ПАПКА_КЕША [потоков]
+  <python сервиса> parser/l15_embed_en.py СПИСОК.json ПАПКА_КЕША [потоков] [e5|minilm]
+
+Вторая модель (minilm) — та, что сервис использует в L2 (filters/shared_model.py). Если её файлов на диске не видно,
+она скачивается в свою папку ПАПКА_КЕША/models (не в папки сервиса).
 """
 import json
 import os
@@ -18,7 +21,7 @@ import time
 
 import numpy as np
 
-L15_EMBED_EN_BUILD = "l15_embed_en_0.1"
+L15_EMBED_EN_BUILD = "l15_embed_en_0.2"
 MODEL = "morgendigital/multilingual-e5-large-quantized"    # как backend e5_large_q в filters/e5_model.py
 MODEL_FILE = "onnx/model_quantized.onnx"
 DIM = 1024
@@ -30,6 +33,27 @@ PHASE = "start"                                            # для сообще
 def h12(salt: str, text: str) -> str:
     import hashlib
     return hashlib.sha256(f"{salt}|{text}".encode("utf-8")).hexdigest()[:12]
+
+
+MINILM = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"   # как в filters/shared_model.py
+WHICH = "e5"
+
+
+def load_minilm(threads: int, folder: str):
+    from fastembed import TextEmbedding
+    own = os.path.join(folder, "models")
+    tries = (("с диска сервиса", {"local_files_only": True}),
+             ("из своей папки", {"cache_dir": own, "local_files_only": True}),
+             ("скачана в свою папку", {"cache_dir": own}))
+    last = None
+    for name, kw in tries:
+        try:
+            m = TextEmbedding(MINILM, threads=threads, **kw)
+            print(f"модель minilm: {name}")
+            return m
+        except Exception as e:                              # нет файлов — пробуем следующий способ
+            last = e
+    raise last
 
 
 def load_model(threads: int):
@@ -49,9 +73,9 @@ def load_model(threads: int):
 class Vectors:
     """Свой кеш векторов в своей папке (не кеш сервиса): тексты + матрица."""
 
-    def __init__(self, folder: str):
-        self.path = os.path.join(folder, "l15_vectors.npz")
-        self.idx, self.mat = {}, np.zeros((0, DIM), dtype=np.float32)
+    def __init__(self, folder: str, name: str = "l15_vectors.npz", dim: int = DIM):
+        self.path = os.path.join(folder, name)
+        self.idx, self.mat = {}, np.zeros((0, dim), dtype=np.float32)
         if os.path.exists(self.path):
             z = np.load(self.path, allow_pickle=False)
             texts, self.mat = [str(t) for t in z["texts"]], z["mat"].astype(np.float32)
@@ -93,24 +117,30 @@ def main(argv) -> int:
     spec = json.load(open(argv[1], encoding="utf-8"))
     folder = argv[2]
     threads = int(argv[3]) if len(argv) > 3 else 1
+    global WHICH
+    WHICH = argv[4] if len(argv) > 4 else "e5"
+    if WHICH not in ("e5", "minilm"):
+        print("модель: e5 или minilm")
+        return 2
+    prefix = PREFIX if WHICH == "e5" else ""
     items = spec["items"]
     need = []
     for x in items:
         need += [x["seed"].lower()] + x["seed_words"] + x["words"] + [k.lower() for k in x["keys"]]
     need = list(dict.fromkeys(need))
-    vec = Vectors(folder)
+    vec = Vectors(folder) if WHICH == "e5" else Vectors(folder, "l15_vectors_minilm.npz", 384)
     todo = [t for t in need if not vec.has(t)]
-    print(f"{L15_EMBED_EN_BUILD}: текстов {len(need)}, уже посчитано {len(need) - len(todo)}, считать {len(todo)}, потоков {threads}")
+    print(f"{L15_EMBED_EN_BUILD}: модель {WHICH}, текстов {len(need)}, уже посчитано {len(need) - len(todo)}, считать {len(todo)}, потоков {threads}")
     t0 = time.time()
     global PHASE
     if todo:
         PHASE = "load"
-        model = load_model(threads)
+        model = load_model(threads) if WHICH == "e5" else load_minilm(threads, folder)
         PHASE = "embed"
         print(f"модель загружена за {time.time() - t0:.1f} с")
         t1 = time.time()
         for n, t in enumerate(todo, 1):
-            v = np.asarray(list(model.embed([PREFIX + t]))[0], dtype=np.float32)
+            v = np.asarray(list(model.embed([prefix + t]))[0], dtype=np.float32)
             nv = float(np.linalg.norm(v))
             vec.add(t, v / nv if nv > 0 else v)
             if n % 500 == 0:
@@ -120,15 +150,16 @@ def main(argv) -> int:
         print(f"векторы: {len(todo)} за {time.time() - t1:.1f} с ({(time.time() - t1) / len(todo) * 1000:.0f} мс на текст)")
 
     PHASE = "report"
+    tag = "" if WHICH == "e5" else "m"                     # строки второй модели: Wm / Km / #Sm
 
     def line(kind, slug, salt, text, S):
         c = S @ vec.get(text.lower())
-        print(kind, slug, h12(salt, text), " ".join(str(int(round(float(x) * 1000))) for x in c))
+        print(kind + tag, slug, h12(salt, text), " ".join(str(int(round(float(x) * 1000))) for x in c))
 
     for x in items:
         S = np.vstack([vec.get(w) for w in x["seed_words"]] + [vec.get(x["seed"].lower())])
-        print(f"#S {x['slug']} | слова сида: {' '.join(x['seed_words'])} | + сид целиком | слов {len(x['words'])}, ключей {len(x['keys'])}")
-        print("#SS", x["slug"], " ".join(" ".join(str(int(round(float(v) * 1000))) for v in row) for row in (S @ S.T)))
+        print(f"#S{tag} {x['slug']} | слова сида: {' '.join(x['seed_words'])} | + сид целиком | слов {len(x['words'])}, ключей {len(x['keys'])}")
+        print("#SS" + tag, x["slug"], " ".join(" ".join(str(int(round(float(v) * 1000))) for v in row) for row in (S @ S.T)))
         for w in x["words"]:
             line("W", x["slug"], x["salt"], w, S)
         for k in x["keys"]:
