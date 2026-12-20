@@ -71,7 +71,14 @@ CASES = [
         ("iphone repair q", L, 'A', 0.6, 'GREY', ''),                           # буква без опоры
         ("https support apple com iphone repair", L, 'A', None, 'TRASH', '-tech_garbage'),
         ("riparazione iphone palermo fast repair recensioni", L, 'A', None, 'TRASH', '-wrong_language'),
-        ("how to prepare.my iphone for.repair", L, 'A', None, 'VALID', ''),      # точка между словами — не мусор
+        # ("how to prepare.my iphone for.repair", L, 'A', None, 'VALID', ''),      # l0_en_0.2: точка между словами — не мусор
+        ("how to prepare.my iphone for.repair", L, 'A', None, 'TRASH', '-dot_glue'),   # l0_en_0.3: точка между буквами — мусор (Andrew 20.12)
+        ("iphone repair near.me", L, 'A', None, 'TRASH', '-dot_glue'),
+        ("how.do.i get iphone out of repair mode", L, 'A', None, 'TRASH', '-dot_glue'),
+        ("apple.com iphone repair cost", L, 'A', None, 'TRASH', '-dot_glue'),         # адрес сайта — тоже точка между буквами
+        ("iphone repair st. paul mn", L, 'A', None, 'VALID', ''),                      # точка после слова с пробелом — правило не трогает
+        ("iphone 6.5 inch screen repair", L, 'A', None, 'VALID', ''),                  # число с точкой — не трогает
+        ("iphone repair in the u.s.a", L, 'A', None, 'VALID', ''),                     # буквы через точку — сокращение
         ("iphone/ipad repair dublin", L, 'A', None, 'GREY', ''),                # косая черта — не склейка (а сид тут не найден)
         ("iphone repair hiking/running case", L, 'A', None, 'VALID', ''),
         ("ulasan iphone repair medan", L, 'A', None, 'GREY', '-foreign_word'),
@@ -91,7 +98,8 @@ CASES = [
         ("t mobile tyre fitting near me", L, 'A', 0.9998, 'TRASH', '-glue'),
         ("mobile tyre fitters near me", L, 'A', None, 'VALID', ''),
         ("mobile tire fitting dublin", L, 'A', None, 'VALID', 'geo'),
-        ("mobile.tyre fitting near me", L, 'A', None, 'VALID', 'exact_seed'),
+        # ("mobile.tyre fitting near me", L, 'A', None, 'VALID', 'exact_seed'),   # l0_en_0.2
+        ("mobile.tyre fitting near me", L, 'A', None, 'TRASH', '-dot_glue'),
         ("mobile tyre repair cavan", L, 'A', None, 'GREY', ''),
         ("3 mobile stores ireland", L, 'A', None, 'GREY', ''),
     ]),
@@ -123,7 +131,8 @@ CASES = [
         ("carers allowance boards", L, 'A', None, 'GREY', ''),                  # carer — не форма слова car
         ("car hire deposit", L, 'A', None, 'GREY', ''),                         # потеряно отрицание
         ("hire a car no deposit", L, 'A', 0.4, 'VALID', 'func'),
-        ("booking.com car hire no deposit", L, 'A', None, 'VALID', ''),
+        # ("booking.com car hire no deposit", L, 'A', None, 'VALID', ''),         # l0_en_0.2
+        ("booking.com car hire no deposit", L, 'A', None, 'TRASH', '-dot_glue'),
         ("no deposit car hire dublin airport", L, 'A', None, 'VALID', 'geo'),
         ("www carhire ie", L, 'E', None, 'TRASH', '-tech_garbage'),
     ]),
@@ -150,7 +159,8 @@ CASES = [
         ("immigration solicitors in london", L, 'A', None, 'VALID', ''),
     ]),
     ("is it worth getting solar panels", [
-        ("is it worth getting solar panels on my.roof", L, 'A', None, 'VALID', ''),
+        # ("is it worth getting solar panels on my.roof", L, 'A', None, 'VALID', ''),   # l0_en_0.2
+        ("is it worth getting solar panels on my.roof", L, 'A', None, 'TRASH', '-dot_glue'),
         ("is it worth getting a solar panel", L, 'A', 0.5, 'VALID', ''),        # «a» пишет и сам Google
         ("are solar panels worth it", L, 'A', None, 'GREY', ''),
     ]),
