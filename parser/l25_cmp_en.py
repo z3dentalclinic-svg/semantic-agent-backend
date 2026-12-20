@@ -43,7 +43,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.1"   # 8 вариантов, все на уровне размышления low, по очереди
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.2"   # + варианты с уровнем размышления medium / high и запуск вариантов одновременно (--parallel)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.3"   # + кандидаты новой редакции инструкции (E1–E3) и пачки по 10 ключей
-L25_CMP_EN_BUILD = "l25_cmp_en_0.4"     # + перемешивание ключей сида перед нарезкой на пачки (G1–G3)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.4"   # + перемешивание ключей сида перед нарезкой на пачки (G1–G4)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.5"     # + редакция после консилиума: «другой объект или другое действие», «каждый запрос отдельно» (H1–H5)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -70,6 +71,11 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     # но ключи сида перемешаны перед нарезкой на пачки. G1 и G2 — два разных перемешивания (один ключ — разные соседи).
     ("G1", M35, "ru", False, "low"), ("G2", M35, "ru", False, "low"), ("G3", M31, "ru", False, "low"),
     ("G4", M31, "ru", False, "low"),   # 3.1 со вторым перемешиванием: тот же ключ при других соседях
+    # 0.5 (Andrew 20.12.2026, 23:40: «да давай посмотрим что получится и добавь один прогон на медиум»):
+    # редакция после консилиума, ключи перемешаны; по два перемешивания на модель и один прогон 3.5 на уровне medium
+    ("H1", M35, "ru", False, "low"), ("H2", M35, "ru", False, "low"),
+    ("H3", M31, "ru", False, "low"), ("H4", M31, "ru", False, "low"),
+    ("H5", M35, "ru", False, "medium"),
 ]
 # Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
 EXTRA = {
@@ -82,6 +88,11 @@ EXTRA = {
     "G2": {"prompt": "cond+care", "shuffle": 2},    # E2 + перемешивание №2 (другие соседи у каждого ключа)
     "G3": {"prompt": "cond+care", "shuffle": 1},    # F1 (3.1 low, temperature 0) + перемешивание №1
     "G4": {"prompt": "cond+care", "shuffle": 2},    # F1 + перемешивание №2
+    "H1": {"prompt": "obj+sep", "shuffle": 1},      # 3.5 low, редакция после консилиума, перемешивание №1
+    "H2": {"prompt": "obj+sep", "shuffle": 2},      # то же, перемешивание №2
+    "H3": {"prompt": "obj+sep", "shuffle": 1},      # 3.1 low, редакция после консилиума, перемешивание №1
+    "H4": {"prompt": "obj+sep", "shuffle": 2},      # то же, перемешивание №2
+    "H5": {"prompt": "obj+sep", "shuffle": 1},      # 3.5 medium, редакция после консилиума, перемешивание №1
 }
 
 # Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
@@ -90,13 +101,20 @@ COND_NEW = ("— называет улицу, район или место, пр
             "— про другое, чем SEED: слова SEED в нём есть, но человек ищет не это.")
 CARE_OLD = "Не выдумывай запросу оправданий.\n"
 CARE_NEW = "Не выдумывай запросу оправданий.\nБудь очень внимателен, не спеши, у тебя нет права на ошибку.\n"
+# Редакция после консилиума (20.12.2026) — НА ПРОВЕРКЕ: условие Andrew с уточнением «другой объект или другое действие»
+# и строка «каждый запрос отдельно» вместо строки о внимании (та пачечный эффект не убрала).
+COND_OBJ = ("— называет улицу, район или место, про которое ты знаешь, что его нет в городе или стране поиска;\n"
+            "— про другой объект или другое действие, чем SEED: слова SEED в нём есть, но человек ищет не это.")
+CARE_SEP = "Не выдумывай запросу оправданий.\nКаждый запрос оценивай отдельно: соседние запросы на вердикт не влияют.\n"
 
 
 def candidates(l25) -> dict:
     base = l25.SYSTEM_PROMPT_RU
     assert base.count(COND_OLD) == 1 and base.count(CARE_OLD) == 1
     cond = base.replace(COND_OLD, COND_NEW)
-    return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW)}
+    # return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW)}                       (до 0.5)
+    return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW),
+            "obj+sep": base.replace(COND_OLD, COND_OBJ).replace(CARE_OLD, CARE_SEP)}
 
 
 def _load(name: str, relpath: str):
