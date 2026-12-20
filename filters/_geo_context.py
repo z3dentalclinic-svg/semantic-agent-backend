@@ -340,6 +340,7 @@ def _compound_terms(keywords, morph, seed: str = "") -> set:
     seed_words = _re.findall(r'[а-яёa-z0-9-]+', (seed or "").lower())
     seed_l = set(seed_words) | {_lem(w) for w in seed_words}
     tot, nxt = {}, {}
+    prv = {}   # П18 (2): слово → {предыдущий токен: сколько раз}
     for kw in keywords:
         ws = _re.findall(r'[а-яёa-z0-9-]+', str(kw).lower())
         for i, w in enumerate(ws):
@@ -350,6 +351,9 @@ def _compound_terms(keywords, morph, seed: str = "") -> set:
                 d = nxt.setdefault(w, {})
                 l = _lem(ws[i + 1])
                 d[l] = d.get(l, 0) + 1
+            if i > 0:
+                pd = prv.setdefault(w, {})
+                pd[ws[i - 1]] = pd.get(ws[i - 1], 0) + 1
     out = set()
     for w, n in tot.items():
         if n < COMPOUND_MIN_COUNT or w not in nxt:
@@ -368,6 +372,33 @@ def _compound_terms(keywords, morph, seed: str = "") -> set:
         if not any(p.tag.POS == 'NOUN' and p.is_known for p in ps):
             continue
         out.add(w)
+
+    # П18 (2), 20.12 (Andrew «надо исправить все баги»): слово, которое во всех своих появлениях в пакете (≥ 2)
+    # стоит сразу после одного и того же бренда или магазина из brands.json / retailers.json, — часть названия товара
+    # или услуги, а не город: «яндекс сплит» (Сплит, HR), «яндекс маркет» (Маркет, US), «хонда леад» (Лид, US),
+    # «яндекс еда». На всех 290 сохранённых заданиях правило нашло 191 такое слово — все названия моделей и услуг,
+    # ни одного настоящего места. Откат: COMPOUND_BRAND_OFF=1.
+    if _os.environ.get("COMPOUND_BRAND_OFF", "").strip() != "1" and prv:
+        try:
+            from geo.district_junk import _brand_names as _p18_brands
+            _bn = _p18_brands()
+        except Exception:  # noqa: BLE001
+            _bn = set()
+        if _bn:
+            for w, pd in prv.items():
+                n = tot.get(w, 0)
+                if n < 2 or w in out:
+                    continue
+                b, k = max(pd.items(), key=lambda t: t[1])
+                if k == n and b in _bn and b not in seed_l:
+                    out.add(w)
+
+    # П18 (2): другие формы того же слова тоже термин («установка сплита цена» при «сплит» в «сплит система»)
+    if out and _os.environ.get("COMPOUND_FORMS_OFF", "").strip() != "1":
+        _ol = {_lem(w) for w in out}
+        for w in tot:
+            if w not in out and _lem(w) in _ol:
+                out.add(w)
     return out
 
 
