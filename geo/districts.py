@@ -27,6 +27,12 @@ from typing import Dict, FrozenSet, Set
 
 logger = logging.getLogger("geo.districts")
 
+try:   # П3 (20.12): записи-числа и бренды/магазины районами не считаются
+    from geo.district_junk import is_junk as _dj_is_junk
+except Exception:  # noqa: BLE001
+    def _dj_is_junk(_n):
+        return False
+
 _GENERIC_CITIES = 3      # районы с этим названием в 3+ городах — название общее
 _GENERIC_COUNTRIES = 2   # или в 2+ странах
 
@@ -66,6 +72,8 @@ def _load():
                         "FROM district WHERE key IN (SELECT key FROM district WHERE src = 'districts.json') "
                         "GROUP BY key")
                     for key, ccs, ncity in cur:
+                        if _dj_is_junk(key):   # П3 (20.12): число или бренд/магазин — не район
+                            continue
                         fs = _fs(",".join(sorted(set((ccs or "").split(",")))))
                         if not fs:
                             continue
@@ -85,7 +93,7 @@ def _load():
                 with open(path, encoding="utf-8") as fh:
                     raw = json.load(fh)
                 for name, info in raw.items():
-                    if isinstance(info, dict):
+                    if isinstance(info, dict) and not _dj_is_junk(name):   # П3 (20.12)
                         cc = (info.get("country") or "").lower()
                         if cc and cc != "unknown":
                             _COUNTRIES[name.lower()] = _fs(cc)

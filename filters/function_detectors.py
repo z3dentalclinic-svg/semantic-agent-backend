@@ -56,8 +56,16 @@ def _load_districts():
             return
         with open(_path, "r", encoding="utf-8") as f:
             raw = json.load(f)
+        # П3 (20.12): записи-числа и бренды/магазины районами не считаются (geo/district_junk.py)
+        try:
+            from geo.district_junk import is_junk as _dj_is_junk
+        except Exception:  # noqa: BLE001
+            def _dj_is_junk(_n):
+                return False
         for name, info in raw.items():
             if not isinstance(info, dict):
+                continue
+            if _dj_is_junk(name):
                 continue
             name_lower = name.lower()
             _DISTRICT_TO_CANONICAL[name_lower] = info.get("city", "").lower()

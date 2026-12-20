@@ -45,7 +45,14 @@ if os.path.exists(_districts_path):
     try:
         with open(_districts_path, 'r', encoding='utf-8') as f:
             _raw = json.load(f)
-        DISTRICTS_EXTENDED = {k: v['country'] for k, v in _raw.items()}
+        # DISTRICTS_EXTENDED = {k: v['country'] for k, v in _raw.items()}   # до П3 20.12
+        # П3 (20.12): записи-числа и бренды/магазины районами не считаются (geo/district_junk.py)
+        try:
+            from geo.district_junk import is_junk as _dj_is_junk
+        except Exception:  # noqa: BLE001
+            def _dj_is_junk(_n):
+                return False
+        DISTRICTS_EXTENDED = {k: v['country'] for k, v in _raw.items() if not _dj_is_junk(k)}
         logger.info(f"[FILTERS] districts.json loaded: {len(DISTRICTS_EXTENDED):,} districts")
     except Exception as e:
         logger.error(f"[FILTERS] Error loading districts.json: {e}")

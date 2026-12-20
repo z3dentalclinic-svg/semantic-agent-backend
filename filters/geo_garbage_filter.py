@@ -106,7 +106,15 @@ try:
         from collections import defaultdict
         _temp = defaultdict(set)
         
+        # П3 (20.12): записи-числа и бренды/магазины районами не считаются (geo/district_junk.py)
+        try:
+            from geo.district_junk import is_junk as _dj_is_junk
+        except Exception:  # noqa: BLE001
+            def _dj_is_junk(_n):
+                return False
         for _district_name, _info in _raw_districts.items():
+            if _dj_is_junk(_district_name):
+                continue
             _city_raw = _info.get('city', '').lower()
             _country_raw = _info.get('country', '').lower()
             # Маппим city из districts.json на canonical через geonamescache
