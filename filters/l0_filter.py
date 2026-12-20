@@ -721,8 +721,8 @@ def apply_l0_filter(
                     pass
             _bg_cnt = {}
             for _k in keywords:
-                _t = _k if isinstance(_k, str) else (_k.get("query") or _k.get("keyword") or "")
-                for _w in set(_bg_re.findall(r'[а-яёa-z0-9-]+', str(_t).lower())):
+                _bg_txt = _k if isinstance(_k, str) else (_k.get("query") or _k.get("keyword") or "")
+                for _w in set(_bg_re.findall(r'[а-яёa-z0-9-]+', str(_bg_txt).lower())):
                     if _w not in _bg_seed:
                         _bg_cnt[_w] = _bg_cnt.get(_w, 0) + 1
             clf._bg_freq = _bg_cnt
