@@ -292,7 +292,7 @@ def main():
             if os.environ.get("REPLAY_FILTERS", "").strip():   # цепочка вручную: метки С5 и счётчики geo_exist
                 _rec["c5"] = sorted(d.get("_c5_intl_keywords") or [])
                 _rec["geo_exist_stats"] = {k: v for k, v in (d.get("geo_exist_stats") or {}).items()
-                                           if k in ("checked", "trash", "c5_skipped", "skipped", "reason")}
+                                           if k in ("checked", "trash", "c5_skipped", "skipped", "reason", "cost_usd")}
                 _rec["l3_stats"] = {k: v for k, v in (d.get("l3_stats") or {}).items()
                                     if k in ("input_grey", "l3_valid", "l3_trash", "cost_usd")}
             write_json(path, _rec)
