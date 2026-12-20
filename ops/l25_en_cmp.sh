@@ -10,7 +10,9 @@ set -uo pipefail
 BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
-ONLY=""                                 # имена вариантов через запятую (A,B,C,D,B2,D2,Bs,Ds); пусто — все
+# ONLY=""                               # первая сверка 20.12.2026: все 8 вариантов на уровне low
+ONLY="Cm,Ch"                            # имена вариантов через запятую (A,B,C,D,B2,D2,Bs,Ds,Cm,Ch,Dm,Dh); пусто — все
+PARALLEL=1                              # 1 — выбранные варианты идут одновременно
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
@@ -31,6 +33,7 @@ echo "ключ Gemini в настройках сервиса: $HAS"
 
 ARGS="--out-base $BASE/out --want ops/l25_en_want.json --per-seed 25 --save $BASE/out/l25cmp"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
+[ "$PARALLEL" = "1" ] && ARGS="$ARGS --parallel"
 # shellcheck disable=SC2086
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \

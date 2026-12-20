@@ -14,6 +14,8 @@
     D2  повтор D
     Bs  B с ответом по схеме
     Ds  D с ответом по схеме
+    Cm, Ch  как C, но уровень размышления medium / high (остальные варианты — low)
+    Dm, Dh  как D, но уровень размышления medium / high
 
 Выборка по каждому сиду: ключи из списка --want (отпечатки размеченных ключей; сами ключи в репозиторий
 не кладутся) плюс --per-seed ключей, выбранных по отпечатку (одни и те же при каждом запуске).
@@ -33,7 +35,8 @@ import sys
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-L25_CMP_EN_BUILD = "l25_cmp_en_0.1"
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.1"   # 8 вариантов, все на уровне размышления low, по очереди
+L25_CMP_EN_BUILD = "l25_cmp_en_0.2"     # + варианты с уровнем размышления medium / high и запуск вариантов одновременно (--parallel)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -41,9 +44,16 @@ SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it
          "solicitors london", "mobile tyre fitting near me", "iphone repair"]
 
 M31, M35 = "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"
-RUNS = [  # имя, модель, язык инструкции, ответ по схеме
-    ("A", M31, "ru", False), ("B", M31, "en", False), ("C", M35, "ru", False), ("D", M35, "en", False),
-    ("B2", M31, "en", False), ("D2", M35, "en", False), ("Bs", M31, "en", True), ("Ds", M35, "en", True),
+# RUNS = [  # имя, модель, язык инструкции, ответ по схеме                                   (l25_cmp_en_0.1)
+#     ("A", M31, "ru", False), ("B", M31, "en", False), ("C", M35, "ru", False), ("D", M35, "en", False),
+#     ("B2", M31, "en", False), ("D2", M35, "en", False), ("Bs", M31, "en", True), ("Ds", M35, "en", True),
+# ]
+RUNS = [  # имя, модель, язык инструкции, ответ по схеме, уровень размышления
+    ("A", M31, "ru", False, "low"), ("B", M31, "en", False, "low"), ("C", M35, "ru", False, "low"), ("D", M35, "en", False, "low"),
+    ("B2", M31, "en", False, "low"), ("D2", M35, "en", False, "low"), ("Bs", M31, "en", True, "low"), ("Ds", M35, "en", True, "low"),
+    # 0.2 (Andrew 20.12.2026: «на 3.5 поднять уровень мышления до медиум и высокий и оценить результат»)
+    ("Cm", M35, "ru", False, "medium"), ("Ch", M35, "ru", False, "high"),
+    ("Dm", M35, "en", False, "medium"), ("Dh", M35, "en", False, "high"),
 ]
 
 
@@ -70,10 +80,10 @@ def select(valid, seed: str, want: set, per_seed: int):
     return sorted(set(marked) | set(rest)), len(marked)
 
 
-def config_for(l25, model: str, lang: str, schema: bool, key: str):
+def config_for(l25, model: str, lang: str, schema: bool, key: str, thinking: str = "low"):
     pin, pout = l25.PRICES[model]
     return l25.L2_5ConfigEN(
-        api_key=key, model=model, price_in=pin, price_out=pout, use_schema=schema, prompt_lang=lang,
+        api_key=key, model=model, price_in=pin, price_out=pout, use_schema=schema, prompt_lang=lang, thinking_level=thinking,
         system_prompt=l25.SYSTEM_PROMPT_RU if lang == 'ru' else l25.SYSTEM_PROMPT_EN,
         region=l25.REGION_RU if lang == 'ru' else l25.REGION_EN,
         language=l25.LANGUAGE_RU if lang == 'ru' else l25.LANGUAGE_EN,
@@ -95,6 +105,7 @@ def main(argv=None) -> int:
     ap.add_argument('--save', default=None, help='куда сохранить закрытый файл с ключами и вердиктами')
     ap.add_argument('--only', default='', help='имена вариантов через запятую (по умолчанию все)')
     ap.add_argument('--dry', action='store_true', help='без сети: только состав выборки')
+    ap.add_argument('--parallel', action='store_true', help='гнать выбранные варианты одновременно (каждый — в свои 4 потока)')
     a = ap.parse_args(argv)
 
     l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
@@ -135,8 +146,8 @@ def main(argv=None) -> int:
     probe_seed = SEEDS[0]
     probe_keys = sample.get(probe_seed, [])[:3] or ["rtx 3060 price"]
     ok_shapes = {}
-    for model, schema in sorted({(r[1], r[3]) for r in runs}):
-        cfg = config_for(l25, model, 'en', schema, key)
+    for model, schema, thinking in sorted({(r[1], r[3], r[4]) for r in runs}):
+        cfg = config_for(l25, model, 'en', schema, key, thinking)
         cfg.max_retries = 0
         labels, st = l25._run(probe_keys, probe_seed, cfg)
         good = st['failed_batches'] == 0 and all(x is not None for x in labels)
@@ -145,25 +156,28 @@ def main(argv=None) -> int:
             labels, st = l25._run(probe_keys, probe_seed, cfg)
             good = st['failed_batches'] == 0 and all(x is not None for x in labels)
             print(f"проба {model} схема: повтор без границ длины — {'ок' if good else 'отказ'}")
-        ok_shapes[(model, schema)] = good
-        print(f"проба {model}{' схема' if schema else ''}: {'ок' if good else 'отказ'} | {st['batch_times']} с | ошибки: {st['errors']}")
+        ok_shapes[(model, schema, thinking)] = good
+        print(f"проба {model}{' схема' if schema else ''} {thinking}: {'ок' if good else 'отказ'} | {st['batch_times']} с | ошибки: {st['errors']}")
 
     saved = {'build': L25_CMP_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'sample': sample, 'runs': {}}
-    for name, model, lang, schema in runs:
-        if not ok_shapes.get((model, schema)):
-            print(f"#S {name} пропущен: проба не прошла")
-            continue
+
+    def do_run(run):
+        """Один вариант на всей выборке. Возвращает (строки для экрана, запись для закрытого файла)."""
+        name, model, lang, schema, thinking = run
+        lines = []
+        if not ok_shapes.get((model, schema, thinking)):
+            return [f"#S {name} пропущен: проба не прошла"], None
         tot = {'prompt_tokens': 0, 'output_tokens': 0, 'thinking_tokens': 0, 'cost_usd': 0.0, 'wall_time_sec': 0.0,
                'batches': 0, 'failed_batches': 0}
         times, errors, per_seed = [], set(), {}
         t0 = time.time()
         for seed, keys in sample.items():
-            labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key))
+            labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking))
             line = ''.join('e' if x is None else str(x) for x in labels)
             per_seed[seed] = line
             slug = slug_of(seed)
             for i in range(0, len(line), 240):
-                print(f"#R {name} {slug} {line[i:i + 240]}")
+                lines.append(f"#R {name} {slug} {line[i:i + 240]}")
             for k in tot:
                 tot[k] += st[k]
             times += st['batch_times']
@@ -171,7 +185,7 @@ def main(argv=None) -> int:
         n = sum(len(v) for v in per_seed.values())
         zeros = sum(v.count('0') for v in per_seed.values())
         none = sum(v.count('e') for v in per_seed.values())
-        out = {'model': model, 'text': lang, 'schema': schema, 'keys': n, 'cut': zeros, 'no_verdict': none,
+        out = {'model': model, 'text': lang, 'schema': schema, 'thinking': thinking, 'keys': n, 'cut': zeros, 'no_verdict': none,
                'prompt_tokens': tot['prompt_tokens'], 'output_tokens': tot['output_tokens'],
                'thinking_tokens': tot['thinking_tokens'], 'cost_usd': round(tot['cost_usd'], 5),
                'cost_per_1000_keys_usd': round(tot['cost_usd'] / n * 1000, 5) if n else 0,
@@ -179,8 +193,20 @@ def main(argv=None) -> int:
                'batch_sec_median': round(pct(times, 0.5), 2), 'batch_sec_p90': round(pct(times, 0.9), 2),
                'batches': tot['batches'], 'failed_batches': tot['failed_batches'], 'errors': sorted(errors)[:3],
                'elapsed_sec': round(time.time() - t0, 1)}
-        print(f"#S {name} {json.dumps(out, ensure_ascii=False)}")
-        saved['runs'][name] = {'stats': out, 'labels': per_seed}
+        lines.append(f"#S {name} {json.dumps(out, ensure_ascii=False)}")
+        return lines, {'stats': out, 'labels': per_seed}
+
+    if a.parallel and len(runs) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        print(f"варианты идут одновременно: {', '.join(r[0] for r in runs)}")
+        with ThreadPoolExecutor(max_workers=len(runs)) as ex:
+            done = list(ex.map(do_run, runs))
+    else:
+        done = [do_run(r) for r in runs]
+    for run, (lines, entry) in zip(runs, done):
+        print("\n".join(lines))
+        if entry:
+            saved['runs'][run[0]] = entry
 
     if a.save:
         os.makedirs(a.save, exist_ok=True)
