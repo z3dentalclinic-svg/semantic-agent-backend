@@ -1,0 +1,171 @@
+"""
+l2_run_en.py — запуск английской цепочки «пре-фильтр → L0 → L1.5 → L2» на готовых прогонах парсеров (командная строка).
+
+Ничего не парсит и не трогает работающий сервис: читает файлы ключей прогонов (keywords.jsonl.gz), прогоняет
+пре-фильтр, L0, L1.5 (модель векторов сервиса — только на чтение) и L2 и пишет итог в свою папку.
+
+Запуск (из корня проекта):
+  python -m parser.l2_run_en --seed "iphone repair" --run suffix=… --run prefix=… --geo geobase --out /папка/итога
+
+  --run ПАРСЕР=ПРОГОН   как в parser.l0_run_en;
+  --geo geobase|geonamescache|auto|none   откуда брать названия мест (как в parser.l0_run_en);
+  --out ПАПКА           куда писать result.jsonl.gz (по строке на ключ) и summary.json (только числа);
+  --codes               напечатать решение по каждому ключу одной буквой, в порядке сортировки ключей
+                        (сами ключи не печатаются; расшифровать можно, только имея тот же список ключей).
+
+Переменная EN_EXTRA_SITE — папка с библиотеками, которых нет в окружении интерпретатора (wordfreq): добавляется
+в конец пути поиска, библиотеки самого окружения остаются главнее.
+
+На экран выводятся только числа, отпечатки и буквы решений (ключи не печатаются).
+"""
+import argparse
+import collections
+import gzip
+import hashlib
+import json
+import os
+import resource
+import sys
+import time
+
+_extra = os.environ.get('EN_EXTRA_SITE')
+if _extra and _extra not in sys.path:
+    sys.path.append(_extra)
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from parser import l0_run_en as R0                                                      # noqa: E402
+from parser.prefilter_input_en import breakage_info, load_records                       # noqa: E402
+from parser.prefilter_run_en import RUNS_ENV, run_file                                   # noqa: E402
+
+_l15 = R0._load('l1_5_filter_en', os.path.join('filters', 'l1_5_filter_en.py'))
+_l2 = R0._load('l2_filter_en', os.path.join('filters', 'l2_filter_en.py'))
+
+L2_RUN_EN_BUILD = "l2_run_en_0.1"
+
+# буква решения по ключу (для --codes)
+L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm'}
+L2_GREY_CODE = (('сид найден', 'f'), ('нет места сида', 'p'), ('предмет сида', 'b'), ('нет действия сида', 'c'),
+                ('нет отрицания сида', 'n'), ('слово другого языка', 't'), ('буква без опоры', 't'), ('обрыв', 't'),
+                ('слово вместо действия сида редкое', 'w'), ('PMI', 'r'))
+
+
+def salt_of(keys) -> str:
+    return hashlib.sha256(("l15|" + "\n".join(sorted(keys))).encode("utf-8")).hexdigest()
+
+
+def chain(seed: str, ev: dict, forms, quals, geo, sim=None):
+    """Цепочка L0 → L1.5 → L2 по ключам после пре-фильтра. Возвращает (буква решения по ключу, сводка, записи)."""
+    t1 = time.time()
+    flt = R0.L0FilterEN(seed, forms=forms, geo=geo, qualifiers=quals)
+    flt.prepare(list(ev), ev)
+    res0 = {k: flt.classify(k) for k in ev}
+    t2 = time.time()
+    code = {k: ('V' if r['label'] == 'VALID' else ('X' if r['label'] == 'TRASH' else '?')) for k, r in res0.items()}
+    result = {'keywords': [k for k in ev if res0[k]['label'] == 'VALID'],
+              'keywords_grey': [k for k in ev if res0[k]['label'] == 'GREY'],
+              'anchors': [f"[L0] {k}" for k in ev if res0[k]['label'] == 'TRASH']}
+    n0 = {'VALID': len(result['keywords']), 'GREY': len(result['keywords_grey']), 'TRASH': len(result['anchors'])}
+
+    result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim)
+    t3 = time.time()
+    st15 = dict(result.get('_l1_5_en_stats') or {})
+    sig15 = collections.Counter()
+    why15 = {}
+    for t in result.get('_l1_5_trace', []):
+        s = (t.get('signals') or ['?'])[0]
+        sig15[s] += 1
+        code[t['keyword']] = L15_CODE.get(s, 'x')
+        why15[t['keyword']] = t.get('reason', '')
+    close15 = collections.Counter((d.get('diag') or {}).get('action', '-') + '/' + (d.get('diag') or {}).get('object', '-')
+                                  for d in result.get('_l1_5_diag', []) if d.get('label') != 'TRASH')
+
+    result = _l2.apply_l2_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, evidence=ev, l0=flt)
+    t4 = time.time()
+    why2 = collections.Counter()
+    l2rec = {}
+    for t in result.get('l2_trace', []):
+        l2rec[t['keyword']] = t
+        if t['label'] == 'VALID':
+            code[t['keyword']] = 'U'
+            why2['VALID: ' + ('PMI >=' if t['decision'].startswith('PMI') else t['decision'].split(':')[0].split(';')[0])] += 1
+        else:
+            c = next((c for p, c in L2_GREY_CODE if t['decision'].startswith(p)), '?')
+            code[t['keyword']] = c
+            why2['GREY: ' + ('PMI <' if t['decision'].startswith('PMI') else t['decision'].split(':')[0].split(' — ')[0])] += 1
+
+    final = {'VALID': len(result['keywords']), 'GREY': len(result['keywords_grey']),
+             'TRASH': n0['TRASH'] + int(st15.get('trash') or 0)}
+    assert final['VALID'] + final['GREY'] + final['TRASH'] == len(ev), 'ключи потерялись между фильтрами'
+    part = {'after_l0': n0, 'l15': {'stats': st15, 'trash_by_signal': dict(sig15), 'kept_by_anchor': dict(close15)},
+            'l2': {'stats': result.get('l2_stats'), 'config': result.get('l2_config'), 'by_reason': dict(why2)},
+            'final': final, 'seconds': {'l0': round(t2 - t1, 1), 'l15': round(t3 - t2, 1), 'l2': round(t4 - t3, 1)}}
+    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec}
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description='Английская цепочка «пре-фильтр → L0 → L1.5 → L2» на готовых прогонах парсеров')
+    ap.add_argument('--seed', required=True)
+    ap.add_argument('--run', action='append', required=True, metavar='ПАРСЕР=ПРОГОН')
+    ap.add_argument('--geo', default='geobase')
+    ap.add_argument('--out', default=None)
+    ap.add_argument('--codes', action='store_true')
+    a = ap.parse_args(argv)
+
+    t0 = time.time()
+    runs = []
+    for r in a.run:
+        parser, _, value = r.partition('=')
+        if parser not in RUNS_ENV or not value:
+            raise SystemExit(f'--run {r}: нужен вид ПАРСЕР=ПРОГОН, парсер — suffix / prefix / infix / missed')
+        path = run_file(parser, value)
+        name = value if not os.path.isfile(value) else os.path.basename(value).replace('.keywords.jsonl.gz', '')
+        runs.append((f'{parser}:{name}', parser, path))
+    records, _info = load_records(a.seed, runs)
+    toks, bmap = breakage_info(a.seed)
+    F = R0.PreFilterEN(a.seed, toks, mode='v1', breakage_map=bmap)
+    R = F.run(records)
+    ev = R0.evidence_from_prefilter(R, a.seed)
+    quals = R0.parser_qualifiers()
+    t1 = time.time()
+
+    geo, geo_info = R0.make_geo(a.geo, list(ev))
+    code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo)
+    res0, why15, l2rec = rec['res0'], rec['why15'], rec['l2rec']
+    keys = sorted(ev)
+    line = ''.join(code[k] for k in keys)
+    summary = {
+        'run_build': L2_RUN_EN_BUILD, 'builds': {'pre': R0.PREFILTER_EN_BUILD, 'l0': R0.L0_EN_BUILD, 'l15': _l15.L15_EN_BUILD, 'l2': _l2.L2_EN_BUILD},
+        'seed': a.seed, 'runs': [r[0] for r in runs], 'python': sys.version.split()[0],
+        'keys_after_prefilter': len(ev), 'geo': geo_info,
+        'after_l0': part['after_l0'], 'l15': part['l15'], 'l2': part['l2'],
+        'final': part['final'], 'salt16': salt_of(keys)[:16],
+        'digest': hashlib.sha256(line.encode()).hexdigest()[:16],
+        'seconds': dict(part['seconds'], prefilter=round(t1 - t0, 1)),
+        'peak_memory_mb': round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
+    }
+    if a.out:
+        os.makedirs(a.out, exist_ok=True)
+        with gzip.open(os.path.join(a.out, 'result.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
+            for k in keys:
+                c, r = code[k], res0[k]
+                label = 'VALID' if c in 'VU' else ('TRASH' if c in 'Xoagmx' else 'GREY')
+                by = 'l0' if c in 'VX' or k not in l2rec and k not in why15 else ('l15' if k in why15 else 'l2')
+                reason = why15.get(k) or (l2rec[k]['decision'] if k in l2rec else r['reason'])
+                f.write(json.dumps({'keyword': k, 'label': label, 'by': by, 'code': c, 'reason': reason, 'l0': r['label'],
+                                    'l0_reason': r['reason'], 'pmi': (l2rec.get(k) or {}).get('pmi'),
+                                    'df': (l2rec.get(k) or {}).get('df')}, ensure_ascii=False) + '\n')
+        with open(os.path.join(a.out, 'summary.json'), 'w', encoding='utf-8') as f:
+            json.dump(summary, f, ensure_ascii=False, indent=1)
+    print(json.dumps(summary, ensure_ascii=False, indent=None if a.codes else 1))
+    if a.codes:
+        slug = ''.join(ch if ch.isalnum() else '-' for ch in a.seed.lower())[:40]
+        print(f"#K {slug} {len(keys)} {summary['salt16']}")
+        for i in range(0, len(line), 240):
+            print(f"#L {slug} {line[i:i + 240]}")
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -36,6 +36,7 @@ echo "== самопроверка L0 =="
 sudo -u fgs -H nice -n 19 "$BASE/venv/bin/python" -m parser.l0_selftest_en
 echo "== самопроверка L1.5 =="
 sudo -u fgs -H nice -n 19 "$BASE/venv/bin/python" -m parser.l15_selftest_en 2>&1 | grep -v "модель векторов недоступна"
+sudo -u fgs -H nice -n 19 "$BASE/venv/bin/python" -m parser.l2_selftest_en
 echo "== общая гео-база =="
 GB=$(tr '\0' '\n' < "/proc/$(systemctl show -p MainPID --value fgs-backend)/environ" 2>/dev/null | grep -E '^GEOBASE_PATH=' || true)
 echo "переменная сервиса: ${GB:-не задана (по умолчанию /var/data/geobase.sqlite)}"
