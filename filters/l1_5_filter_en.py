@@ -1,0 +1,464 @@
+"""
+l1_5_filter_en.py — английский L1.5: разбирает ключи, в которых L0 не нашёл сид целиком (GREY «сид не найден»).
+
+Принцип тот же, что у русского L1.5 (filters/l1_5_filter_v2.py):
+    • по умолчанию такой ключ — мусор;
+    • он остаётся в GREY, если в нём сохранились якоря сида: предмет и действие;
+    • VALID фильтр не выдаёт — это работа следующих фильтров.
+
+Версия l15_en_0.1 (20.12.2026). Правила выверены на разметке Andrew: 88 нерешённых ключей из 260
+(из 50 мусорных уходит 39, из 38 нормальных теряется 1) и 100 срезанных ключей (ошибок нет, один спорный).
+
+Якоря сида
+    предмет   — главное существительное: iphone (iphone repair), car (car hire no deposit), boiler.
+                Составной предмет: heat pump, solar panels — определяющее слово (heat, solar) обязательно;
+                running shoes — достаточно shoes, потому что running shoe по словарю — разновидность shoe.
+    действие  — слово-действие: repair, hire, fitting, download (последнее слово сида) или глагол перед
+                предметом: import car, replace a boiler. В сиде-вопросе (can you take …, is it worth …)
+                действие необязательно.
+    модель    — как в L0 (s21, 2850, 3060). У сида с моделью достаточно модели и одного из двух:
+                предмета или действия.
+    место     — место из сида. Мусор — только когда в ключе названо место другой страны.
+
+Как слово ключа доказывает якорь
+    1) само слово сида или его форма (берётся из L0);
+    2) опечатка в слове сида: одна правка, для длинных слов — две (drivet, d0wnload);
+    3) синоним действия по словарю WordNet (fix — repair, rental — hire);
+    4) близость по модели векторов MiniLM — той, что уже стоит в сервисе (filters/shared_model.py):
+       предмет от 0,60 (apple — iphone, law firms — solicitors), действие от 0,55 (replacement — repair).
+       Модель русского L1.5 (e5) для английских слов не годится: замер 20.12.2026 показал, что fix и support
+       для неё одинаково близки к repair.
+
+Что уходит в TRASH: нет модели сида; нет предмета сида; нет действия сида; место в другой стране.
+Списков слов ниши, брендов и магазинов в фильтре нет. Сведения о словах — из словаря WordNet 3.0
+(filters/en_wordnet_l15.json.gz, собирается скриптом ops/build_en_wordnet_index.py).
+
+Вход и выход — как у русского apply_l1_5_filter_v2:
+    result["keywords_grey"]  → остаются ключи, прошедшие проверку (и ключи, которые L1.5 не разбирает)
+    result["_l1_5_trace"]   += запись на каждый срезанный ключ: keyword, label, decided_by, reason, signals
+    result["_l1_5_diag"]    += запись на каждый разобранный ключ (для проверки)
+Если модель векторов недоступна, фильтр ничего не режет (без неё близкие слова не узнать).
+"""
+import functools
+import gzip
+import json
+import logging
+import os
+import re
+import sys
+import time
+from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
+
+try:
+    from .l0_filter_en import FUNCTION_WORDS, L0FilterEN, zf
+except ImportError:                                        # запуск файлом, без пакета
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from l0_filter_en import FUNCTION_WORDS, L0FilterEN, zf   # type: ignore
+
+logger = logging.getLogger(__name__)
+
+L15_EN_BUILD = "l15_en_0.1"
+
+T_OBJECT = 0.60          # близость слова ключа к предмету сида
+T_ACTION = 0.55          # близость слова ключа к действию сида
+MIN_WORD_LEN = 3         # слова короче в сравнение близости не идут
+GEO_MIN_POP = 50000      # место другой страны считаем только с таким населением (мелкие названия совпадают с фамилиями)
+TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
+
+QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
+                           "has have may must".split())   # закрытый класс: вопросительные слова и вспомогательные глаголы
+
+_RX_WORD = re.compile(r"[a-z]+(?:['’\-][a-z]+)*")
+
+
+def words_of(text: str) -> List[str]:
+    """Слова текста: только буквы (с апострофом и дефисом внутри), от двух букв."""
+    return [t for t in _RX_WORD.findall(text.lower()) if len(t) >= 2]
+
+
+def bigrams_of(text: str) -> List[str]:
+    """Пары соседних слов («law firms», «screen replacement»)."""
+    t = text.lower().split()
+    ok = [bool(_RX_WORD.fullmatch(x)) and len(x) >= 2 for x in t]
+    return [f"{t[i]} {t[i + 1]}" for i in range(len(t) - 1) if ok[i] and ok[i + 1]]
+
+
+# ── словарь WordNet (готовый файл рядом с модулем) ───────────────────────────────────────────────────
+_WN: Optional[dict] = None
+_BIT = {'n': 1, 'v': 2, 'a': 4}
+
+
+def _wn() -> dict:
+    global _WN
+    if _WN is None:
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'en_wordnet_l15.json.gz')
+        with gzip.open(path, 'rt', encoding='utf-8') as f:
+            _WN = json.load(f)
+    return _WN
+
+
+@functools.lru_cache(maxsize=50000)
+def _lemmas(word: str, p: str) -> Tuple[str, ...]:
+    """Начальные формы слова для части речи p (n, v, a) — тем же способом, что WordNet (morphy)."""
+    d = _wn()
+    pos, bit, subs = d['pos'], _BIT[p], d['subs'][p]
+
+    def known(forms):
+        out = []
+        for x in forms:
+            if (pos.get(x, 0) & bit) and x not in out:
+                out.append(x)
+        return out
+
+    exc = d['exc'][p].get(word)
+    if exc is not None:
+        return tuple(known([word] + exc))
+    forms = [word[:-len(o)] + n for o, n in subs if word.endswith(o)]
+    res = known([word] + forms)
+    while not res and forms:
+        forms = [f[:-len(o)] + n for f in forms for o, n in subs if f.endswith(o)]
+        res = known(forms)
+    return tuple(res)
+
+
+def _is_verb(w: str) -> bool:
+    return bool(_lemmas(w, 'v'))
+
+
+def _is_adj(w: str) -> bool:
+    return bool(_lemmas(w, 'a'))
+
+
+def _is_noun(w: str) -> bool:
+    return bool(_lemmas(w, 'n'))
+
+
+def _is_act_noun(w: str) -> bool:
+    pos = _wn()['pos']
+    return any(pos.get(m, 0) & 8 for m in _lemmas(w, 'n'))
+
+
+def _compound(a: str, b: str) -> Tuple[bool, bool]:
+    """Составное название из словаря (heat pump) → (есть в словаре, это разновидность второго слова)."""
+    comp = _wn()['comp']
+    for m in (b,) + _lemmas(b, 'n'):
+        v = comp.get(f"{a} {m}")
+        if v is not None:
+            return True, bool(v)
+    return False, False
+
+
+@functools.lru_cache(maxsize=50000)
+def _syn(word: str) -> frozenset:
+    """Синонимы и однокоренные слова по первым значениям слова (как глагола и как существительного)."""
+    syn = _wn()['syn']
+    out: Set[str] = set()
+    for p in ('v', 'n'):
+        for m in _lemmas(word, p):
+            out.add(m)
+            out.update(syn[p].get(m, ()))
+    out.discard(word)
+    return frozenset(out)
+
+
+def _first(word: str, p: str) -> str:
+    m = _lemmas(word, p)
+    return m[0] if m else word
+
+
+def is_synonym(tok: str, anchor: str) -> bool:
+    """Слово ключа — синоним слова сида по словарю, в любую сторону: fix — repair, rental → rent → hire."""
+    base = {tok, _first(tok, 'n'), _first(tok, 'v')}
+    av, an = _first(anchor, 'v'), _first(anchor, 'n')
+    if base & (_syn(anchor) | _syn(av) | _syn(an)):
+        return True
+    return any(anchor in _syn(b) or av in _syn(b) for b in base)
+
+
+# ── опечатка в слове сида ────────────────────────────────────────────────────────────────────────────
+def _dl(a: str, b: str, cap: int = 2) -> int:
+    """Расстояние Дамерау — Левенштейна (перестановка соседних букв — одна правка)."""
+    if abs(len(a) - len(b)) > cap:
+        return cap + 1
+    d = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i in range(len(a) + 1):
+        d[i][0] = i
+    for j in range(len(b) + 1):
+        d[0][j] = j
+    for i in range(1, len(a) + 1):
+        for j in range(1, len(b) + 1):
+            c = 0 if a[i - 1] == b[j - 1] else 1
+            d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c)
+            if i > 1 and j > 1 and a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+                d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
+    return d[len(a)][len(b)]
+
+
+def is_typo(tok: str, word: str) -> bool:
+    """Опечатка в слове сида: одна правка для слов от 5 букв, две — от 9 (drivet, d0wnload, odwnload).
+    Обычное английское слово опечаткой не считаем: phone — не опечатка в iphone."""
+    if len(word) < 5 or tok == word or zf(tok, 'en') >= TYPO_ZIPF_MAX:
+        return False
+    return _dl(tok, word, 2) <= (2 if len(word) >= 9 else 1)
+
+
+# ── близость слов: модель векторов сервиса ──────────────────────────────────────────────────────────
+class MiniLMSimilarity:
+    """Близость двух текстов по MiniLM — той же модели, что сервис использует в L2 (filters/shared_model.py)."""
+
+    def __init__(self):
+        self._vec: Dict[str, Any] = {}
+        self._model = None
+        self._failed = False
+
+    def _get_model(self):
+        if self._model is None and not self._failed:
+            try:
+                try:
+                    from .shared_model import get_embedding_model
+                except ImportError:
+                    from shared_model import get_embedding_model   # type: ignore
+                self._model = get_embedding_model()
+            except Exception as e:
+                logger.warning(f"[L1.5/EN] модель векторов недоступна: {e}")
+            self._failed = self._model is None
+        return self._model
+
+    def available(self) -> bool:
+        return self._get_model() is not None
+
+    def warm(self, texts: Iterable[str], batch: int = 64) -> int:
+        """Считает векторы заранее, пачками."""
+        import numpy as np
+        model = self._get_model()
+        todo = [t for t in dict.fromkeys(texts) if t not in self._vec]
+        if model is None or not todo:
+            return 0
+        for i in range(0, len(todo), batch):
+            part = todo[i:i + batch]
+            for t, v in zip(part, model.embed(part)):
+                v = np.asarray(v, dtype=np.float32)
+                n = float(np.linalg.norm(v))
+                self._vec[t] = v / n if n > 0 else v
+        return len(todo)
+
+    def __call__(self, a: str, b: str) -> Optional[float]:
+        self.warm([a, b])
+        va, vb = self._vec.get(a), self._vec.get(b)
+        if va is None or vb is None:
+            return None
+        return float(va @ vb)
+
+
+# ── якоря сида ───────────────────────────────────────────────────────────────────────────────────────
+def seed_structure(f: L0FilterEN) -> dict:
+    """Номера слов сида по ролям: действие, предмет, определение предмета, прочие. f — разбор сида из L0."""
+    sw, role = f.SW, f.ROLE_AT
+    content = [i for i in range(len(sw)) if role[i] == 'core' and not (i > 0 and role[i - 1] == 'neg')]
+    st = {'question': bool(sw) and sw[0] in QUESTION_START, 'action': None, 'object': None, 'obj_mod': [],
+          'obj_mod_required': False,
+          'other': [i for i in range(len(sw)) if role[i] == 'core' and i > 0 and role[i - 1] == 'neg']}   # «no deposit»
+    if not content:
+        return st
+    last = content[-1]
+    w = sw[last]
+    if len(content) >= 2 and ((_is_verb(w) and not _is_noun(w)) or _is_act_noun(w)):   # … repair, … hire, … fitting, … download
+        st['action'], st['object'] = last, content[-2]
+        st['other'] += content[:-2]
+        return st
+    st['object'] = last
+    rest = content[:-1]
+    for n, i in enumerate(rest):                           # import car, take ibuprofen, getting solar panels
+        if _is_verb(sw[i]) and not _is_adj(sw[i]) and not _compound(sw[i], sw[content[n + 1]])[0]:
+            st['action'] = i
+            rest = [j for j in rest if j != i]
+            break
+    if rest:
+        m = rest[-1]
+        if m == last - 1:                                  # слово прямо перед предметом — его определение
+            in_dict, kind = _compound(sw[m], sw[last])
+            st['obj_mod'] = [m]
+            st['obj_mod_required'] = in_dict and not kind  # heat pump — нужны оба слова; running shoes — хватит shoes
+            rest = rest[:-1]
+        st['other'] += rest
+    return st
+
+
+# ── фильтр ───────────────────────────────────────────────────────────────────────────────────────────
+class L15FilterEN:
+    """Решение по ключам «сид не найден» одного сида. l0 — разбор сида и ключей из L0 (L0FilterEN)."""
+
+    def __init__(self, l0: L0FilterEN, sim: Callable[[str, str], Optional[float]]):
+        self.f = l0
+        self.sim = sim
+        self.st = seed_structure(l0)
+        f = l0
+        self.geo_idx = [i for i in range(len(f.SW)) if f.ROLE_AT[i] == 'geo']
+        self.countries = getattr(f.geo, 'countries', None) if f.geo else None   # {название: {страна: население}}
+        self.home: Set[str] = set()                        # страна места из сида
+        if self.countries:
+            for i in self.geo_idx:
+                rec = self.countries.get(f.SW[i]) or {}
+                if rec:
+                    self.home.add(max(rec, key=rec.get))
+
+    def texts_for(self, key: str) -> List[str]:
+        """Тексты, чья близость может понадобиться для ключа (для расчёта векторов заранее)."""
+        return self._candidates(self.f.parse(key), key)[0]
+
+    def targets(self) -> List[str]:
+        f, st = self.f, self.st
+        out = [f.SW[i] for i in (st['object'], st['action']) if i is not None]
+        if st['object'] is not None:
+            out += [f"{f.SW[m]} {f.SW[st['object']]}" for m in st['obj_mod']]
+        return out
+
+    def _candidates(self, a: dict, key: str) -> Tuple[List[str], Set[str]]:
+        """Слова и пары соседних слов ключа, которые можно сравнивать с якорями: не слова сида и не служебные."""
+        f, T, P = self.f, a['T'], a['P']
+        seedtok = {T[i] for i in range(len(T)) if (f.tok2seed.get(T[i]) or f.tok2seed.get(P[i]))}
+        cand = [w for w in words_of(key) if w not in FUNCTION_WORDS and w not in seedtok and len(w) >= MIN_WORD_LEN]
+        cand += [b for b in bigrams_of(key) if not any(x in seedtok or x in FUNCTION_WORDS for x in b.split())]
+        return cand, seedtok
+
+    def _closest(self, cand: List[str], targets: List[str]) -> Tuple[float, Optional[str]]:
+        best: Tuple[float, Optional[str]] = (0.0, None)
+        for to in targets:
+            for c in cand:
+                v = self.sim(c, to)
+                if v is not None and v > best[0]:
+                    best = (v, c)
+        return best
+
+    def classify(self, key: str) -> dict:
+        f, st = self.f, self.st
+        a = f.parse(key)
+        T, P = a['T'], a['P']
+        cov = set(a['covered'])
+        diag: Dict[str, Any] = {}
+
+        def out(label: str, reason: str, signal: str = '') -> dict:
+            return {'keyword': key, 'label': label, 'decided_by': 'l1_5_en', 'reason': reason,
+                    'signals': [signal] if signal else [], 'diag': diag}
+
+        if a['found']:                                     # сид найден — это не наш ключ (его оставил в GREY сам L0)
+            return out('GREY', 'сид найден — L1.5 не разбирает')
+        cand, seedtok = self._candidates(a, key)
+
+        # опечатка в слове сида или два соседних слова сида слитно — слово считаем найденным
+        for i in f.CORE_IDX:
+            if i in cov or f.ROLE_AT[i] != 'core':
+                continue
+            w = f.SW[i]
+            near = [f.SW[j] for j in (i - 1, i + 1) if 0 <= j < len(f.SW)]
+            if any(is_typo(t, w) for t in P if t not in seedtok) or any(t in [w + x for x in near] + [x + w for x in near] for t in P):
+                cov.add(i)
+                diag.setdefault('typo', []).append(w)
+
+        # 1. модель сида
+        if f.MODEL_RX and not all(i in cov for i in f.MODEL_RX):
+            return out('TRASH', f"нет модели сида: «{' '.join(f.MODELS)}»", '-no_model')
+
+        # 2. предмет сида (у сида с моделью предмет — сама модель, она уже проверена)
+        o, act = st['object'], st['action']
+        if o is not None and not f.MODEL_RX:
+            head = o in cov
+            mod = any(m in cov for m in st['obj_mod'])
+            proven = head and (mod or not st['obj_mod_required'])
+            partial = (not head) and mod                   # есть определяющее слово предмета (solar, running)
+            if not proven and not partial:
+                targets = [f.SW[o]] + ([f"{f.SW[m]} {f.SW[o]}" for m in st['obj_mod']] if not head else [])
+                v, c = self._closest(cand, targets)
+                diag['object_closest'] = (round(v, 3), c)
+                if not head and v >= T_OBJECT:
+                    proven = True
+                else:
+                    name = ' '.join([f.SW[m] for m in st['obj_mod']] + [f.SW[o]])
+                    return out('TRASH', f"нет предмета сида: «{name}»", '-no_object')
+            diag['object'] = 'word' if proven and head else ('part' if partial else 'close')
+
+        # 3. действие сида (в сиде-вопросе необязательно; у сида с моделью хватает предмета)
+        if act is not None and not st['question'] and act not in cov:
+            if f.MODEL_RX and o is not None and o in cov:
+                diag['action'] = 'not_required'
+            elif any(is_synonym(c, f.SW[act]) for c in cand if ' ' not in c):
+                diag['action'] = 'synonym'
+            else:
+                v, c = self._closest(cand, [f.SW[act]])
+                diag['action_closest'] = (round(v, 3), c)
+                if v < T_ACTION:
+                    return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
+                diag['action'] = 'close'
+
+        # 4. место сида: мусор, только если названо место другой страны
+        if self.geo_idx and self.countries and self.home and not f.DIRECTION and not all(i in cov for i in self.geo_idx):
+            for j, name in f._geo_spans(T).items():
+                if f.tok2seed.get(T[j]) or f.tok2seed.get(P[j]):
+                    continue
+                rec = self.countries.get(name) or {}
+                if rec and not (set(rec) & self.home) and max(rec.values()) >= GEO_MIN_POP:
+                    return out('TRASH', f"место в другой стране: «{name}»", '-foreign_geo')
+        return out('GREY', 'якоря сида на месте')
+
+
+def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional[Dict[str, Set[str]]] = None,
+                         geo: Any = None, qualifiers: Optional[Iterable[str]] = None,
+                         sim: Optional[Callable[[str, str], Optional[float]]] = None,
+                         l0: Optional[L0FilterEN] = None) -> Dict[str, Any]:
+    """Английский L1.5 для ключей одного сида. Интерфейс — как у русского apply_l1_5_filter_v2.
+
+    forms, geo, qualifiers — те же, что получил L0 (apply_l0_filter_en); можно передать готовый разбор l0.
+    geo.countries — {название места: {страна: население}}; без него проверка места не делается.
+    sim(a, b) — близость двух текстов; по умолчанию модель MiniLM сервиса.
+    """
+    t0 = time.perf_counter()
+    grey = list(prev_result.get('keywords_grey', []) or [])
+    prev_result.setdefault('_l1_5_trace', [])
+    stats = {'build': L15_EN_BUILD, 'input': len(grey), 'checked': 0, 'trash': 0, 'skipped': ''}
+    prev_result['_l1_5_en_stats'] = stats
+    if not grey:
+        return prev_result
+
+    def text(it) -> str:
+        return ' '.join((it if isinstance(it, str) else it.get('query', '')).strip().lower().split())
+
+    keys = [text(it) for it in grey]
+    if l0 is None:
+        allk = [text(it) for it in (prev_result.get('keywords', []) or [])] + keys
+        l0 = L0FilterEN(seed, forms=forms, geo=geo, keys_for_forms=[k for k in allk if k], qualifiers=qualifiers)
+    if sim is None:
+        sim = MiniLMSimilarity()
+        if not sim.available():                            # без модели близкие слова не узнать — ничего не режем
+            stats['skipped'] = 'no_similarity_model'
+            logger.warning("[L1.5/EN] модель векторов недоступна — фильтр пропущен")
+            return prev_result
+    flt = L15FilterEN(l0, sim)
+    if hasattr(sim, 'warm'):
+        need = list(flt.targets())
+        for k in keys:
+            if k and not l0.parse(k)['found']:
+                need += flt.texts_for(k)
+        sim.warm(need)
+    kept, trash, diag = [], [], []
+    for it, k in zip(grey, keys):
+        if not k:
+            kept.append(it)
+            continue
+        r = flt.classify(k)
+        if r['reason'].startswith('сид найден'):
+            kept.append(it)
+            continue
+        stats['checked'] += 1
+        diag.append(r)
+        if r['label'] == 'TRASH':
+            trash.append({'keyword': k, 'label': 'TRASH', 'decided_by': 'l1_5_en', 'reason': r['reason'], 'signals': r['signals']})
+        else:
+            kept.append(it)
+    stats['trash'] = len(trash)
+    prev_result['keywords_grey'] = kept
+    prev_result['keywords_grey_count'] = len(kept)
+    prev_result['_l1_5_trace'].extend(trash)
+    prev_result.setdefault('_l1_5_diag', []).extend(diag)
+    prev_result.setdefault('_filter_timings', {})['l15_en'] = {'total': round(time.perf_counter() - t0, 3), 'build': L15_EN_BUILD}
+    logger.info(f"[L1.5/EN] {seed!r}: разобрано {stats['checked']}, в мусор {stats['trash']}, осталось в GREY {len(kept)}")
+    return prev_result

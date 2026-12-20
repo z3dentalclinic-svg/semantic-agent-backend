@@ -1,0 +1,220 @@
+"""
+l15_selftest_en.py — самопроверка английского L1.5 на известных случаях (без файлов прогонов, без сети и без модели).
+
+  python -m parser.l15_selftest_en
+
+Проверяется: разбор сида на предмет и действие; решение по ключам «сид не найден»; вид результата основной функции.
+Ключи — учебные примеры из разметки Andrew 20.12.2026 (260 ключей и проверка 100 срезанных), настоящих прогонов
+в файле нет. Близости слов взяты из замера моделью сервиса (MiniLM) 20.12.2026; для пар, которых в таблице нет,
+близость считается неизвестной — как если бы слова были далеки.
+"""
+import importlib.util
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _load(name: str, relpath: str):
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, relpath))
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+_load('pre_filter_en', os.path.join('filters', 'pre_filter_en.py'))
+l0 = _load('l0_filter_en', os.path.join('filters', 'l0_filter_en.py'))
+l15 = _load('l1_5_filter_en', os.path.join('filters', 'l1_5_filter_en.py'))
+
+NAMES = {'atlanta': 463878,
+ 'carlow': 24272,
+ 'cork': 224004,
+ 'croydon': 173314,
+ 'dublin': 1024027,
+ 'ireland': 5000000,
+ 'london': 8961989,
+ 'mullingar': 20928,
+ 'rome': 2318895,
+ 'uk': 3000000,
+ 'waterford': 53504}
+GEO = l0.GeoNames(NAMES, codes={'ie', 'uk'})
+GEO.countries = {'atlanta': {'US': 463878},
+ 'carlow': {'IE': 24272},
+ 'cork': {'IE': 224004},
+ 'croydon': {'GB': 173314},
+ 'dublin': {'IE': 1024027, 'US': 49000},
+ 'ireland': {'IE': 5000000},
+ 'london': {'GB': 8961989},
+ 'mullingar': {'IE': 20928},
+ 'rome': {'IT': 2318895},
+ 'uk': {'GB': 3000000},
+ 'waterford': {'IE': 53504}}   # {место: {страна: население}}
+QUAL = {'buy', 'price', 'cost', 'reviews', 'review', 'comparison', 'specs', 'alternatives', 'forum', 'problems'}   # как в метках парсера fin_*
+G, T = 'GREY', 'TRASH'
+
+# близость (слово или пара слов ключа, слово сида) по MiniLM — замер на сервере 20.12.2026
+SIM = {
+    ('advil', 'ibuprofen'): 0.415, ('apple', 'iphone'): 0.664, ('apple screen', 'iphone'): 0.654, ('best', 'iphone'): 0.250,
+    ('best buy', 'iphone'): 0.140, ('bettystown', 'iphone'): 0.112, ('burnt', 'boiler'): 0.508, ('burnt valve', 'boiler'): 0.566,
+    ('buy', 'iphone'): 0.201, ('cardiac', 'pump'): 0.372, ('carlow', 'car'): 0.281, ('client', 'solicitors'): 0.383, ('driving', 'import'): 0.286,
+    ('dublin', 'fitting'): 0.415, ('dublin', 'hire'): 0.279, ('dublin phone', 'hire'): 0.180, ('duty', 'car'): 0.278,
+    ('expired', 'ibuprofen'): 0.081, ('firms', 'solicitors'): 0.531, ('firms private', 'solicitors'): 0.410, ('flight', 'solicitors'): 0.141,
+    ('flight snn', 'solicitors'): 0.079, ('garage', 'fitting'): 0.316, ('garage mullingar', 'fitting'): 0.265, ('grt', 'car'): 0.514,
+    ('hour', 'fitting'): 0.444, ('hour puncture', 'fitting'): 0.364, ('ireland', 'car'): 0.229, ('ireland', 'repair'): 0.222,
+    ('ireland', 'running shoes'): 0.069, ('ireland', 'shoes'): 0.135, ('irish', 'import'): 0.275, ('lady', 'running shoes'): 0.089,
+    ('lady', 'shoes'): 0.196, ('law', 'solicitors'): 0.567, ('law firms', 'solicitors'): 0.728, ('mic', 'repair'): 0.430,
+    ('mullingar', 'fitting'): 0.460, ('number', 'hire'): 0.402, ('paying', 'car'): 0.325, ('paying duty', 'car'): 0.199, ('phone', 'hire'): 0.262,
+    ('phone', 'iphone'): 0.573, ('phone number', 'hire'): 0.311, ('private', 'solicitors'): 0.358, ('private client', 'solicitors'): 0.345,
+    ('puncture', 'fitting'): 0.602, ('puncture repair', 'fitting'): 0.316, ('repair', 'fitting'): 0.471, ('repair dublin', 'fitting'): 0.318,
+    ('replacement', 'repair'): 0.704, ('sale', 'repair'): 0.325, ('sales', 'hire'): 0.360, ('sales dublin', 'hire'): 0.253,
+    ('screen', 'iphone'): 0.343, ('service', 'fitting'): 0.398, ('shaver', 'running shoes'): 0.066, ('shaver', 'shoes'): 0.216,
+    ('shaver ireland', 'running shoes'): 0.025, ('shaver ireland', 'shoes'): 0.159, ('snn', 'solicitors'): 0.255, ('support', 'repair'): 0.348,
+    ('theory', 'pump'): 0.278, ('valve', 'boiler'): 0.390, ('video', 'repair'): 0.252, ('waterford', 'iphone'): 0.124,
+}
+
+
+def sim(a, b):
+    return SIM.get((a, b))
+
+
+# сид → (действие, предмет, определение предмета, определение обязательно, сид-вопрос)
+STRUCT = [
+    ("best women's running shoes", None, 'shoes', ['running'], False, False),
+    ("can you take ibuprofen", 'take', 'ibuprofen', [], False, True),
+    ("car hire no deposit", 'hire', 'car', [], False, False),
+    ("epson et 2850 driver download", 'download', 'driver', [], False, False),
+    ("how much does it cost to replace a boiler", 'replace', 'boiler', [], False, True),
+    ("import car from uk", 'import', 'car', [], False, False),
+    ("iphone repair", 'repair', 'iphone', [], False, False),
+    ("is it worth getting solar panels", 'getting', 'panels', ['solar'], True, True),
+    ("mobile tyre fitting near me", 'fitting', 'tyre', [], False, False),
+    ("rtx 3060 price", None, None, [], False, False),
+    ("samsung galaxy s21 screen repair", 'repair', 'screen', [], False, False),
+    ("solicitors london", None, 'solicitors', [], False, False),
+    ("what is a heat pump", None, 'pump', ['heat'], True, True),
+]
+
+# сид → (ключ, ожидаемый вердикт, ожидаемый сигнал или '')
+CASES = [
+    ('iphone repair', [
+        ('fix iphone port', G, ''),
+        ('iphone 11 mic 2 replacement', G, ''),
+        ('apple screen repair best buy', G, ''),
+        ('phone repair bettystown', T, '-no_object'),                                       # phone — не iphone (разметка Andrew)
+        ('does iphone support 4k video', T, '-no_action'),
+        ('ps5 repair waterford', T, '-no_object'),
+    ]),
+    ('car hire no deposit', [
+        ('car rental no deposit atlanta', G, ''),                                           # rental — синоним hire по словарю
+        ('car hire short term', G, ''),
+        ('n2 car sales dublin phone number', T, '-no_action'),
+        ('grt hire carlow', T, '-no_object'),
+        ('4x4 hire ireland', T, '-no_object'),                                              # спорный по разметке Andrew 20.12 — оставлен в мусоре: слова car нет
+    ]),
+    ('mobile tyre fitting near me', [
+        ('tyre garage mullingar', T, '-no_action'),
+        ('mobile tyre repair near me', T, '-no_action'),                                    # repair — не fitting (проверка 100 ключей, Andrew: мусор)
+        ('j & v tyres and service and 24 hour puncture repair dublin', G, ''),
+    ]),
+    ('import car from uk', [
+        ('import car to ireland calculator', G, ''),                                        # у сида с направлением (from uk) место не проверяется
+        ('driving in uk with irish car', T, '-no_action'),
+        ('how much can i import from uk without paying duty', T, '-no_object'),
+    ]),
+    ('epson et 2850 driver download', [
+        ('epson et 2850 drivers windows 10', G, ''),                                        # у сида с моделью хватает модели и предмета
+        ('epson et 2850 software download', G, ''),
+        ('epson et 2850 drivet download review', G, ''),                                    # опечатка в слове сида
+        ('epson dtf printer ireland', T, '-no_model'),
+    ]),
+    ('samsung galaxy s21 screen repair', [
+        ('samsung galaxy s21 screen replacement rome', G, ''),
+        ('repair samsung s21', G, ''),                                                      # у сида с моделью хватает модели и действия
+        ('samsung s21 for sale ireland', T, '-no_action'),
+        ('samsung tv screen repair', T, '-no_model'),
+    ]),
+    ('rtx 3060 price', [
+        ('rtx series price', T, '-no_model'),
+    ]),
+    ('solicitors london', [
+        ('london law firms private client', G, ''),                                         # law firms близко к solicitors
+        ('roe solicitors dublin', T, '-foreign_geo'),
+        ('solicitor dawson street', G, ''),                                                 # другого места нет — остаётся в GREY
+        ('solicitors croydon', G, ''),                                                      # место той же страны — не мусор
+        ('flight snn to london', T, '-no_object'),
+    ]),
+    ('what is a heat pump', [
+        ('what is the cardiac pump theory', T, '-no_object'),
+        ('ovum heatpump', G, ''),                                                           # слитное написание близко к heat pump
+    ]),
+    ('is it worth getting solar panels', [
+        ('does adding solar increase home value', G, ''),                                   # есть определяющее слово предмета
+        ('are pv panels worth it', T, '-no_object'),                                        # нет определяющего слова solar (Andrew: мусор)
+        ('are new solar panels more efficient', G, ''),
+    ]),
+    ("best women's running shoes", [
+        ('novo shoes ireland', G, ''),
+        ('best lady shaver ireland', T, '-no_object'),
+    ]),
+    ('can you take ibuprofen', [
+        ('do u need to eat with ibuprofen', G, ''),                                         # сид-вопрос: действие необязательно
+        ('can you take advil that is expired', T, '-no_object'),
+    ]),
+    ('how much does it cost to replace a boiler', [
+        ('how much does it cost to install a gas boiler', G, ''),
+        ('how much does it cost to replace a burnt valve', T, '-no_object'),
+    ]),
+]
+
+
+def main() -> int:
+    bad = []
+    n = 0
+    for seed, act, obj, mod, req, q in STRUCT:
+        f = l0.L0FilterEN(seed, geo=GEO, qualifiers=QUAL)
+        st = l15.seed_structure(f)
+        w = lambda i: None if i is None else f.SW[i]
+        got = (w(st['action']), w(st['object']), [f.SW[i] for i in st['obj_mod']], st['obj_mod_required'], st['question'])
+        n += 1
+        if got != (act, obj, mod, req, q):
+            bad.append(f"  разбор сида «{seed}»: {got}; ждали {(act, obj, mod, req, q)}")
+    for seed, rows in CASES:
+        keys = [k for k, _, _ in rows]
+        flt = l15.L15FilterEN(l0.L0FilterEN(seed, geo=GEO, keys_for_forms=keys, qualifiers=QUAL), sim)
+        for k, lab, sig in rows:
+            r = flt.classify(k)
+            n += 1
+            if r['label'] != lab or (sig and sig not in r['signals']):
+                bad.append(f"  сид «{seed}»: «{k}» → {r['label']} {r['signals']} ({r['reason']}); ждали {lab} {sig}")
+    # основная функция: вид результата, как у русского apply_l1_5_filter_v2
+    res = {'keywords': ['iphone repair dublin'], 'keywords_grey': ['fix iphone port', 'ps5 repair waterford', 'iphone repair q']}
+    out = l15.apply_l1_5_filter_en(res, 'iphone repair', geo=GEO, qualifiers=QUAL, sim=sim)
+    n += 1
+    if out['keywords_grey'] != ['fix iphone port', 'iphone repair q'] or out['keywords'] != ['iphone repair dublin'] \
+            or [t['keyword'] for t in out['_l1_5_trace']] != ['ps5 repair waterford'] or out['_l1_5_trace'][0]['decided_by'] != 'l1_5_en' \
+            or out['_l1_5_en_stats']['checked'] != 2 or out['_l1_5_en_stats']['trash'] != 1:
+        bad.append(f"  основная функция: {out['keywords_grey']} {out['_l1_5_trace']} {out['_l1_5_en_stats']}")
+    # без модели векторов фильтр ничего не режет
+    class NoModel(l15.MiniLMSimilarity):
+        def _get_model(self):
+            return None
+    saved = l15.MiniLMSimilarity
+    l15.MiniLMSimilarity = NoModel
+    try:
+        out2 = l15.apply_l1_5_filter_en({'keywords': [], 'keywords_grey': ['ps5 repair waterford']}, 'iphone repair', geo=GEO, qualifiers=QUAL)
+    finally:
+        l15.MiniLMSimilarity = saved
+    n += 1
+    if out2['keywords_grey'] != ['ps5 repair waterford'] or out2['_l1_5_en_stats']['skipped'] != 'no_similarity_model':
+        bad.append(f"  без модели: {out2['keywords_grey']} {out2['_l1_5_en_stats']}")
+    print(f"L1.5 EN {l15.L15_EN_BUILD}: случаев {n}, не сошлось {len(bad)}")
+    for b in bad:
+        print(b)
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
