@@ -3,7 +3,7 @@
 # и фильтру, сами ключи и причины — зашифрованными открытым ключом рабочей сессии Claude (журнал Actions публичный).
 # Запуск: Actions → Server task → ops/regtest_reason.sh (на VPS от root). Только чтение.
 set -euo pipefail
-SUBS="рейнбоу|rainbow|голланд|центрум|centrum|старый город|сплит"
+SUBS="брайтон|норт йорк|баден|бавари"
 TAG_OVERRIDE="rp20"
 D=/var/data/regtest
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
