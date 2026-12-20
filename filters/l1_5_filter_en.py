@@ -6,7 +6,7 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
     • он остаётся в GREY, если в нём сохранились якоря сида: предмет и действие;
     • VALID фильтр не выдаёт — это работа следующих фильтров.
 
-Версия l15_en_0.4 (20.12.2026). Правила версии 0.1 выверены на разметке Andrew: 88 нерешённых ключей из 260
+Версия l15_en_0.5 (20.12.2026). Правила версии 0.1 выверены на разметке Andrew: 88 нерешённых ключей из 260
 (из 50 мусорных уходит 39, из 38 нормальных теряется 1) и 100 срезанных ключей (ошибок нет, один спорный).
 В 0.2 добавлено два правила (Andrew 20.12.2026: «мусор проходит — это плохо»; «по юристу Лондон согласен»):
     • якорь без информации — если к слову сида «близко» больше 10% слов сбора (tyre: 36%), близость к нему
@@ -24,6 +24,7 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
       при сиде «rtx 3060 price» → мусор;
     • другое слово после предмета — остальной сид на месте, действия нет, а сразу после предмета стоит другое
       существительное: «car finance no deposit» при сиде «car hire no deposit» → мусор (см. HEAD_STEM_MIN).
+      В 0.5 это правило ВЫКЛЮЧЕНО (OTHER_HEAD_TRASH): оно же резало «mobile tyre repair near me» — ценные ключи.
 
 Якоря сида
     предмет   — главное существительное: iphone (iphone repair), car (car hire no deposit), boiler.
@@ -79,7 +80,8 @@ logger = logging.getLogger(__name__)
 # L15_EN_BUILD = "l15_en_0.1"   # первая версия (20.12.2026): место — только другая страна от 50 тыс. жителей; шумный якорь не проверялся
 # L15_EN_BUILD = "l15_en_0.2"   # 20.12.2026: ключ без слова действия шёл в мусор, даже когда весь остальной сид на месте («bringing a car from uk to ireland»)
 # L15_EN_BUILD = "l15_en_0.3"   # 20.12.2026: ключ без уточнителя сида («rtx 3060 12gb») и ключ с другой услугой после предмета («car finance no deposit») оставались в GREY
-L15_EN_BUILD = "l15_en_0.4"
+# L15_EN_BUILD = "l15_en_0.4"   # 20.12.2026: правило «другое слово после предмета» резало и «mobile tyre repair near me» — Andrew: «очень ценные ключи, их нельзя в мусор никак»
+L15_EN_BUILD = "l15_en_0.5"
 
 T_OBJECT = 0.60          # близость слова ключа к предмету сида
 T_ACTION = 0.55          # близость слова ключа к действию сида
@@ -125,6 +127,14 @@ REST_MIN_WORDS = 2
 #    Не считаются «другим словом»: слово сида, служебное слово, место, число, уточнитель из меток парсера (prices,
 #    reviews) и слово того же корня, что действие сида (fitters, fitted при fitting) — см. HEAD_STEM_MIN.
 HEAD_STEM_MIN = 4
+# ── l15_en_0.5 (Andrew 20.12.2026, 21:02: «в шинах надо чинить, это очень ценные ключи, их нельзя в мусор никак») ──
+# Правило 2 версии 0.4 («другое слово после предмета» → мусор) выключено. Оно резало «car finance no deposit»
+# (мусор), но тем же ходом — «mobile tyre repair / service / replacement near me» (366 ключей), а это ценные ключи.
+# Разделить их дёшево не получилось (замер 20.12.2026): близость слова к действию сида — deals–hire 0,46 (мусор),
+# installation–fitting 0,34 (ценный); частота слова рядом с полным сидом — finance 4 (мусор), replacement 2 (ценный).
+# Поэтому такие ключи снова остаются в GREY (как в 0.3) — и ценные, и «car finance»; разделит их фильтр с LLM.
+# Правило 1 версии 0.4 (нет уточнителя сида → мусор) действует. Откат к 0.4: OTHER_HEAD_TRASH = True.
+OTHER_HEAD_TRASH = False
 TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
@@ -681,7 +691,8 @@ class L15FilterEN:
                 # return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')   # l15_en_0.2
                 if not self._rest_kept(a, cov):            # l15_en_0.3: остальной сид на месте — не режем
                     return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
-                oh = self._other_head(a)                   # l15_en_0.4: …кроме ключей с другим словом после предмета
+                # oh = self._other_head(a)                   # l15_en_0.4: …кроме ключей с другим словом после предмета
+                oh = self._other_head(a) if OTHER_HEAD_TRASH else None   # l15_en_0.5: правило выключено
                 if oh:
                     return out('TRASH', f"нет действия сида «{f.SW[act]}»: после предмета сида стоит другое слово — «{oh}»", '-other_head')
                 diag['action'] = 'rest_kept'
@@ -700,7 +711,8 @@ class L15FilterEN:
                 elif not self._rest_kept(a, cov):
                     return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
                 else:
-                    oh = self._other_head(a)               # l15_en_0.4
+                    # oh = self._other_head(a)               # l15_en_0.4
+                    oh = self._other_head(a) if OTHER_HEAD_TRASH else None   # l15_en_0.5: правило выключено
                     if oh:
                         return out('TRASH', f"нет действия сида «{f.SW[act]}»: после предмета сида стоит другое слово — «{oh}»", '-other_head')
                     diag['action'] = 'rest_kept'

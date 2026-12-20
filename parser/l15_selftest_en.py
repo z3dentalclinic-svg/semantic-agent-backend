@@ -113,8 +113,10 @@ CASES = [
         ('car hire short term', G, ''),
         ('n2 car sales dublin phone number', T, '-no_action'),
         # ('car finance ireland no deposit', G, ''),                                        # l15_en_0.3: остальной сид на месте — оставался спорным
-        ('car finance ireland no deposit', T, '-other_head'),                               # l15_en_0.4 (Andrew 20.12.2026: мусор, сразу отбрасывать): после car стоит finance
-        ('no deposit car insurance ireland', T, '-other_head'),
+        # ('car finance ireland no deposit', T, '-other_head'),                             # l15_en_0.4 (Andrew 20.12.2026: мусор, сразу отбрасывать): после car стоит finance
+        # ('no deposit car insurance ireland', T, '-other_head'),
+        ('car finance ireland no deposit', G, ''),                                          # l15_en_0.5: правило выключено (оно резало и шины) — мусор остаётся спорным
+        ('no deposit car insurance ireland', G, ''),
         ('cars no deposit', G, ''),                                                         # после предмета нет другого слова — спорный
         ('buy car with no deposit', G, ''),
         ('grt hire carlow', T, '-no_object'),
@@ -124,8 +126,12 @@ CASES = [
         ('tyre garage mullingar', T, '-no_action'),
         # ('mobile tyre repair near me', T, '-no_action'),                                  # до l15_en_0.2: repair — не fitting (проверка 100 ключей, Andrew: мусор)
         # ('mobile tyre repair near me', G, ''),                                            # l15_en_0.3: остальной сид (mobile, tyre) на месте — не режем
-        ('mobile tyre repair near me', T, '-other_head'),                                   # l15_en_0.4: после предмета другая услуга (Andrew, проверка 100 ключей: мусор)
-        ('mobile tyre service near me', T, '-other_head'),
+        # ('mobile tyre repair near me', T, '-other_head'),                                 # l15_en_0.4: после предмета другая услуга (Andrew, проверка 100 ключей: мусор)
+        # ('mobile tyre service near me', T, '-other_head'),
+        ('mobile tyre repair near me', G, ''),                                              # l15_en_0.5 (Andrew 20.12.2026, 21:02): очень ценные ключи, в мусор нельзя
+        ('mobile tyre service near me', G, ''),
+        ('mobile tyre replacement dublin', G, ''),
+        ('mobile tire installation near me', G, ''),
         ('mobile tyres dublin', G, ''),                                                     # l15_en_0.3: действие опущено, после предмета место — спорный
         ('dwyers mobile tyres', G, ''),
         ('mobile tyres near me', G, ''),
@@ -142,7 +148,8 @@ CASES = [
         ('buy car from uk', G, ''),
         ('duty on cars from uk to ireland', G, ''),
         ('what cars are from the uk', G, ''),                                               # действия нет совсем — тоже спорный, не мусор
-        ('what car brands are from uk', T, '-other_head'),                                  # l15_en_0.4: предмет уже не car, а brands
+        # ('what car brands are from uk', T, '-other_head'),                                # l15_en_0.4: предмет уже не car, а brands
+        ('what car brands are from uk', G, ''),                                             # l15_en_0.5: правило выключено
         ('how to register a car in uk', T, '-no_action'),                                   # место сида стоит с другим предлогом
         ('how much does it cost to ship a car from japan to uk', T, '-no_action'),          # направление обратное сиду
         ('car quotes ireland', T, '-no_action'),
