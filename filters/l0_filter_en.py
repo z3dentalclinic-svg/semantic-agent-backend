@@ -7,28 +7,28 @@ l0_filter_en.py — английский L0 (l0_en_0.1): раскладывае�
     3) по сигналам решаем: VALID — хвост понятен; TRASH — есть жёсткий минус; GREY — остальное
        (решают следующие фильтры).
 
+Версия l0_en_0.2 (20.12.2026). L0 решает сам: вердикт пре-фильтра «живой / спорный» в решении не участвует
+(пре-фильтр — предпроверка, L0 — окончательная проверка). Правила выверены по разметке Andrew (260 ключей).
+
 Что сделано иначе, чем в русском L0, и почему:
-  • Сид найден, если в ключе есть его ядро: слова сида без служебных (what is a …), без мест
-    (solicitors london — «гео весь мир», решение 14.12.2026) и без марки перед моделью
-    (samsung galaxy s21 → достаточно s21). Формы слов считаются одним словом (fitting — fitters,
-    replace — replacement, tyre — tire). Сид не найден → GREY; в ключе другая модель → TRASH.
-  • Списков брендов и магазинов нет. Вместо них — сведения пре-фильтра (filters/pre_filter_en.py):
-      – ключ живой: слово или название в хвост принёс сам Google, этого достаточно;
-      – ключ спорный: слову нужна опора — оно должно стоять в хвосте нескольких живых ключей
-        этого же сида (SUPPORT_MIN); спорный ключ, который Google достроил по концу запроса
-        (TAIL_BUILT), остаётся в GREY, даже если хвост понятен;
-      – одиночной букве опора нужна всегда: пара «буква + сосед» в нескольких живых ключах
-        (iphone x, vitamin c, o connor).
-  • Детектор «склейка»: отдельную букву набрали мы, и без неё ключ — это сам сид
-    («t mobile tyre fitting near me» при сиде про шиномонтаж) → TRASH.
-  • Место в хвосте — обычный понятный хвост, страна не важна.
+  • Сид найден, если в ключе есть его ядро: слова сида без служебных (what is a …), без марки перед моделью
+    (samsung galaxy s21 → достаточно s21) и без слов-уточнителей (price, cost, reviews …). Список уточнителей
+    фильтр не хранит — его даёт вызывающий код из меток парсера (fin_*). Формы слова — одно слово
+    (fitting — fitters, replace — replacement, tyre — tire). Место из сида обязательно (solicitors london).
+  • Сид найден → слова хвоста принимаются: обычное слово, название, место (любая страна), число, модель.
+    Опора нужна только одиночной букве: пара «буква + сосед» в нескольких ключах сида (iphone x, vitamin c).
+  • Сид не найден → GREY (синоним это или другая тема, решают следующие фильтры); другая модель → TRASH.
+  • Точка между словами («can you.take ibuprofen») — разделитель, не мусор. Сам ключ не меняется.
+  • Списков брендов и магазинов нет.
   • Падежных детекторов нет (в английском нет падежей). Служебные слова — закрытый грамматический
     класс (FUNCTION_WORDS): предлоги, артикли, местоимения, союзы, вспомогательные глаголы,
     вопросительные слова. Это грамматика языка, а не слова какой-то ниши.
 
-Жёсткие минусы (TRASH): адрес сайта в ключе; слова, склеенные точкой; два и более слов другого языка;
-другая модель; склейка с нашей буквой; обрыв (ключ кончается артиклем, союзом,
-притяжательным словом). Мягкие (GREY): одно слово другого языка; обрыв на предлоге.
+Жёсткие минусы (TRASH): адрес сайта в ключе; два и более слов другого языка; другая модель;
+направление, обратное сиду (сид «… from uk», ключ «… from japan to uk»); склейка с нашей буквой
+(отдельную букву набрали мы, и без неё ключ — это сам сид; берётся из записи парсера о своих запросах);
+обрыв (ключ кончается артиклем, союзом, притяжательным словом).
+Мягкие (GREY): одно слово другого языка; обрыв на предлоге; одиночная буква без опоры.
 
 Вход и выход — как у apply_l0_filter русской версии:
     result["keywords"]       → VALID
@@ -47,7 +47,8 @@ import sys
 import time
 from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
-L0_EN_BUILD = "l0_en_0.1"
+# L0_EN_BUILD = "l0_en_0.1"   # первая версия (15.12.2026): принимала слова хвоста по вердикту пре-фильтра «живой ключ»
+L0_EN_BUILD = "l0_en_0.2"
 
 # ── общий код с пре-фильтром (формы слов сида, язык слова) ──────────────────────────────────────────
 try:                                                     # обычный импорт внутри пакета filters
@@ -97,6 +98,7 @@ _DANGLING_END = frozenset((_ARTICLES + " my your our their his her its and or bu
 _STRAND_PREP = frozenset("of for with from into onto upon via per than among between toward towards during "
                          "against despite except".split())
 _WH_START = frozenset((_WH + " " + _AUX).split())
+_DIR_OPPOSITE = {'from': ('to', 'into'), 'to': ('from',), 'into': ('from',)}      # предлоги направления
 _CONTR_TAILS = frozenset("re ve ll d m".split())                    # you re · i ve · we ll · i d · i m
 _CONTR_HEADS = frozenset("i you we they he she it that there what who".split())
 _CONTR_JOINED = frozenset("shouldnt wouldnt couldnt doesnt didnt dont isnt arent wasnt werent hasnt havent hadnt "
@@ -207,12 +209,14 @@ class L0FilterEN:
     GEO_SINGLE = ((3.0, 0), (4.3, 15000), (5.0, 400000), (9.9, 2000000))   # (частота слова ниже, жителей не меньше)
 
     def __init__(self, seed: str, forms: Optional[Dict[str, Set[str]]] = None, geo: Optional[GeoNames] = None,
-                 keys_for_forms: Optional[Iterable[str]] = None):
+                 keys_for_forms: Optional[Iterable[str]] = None, qualifiers: Optional[Iterable[str]] = None):
         self.seed = ' '.join((seed or '').lower().split())
         self.SW: List[str] = self.seed.split()
         self.geo = geo
         self._given_forms = forms
         self._keys_for_forms = keys_for_forms
+        # слова-уточнители (price, cost, reviews …): список даёт вызывающий код из меток парсера (fin_*), своего списка в фильтре нет
+        self.QUALIFIERS: Set[str] = {q.strip().lower() for q in (qualifiers or ()) if q and ' ' not in q.strip()}
         self.word_support: collections.Counter = collections.Counter()
         self.pair_support: collections.Counter = collections.Counter()
         self.end_support: collections.Counter = collections.Counter()
@@ -244,6 +248,8 @@ class L0FilterEN:
                 r = 'func'
             elif i in geo_idx:
                 r = 'geo'
+            elif p in self.QUALIFIERS and len(SW) >= 2:
+                r = 'qual'                                 # уточнитель: в ключе может отсутствовать
             else:
                 r = 'core'
             R.append(r)
@@ -273,7 +279,20 @@ class L0FilterEN:
                 left -= 1
         self.ROLE_AT = R
         self.role = {w: R[i] for i, w in enumerate(SW)}
-        self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg')]
+        # self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg')]   # 0.1: место из сида было необязательным
+        # 0.2 (разметка Andrew 20.12.2026): место из сида обязательно — «roe solicitors dublin» при «solicitors london» это мусор.
+        self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo')]
+        if not [i for i in self.CORE_IDX if R[i] not in ('neg', 'geo')]:   # сид из уточнителей и места (reviews london): обязательны и уточнители
+            self.CORE_IDX = [i for i, r in enumerate(R) if r in ('core', 'num', 'model', 'neg', 'geo', 'qual')]
+        # направление: «from uk» в сиде — в ключе это место не должно стоять с обратным предлогом («to uk»)
+        self.DIRECTION: Dict[int, str] = {}
+        for i, r in enumerate(R):
+            if r == 'geo':
+                j = i - 1
+                while j >= 0 and P[j] in ('the',):
+                    j -= 1
+                if j >= 0 and P[j] in _DIR_OPPOSITE:
+                    self.DIRECTION[i] = P[j]
         if not [i for i in self.CORE_IDX if R[i] != 'neg']:              # сид из одних служебных слов и мест — обязательны все
             self.CORE_IDX = list(range(len(SW)))
         self.CORE = [SW[i] for i in self.CORE_IDX]
@@ -282,7 +301,7 @@ class L0FilterEN:
         self.FORMS: Dict[int, Set[str]] = {}
         for i, w in enumerate(SW):
             base = {w, plain(w), P[i]}
-            if R[i] in ('core', 'brand', 'geo'):
+            if R[i] in ('core', 'brand', 'geo', 'qual'):
                 f = (set(forms.get(w, ())) | base)
                 if R[i] != 'geo' and P[i].isalpha():
                     f |= _inflect(P[i])
@@ -357,8 +376,23 @@ class L0FilterEN:
         return out
 
     # ── разбор ключа ─────────────────────────────────────────────────────────────────────────────────
+    @staticmethod
+    def _split_dots(key: str) -> List[str]:
+        """Слова ключа. Точка между словами — разделитель («can you.take ibuprofen», «mobile.tyre fitter»):
+        по разметке Andrew 20.12.2026 такие ключи не мусор. Числа (6.5) и сокращения из одной буквы (u.k) не трогаем.
+        Сам ключ не меняется — делим только для разбора."""
+        out: List[str] = []
+        for t in key.split():
+            parts = [x for x in t.split('.') if x]
+            if len(parts) >= 2 and all(re.fullmatch(r"[a-z][a-z'’\-]+", x) for x in parts):
+                out.extend(parts)
+            else:
+                out.append(t)
+        return out
+
     def parse(self, key: str) -> dict:
-        T = key.split()
+        # T = key.split()                                  # 0.1
+        T = self._split_dots(key)
         P = [plain(t) for t in T]
         seed_of: List[Set[int]] = []
         for t, p in zip(T, P):
@@ -443,9 +477,15 @@ class L0FilterEN:
             a['geo'] = self._geo_spans(a['T'])
             a['kind'] = self._kinds(a)
             self._parsed[k] = a
-            if self.ev.get(k, {}).get('band', 'живой') == 'живой' and len(a['P']) >= 2:
+            # 0.1: опору давали только ключи, «живые» по пре-фильтру. 0.2: пре-фильтр — предпроверка, L0 решает сам;
+            # всё, что дошло до L0, считается одинаково.
+            # if self.ev.get(k, {}).get('band', 'живой') == 'живой' and len(a['P']) >= 2:
+            #     self.end_support[(_strip_pos(a['P'][-2]), _strip_pos(a['P'][-1]))] += 1
+            # if not a['found'] or self.ev.get(k, {}).get('band', 'живой') != 'живой':
+            #     continue
+            if len(a['P']) >= 2:
                 self.end_support[(_strip_pos(a['P'][-2]), _strip_pos(a['P'][-1]))] += 1
-            if not a['found'] or self.ev.get(k, {}).get('band', 'живой') != 'живой':
+            if not a['found']:
                 continue
             seen = set()
             for i in a['tail_idx']:
@@ -455,7 +495,8 @@ class L0FilterEN:
                     if w not in seen:
                         seen.add(w)
                         ws[w] += 1
-                elif kd in ('letter', 'num'):
+                # elif kd in ('letter', 'num'):            # 0.1
+                elif kd in ('letter', 'num') or (kd == 'func' and len(_strip_pos(a['P'][i])) == 1):   # 0.2: «a» и «i» тоже
                     for pr in self._pairs(a, i):
                         if pr not in seen:
                             seen.add(pr)
@@ -477,6 +518,127 @@ class L0FilterEN:
 
     # ── решение по ключу ─────────────────────────────────────────────────────────────────────────────
     def classify(self, key: str) -> dict:
+        """Решение l0_en_0.2. L0 решает сам, вердикт пре-фильтра («живой» или «спорный») не используется.
+        Из сведений берётся только одно: набирали ли мы сами отдельную букву (запись парсера о своих запросах)."""
+        a = self._parsed.get(key)
+        if a is None:
+            a = self.parse(key)
+            a['geo'] = self._geo_spans(a['T'])
+            a['kind'] = self._kinds(a)
+        ev = self.ev.get(key, {})
+        T, P = a['T'], a['P']
+        tail = ' '.join(T[i] for i in a['tail_idx'])
+        pos: List[str] = []
+        neg: List[str] = []
+        soft: List[str] = []
+        why: List[str] = []
+
+        def out(label: str, reason: str, conf: float) -> dict:
+            return {'keyword': key, 'tail': tail if a['found'] else None, 'label': label, 'decided_by': 'l0_en',
+                    'reason': reason, 'signals': pos + ['-' + s for s in neg + soft], 'confidence': conf}
+
+        # 1. жёсткие минусы, не зависящие от сида
+        if any(_RX_URL.search(t) for t in key.split()):
+            neg.append('tech_garbage')
+            return out('TRASH', 'адрес сайта или почты в ключе', 0.95)
+        foreign = [T[i] for i in a['tail_idx'] if a['kind'][i] == 'word' and self._foreign(_strip_pos(P[i]))]
+        if len(set(foreign)) >= 2:
+            neg.append('wrong_language')
+            return out('TRASH', f"слова другого языка: {', '.join(sorted(set(foreign))[:3])}", 0.9)
+
+        # 2. сид не найден
+        if not a['found']:
+            if self.MODEL_RX and not any(mi in a['covered'] for mi in self.MODEL_RX):
+                runs = set(re.findall(r"\d+", ' '.join(P)))
+                same = {self.MODEL_NUM[mi] for mi in self.MODEL_RX if self.ROLE_AT[mi] == 'num'}   # число сида (2850) в ключе — та же модель;
+                if runs and not (runs & same):                           # «буквы + цифры» (s21) сверяем целиком: a21s — другая модель
+                    other = [t for t in P if re.search(r"\d", t)]
+                    neg.append('wrong_model')
+                    return out('TRASH', f"нет модели сида ({', '.join(self.MODELS)}), в ключе другая: {', '.join(other[:3])}", 0.9)
+            return out('GREY', f"сид не найден: нет «{' '.join(a['missing'])}»", 0.4)
+
+        # 3. место из сида стоит с обратным предлогом: сид «… from uk», ключ «… from ireland to uk»
+        for gi, prep in self.DIRECTION.items():
+            idx = [i for i, so in enumerate(a['seed_of']) if gi in so]
+            before = []
+            for i in idx:
+                j = i - 1
+                while j >= 0 and _strip_pos(P[j]) == 'the':
+                    j -= 1
+                before.append(_strip_pos(P[j]) if j >= 0 else '')
+            if idx and prep not in before and any(b in _DIR_OPPOSITE[prep] for b in before):
+                neg.append('geo_direction')
+                return out('TRASH', f"направление обратное сиду: в сиде «{prep} {self.SW[gi]}», в ключе «{[b for b in before if b in _DIR_OPPOSITE[prep]][0]} {self.SW[gi]}»", 0.85)
+
+        # 4. ключ = сид
+        if not a['tail_idx']:
+            pos.append('exact_seed')
+            return out('VALID', 'запрос = сид', 0.99)
+
+        # 5. склейка: отдельную букву набрали мы, и без неё ключ — это сам сид
+        letters = [i for i in a['tail_idx'] if len(P[i]) == 1 and P[i].isalpha()]
+        if letters and ev.get('lone', 0.0) >= self.LONE_MIN:
+            rest = [T[i] for i in range(len(T)) if i not in letters]       # знак, добавленный Google («r & b …»), — уже не наш запрос
+            if rest == self.SW:
+                neg.append('glue')
+                return out('TRASH', f"буква «{T[letters[0]]}» наша, Google к запросу ничего не добавил", 0.9)
+
+        # 6. что такое каждое слово хвоста. Сид найден — слово хвоста принимается; опора нужна только одиночной букве.
+        unexplained: List[str] = []
+        for i in a['tail_idx']:
+            kd = a['kind'][i]
+            w = _strip_pos(P[i])
+            if kd == 'symbol':
+                continue
+            pair = max((self.pair_support.get(pr, 0) for pr in self._pairs(a, i)), default=0)
+            if kd == 'func':
+                if w in ('a', 'i') and ev.get('lone', 0.0) >= self.LONE_MIN and pair < self.PAIR_MIN:
+                    unexplained.append(T[i])               # «i heat pump»: «i» здесь не местоимение, а наша буква
+                    why.append(f"«{T[i]}»: буква без опоры")
+                else:
+                    pos.append('func')
+            elif kd == 'geo':
+                pos.append('geo')
+            elif kd in ('spec', 'year'):
+                pos.append('spec')
+            elif kd == 'num':
+                pos.append('pair' if pair >= self.PAIR_MIN else 'num')
+            elif kd == 'letter':
+                if pair >= self.PAIR_MIN:
+                    pos.append('pair')
+                else:
+                    unexplained.append(T[i])
+                    why.append(f"«{T[i]}»: буква без опоры")
+            else:
+                if self._foreign(w):
+                    soft.append('foreign_word')
+                    why.append(f"«{T[i]}»: слово другого языка")
+                elif self.word_support.get(w, 0) >= self.SUPPORT_MIN:
+                    pos.append('support')
+                else:
+                    pos.append('word' if zf(w, 'en') > 0 else 'name')
+        pos = list(dict.fromkeys(pos))
+
+        # 7. обрыв в конце: ключ кончается артиклем, союзом, притяжательным — и так не кончаются другие ключи сида
+        last = _strip_pos(P[-1])
+        li = len(T) - 1
+        if li in a['tail_idx'] and a['kind'].get(li) != 'geo':
+            ends = self.end_support.get((_strip_pos(P[-2]), last), 0) if len(P) >= 2 else 0
+            if last in _DANGLING_END and ends < self.PAIR_MIN:
+                neg.append('fragment')
+                return out('TRASH', f"обрыв: ключ кончается на «{T[-1]}»", 0.8)
+            if last in _STRAND_PREP and _strip_pos(P[0]) not in _WH_START and ends < self.PAIR_MIN:
+                soft.append('dangling')
+                why.append(f"кончается предлогом «{T[-1]}»")
+
+        # 8. решение
+        if soft or unexplained:
+            return out('GREY', '; '.join(why[:3]), 0.4)
+        return out('VALID', 'сид найден, хвост понятен: ' + ', '.join(pos), min(0.85 + 0.03 * len(pos), 0.99))
+
+
+    def classify_v01(self, key: str) -> dict:
+        """Решение версии l0_en_0.1 — оставлено для отката, в работе не используется."""
         a = self._parsed.get(key)
         if a is None:
             a = self.parse(key)
@@ -612,11 +774,13 @@ class L0FilterEN:
 
 
 def apply_l0_filter_en(result: Dict[str, Any], seed: str, evidence: Optional[Dict[str, dict]] = None,
-                       forms: Optional[Dict[str, Set[str]]] = None, geo: Optional[GeoNames] = None) -> Dict[str, Any]:
+                       forms: Optional[Dict[str, Set[str]]] = None, geo: Optional[GeoNames] = None,
+                       qualifiers: Optional[Iterable[str]] = None) -> Dict[str, Any]:
     """Английский L0 для списка ключей одного сида. Интерфейс — как у русского apply_l0_filter.
 
-    result["keywords"] — список строк или словарей с полем "query"; evidence — сведения пре-фильтра по ключу
-    ({'band', 'lone', …}); forms — формы слов сида из пре-фильтра (PreFilterEN.FORMS); geo — источник мест.
+    result["keywords"] — список строк или словарей с полем "query"; evidence — сведения по ключу: нужна только
+    доля источников с нашей отдельной буквой ({'lone': …}); forms — формы слов сида (PreFilterEN.FORMS); geo — источник
+    мест; qualifiers — слова-уточнители из меток парсера.
     """
     t0 = time.perf_counter()
     items = result.get("keywords", []) or []
@@ -624,7 +788,7 @@ def apply_l0_filter_en(result: Dict[str, Any], seed: str, evidence: Optional[Dic
     for it in items:
         kw = (it if isinstance(it, str) else it.get("query", "")).strip().lower()
         keys.append(' '.join(kw.split()))
-    flt = L0FilterEN(seed, forms=forms, geo=geo, keys_for_forms=keys)
+    flt = L0FilterEN(seed, forms=forms, geo=geo, keys_for_forms=keys, qualifiers=qualifiers)
     flt.prepare([k for k in keys if k], evidence)
     valid, grey, trash, trace = [], [], [], []
     for it, k in zip(items, keys):

@@ -52,7 +52,7 @@ L0FilterEN, GeoNames, L0_EN_BUILD, lone_letter_share = _l0.L0FilterEN, _l0.GeoNa
 from parser.prefilter_input_en import breakage_info, load_records, INPUT_EN_BUILD   # noqa: E402
 from parser.prefilter_run_en import RUNS_ENV, run_file                               # noqa: E402
 
-L0_RUN_EN_BUILD = "l0_run_en_0.1"
+L0_RUN_EN_BUILD = "l0_run_en_0.2"
 _GAPS = ('uk', 'usa', 'uae', 'england', 'scotland', 'wales', 'northern ireland')   # чего нет в geonamescache
 
 
@@ -137,6 +137,19 @@ def make_geo(mode: str, keys):
     return geo_from_geonamescache()
 
 
+def parser_qualifiers() -> set:
+    """Слова-уточнители сида (price, cost, reviews …) — из меток парсера: блок «D» (метки fin_*) карты суффикса.
+    Своего списка у фильтра нет: что парсер считает словом намерения, то L0 считает необязательным в сиде."""
+    gen = _load('suffix_generator_en', os.path.join('parser', 'suffix_generator_en.py'))
+    out = set()
+    for item in gen.SUFFIXES_EN.get('D', []):
+        if str(item.get('label', '')).startswith('fin_'):
+            w = str(item.get('val', '')).replace('*', '').strip().lower()
+            if w and ' ' not in w:
+                out.add(w)
+    return out
+
+
 def evidence_from_prefilter(R: dict, seed: str) -> dict:
     """Что L0 берёт у пре-фильтра по каждому ключу, оставшемуся в работе (живому или спорному)."""
     sw = seed.lower().split()
@@ -144,6 +157,7 @@ def evidence_from_prefilter(R: dict, seed: str) -> dict:
     for k, x in R.items():
         if x['action'] or x['band'] == 'синтетика':
             continue
+        # band, f, mech — только для справки в итоговом файле: решение L0 (с версии 0.2) их не использует
         e = {'band': x['band'], 'f': x.get('f'), 'mech': x.get('mech'), 'parsers': len(x['parsers']),
              'sources': len(x['queries']), 'note': x.get('note') or ''}
         if any(len(t) == 1 and t.isalpha() for t in k.split()):
@@ -184,6 +198,7 @@ def main(argv=None) -> int:
     R = F.run(records)
     ev = evidence_from_prefilter(R, a.seed)
     t1 = time.time()
+    quals = parser_qualifiers()
     modes = [m.strip() for m in a.geo.split(',') if m.strip()]
     for m in modes:
         if m not in ('auto', 'geobase', 'geonamescache', 'none'):
@@ -193,12 +208,13 @@ def main(argv=None) -> int:
         'seed': a.seed, 'runs': [r[0] for r in runs], 'python': sys.version.split()[0],
         'keys_parsed': len(R), 'keys_after_prefilter': len(ev),
         'prefilter_bands': dict(collections.Counter(e['band'] for e in ev.values())),
+        'qualifiers_from_parser': sorted(quals),
         'seconds_prefilter': round(t1 - t0, 1), 'by_geo': {},
     }
     for m in modes:                                        # несколько источников мест за один проход по прогонам
         t2 = time.time()
         geo, geo_info = make_geo(m, list(ev))
-        flt = L0FilterEN(a.seed, forms=F.FORMS, geo=geo)
+        flt = L0FilterEN(a.seed, forms=F.FORMS, geo=geo, qualifiers=quals)
         flt.prepare(list(ev), ev)
         res = {k: flt.classify(k) for k in ev}
         lab = collections.Counter(r['label'] for r in res.values())

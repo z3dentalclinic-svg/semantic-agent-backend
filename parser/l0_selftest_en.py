@@ -4,7 +4,8 @@ l0_selftest_en.py — самопроверка английского L0 на и
   python -m parser.l0_selftest_en
 
 Каждый случай: сид, набор ключей со сведениями пре-фильтра и ожидаемый вердикт (и сигнал, если важен).
-Ключи здесь — учебные примеры из разбора 14.12.2026, настоящих прогонов в файле нет.
+Ключи здесь — учебные примеры из разбора 14.12.2026 и разметки Andrew 20.12.2026, настоящих прогонов в файле нет.
+Полоса пре-фильтра (живой / спорный) в случаях оставлена, чтобы было видно: на решение L0 она больше не влияет.
 """
 import importlib.util
 import os
@@ -31,6 +32,7 @@ GEO = l0.GeoNames({'portland': 650000, 'hoi an': 120000, 'dublin': 1024027, 'cor
                    'medan': 1750971, 'cavan': 11741, 'uk': 3000000, 'rosemont': 22681, 'dublin airport': 20000},
                   codes={'or', 'tx', 'ie', 'nz', 'pk'})
 L, D = 'живой', 'спорный'
+QUAL = {'buy', 'price', 'cost', 'reviews', 'review', 'comparison', 'specs', 'alternatives', 'forum', 'problems'}   # как в метках парсера fin_*
 
 
 def case(seed, rows):
@@ -41,7 +43,7 @@ def case(seed, rows):
         if lone is not None:
             e['lone'] = lone
         ev[k] = e
-    f = l0.L0FilterEN(seed, geo=GEO, keys_for_forms=list(ev))
+    f = l0.L0FilterEN(seed, geo=GEO, keys_for_forms=list(ev), qualifiers=QUAL)
     f.prepare(list(ev), ev)
     bad = []
     for k, band, mech, lone, lab, sig in rows:
@@ -69,18 +71,18 @@ CASES = [
         ("iphone repair q", L, 'A', 0.6, 'GREY', ''),                           # буква без опоры
         ("https support apple com iphone repair", L, 'A', None, 'TRASH', '-tech_garbage'),
         ("riparazione iphone palermo fast repair recensioni", L, 'A', None, 'TRASH', '-wrong_language'),
-        ("how to prepare.my iphone for.repair", L, 'A', None, 'TRASH', '-glued'),
+        ("how to prepare.my iphone for.repair", L, 'A', None, 'VALID', ''),      # точка между словами — не мусор
         ("iphone/ipad repair dublin", L, 'A', None, 'GREY', ''),                # косая черта — не склейка (а сид тут не найден)
         ("iphone repair hiking/running case", L, 'A', None, 'VALID', ''),
         ("ulasan iphone repair medan", L, 'A', None, 'GREY', '-foreign_word'),
         ("phone repair kildare", L, 'A', None, 'GREY', ''),
         ("iphone screen replacement", L, 'A', None, 'GREY', ''),
-        ("iphone repair rosemont", D, 'B', None, 'GREY', '-tail_built'),             # понятный хвост, но достроен Google
+        ("iphone repair rosemont", D, 'B', None, 'VALID', 'geo'),               # спорный по пре-фильтру — L0 это не учитывает
         ("iphone battery repair", L, 'A', None, 'VALID', ''),
         ("iphone battery repair cost", L, 'A', None, 'VALID', ''),
         ("cheap iphone battery repair", L, 'A', None, 'VALID', ''),
-        ("iphone battery repair dublin", D, 'A', None, 'VALID', 'support'),     # спорный, но слово с опорой
-        ("iphone 11 digitizer repair", D, 'A', None, 'GREY', ''),               # спорный, слово без опоры
+        ("iphone battery repair dublin", D, 'A', None, 'VALID', 'support'),
+        ("iphone 11 digitizer repair", D, 'A', None, 'VALID', ''),
         ("iphone won t charge repair", L, 'A', 1.0, 'VALID', 'func'),           # потерянный апостроф
         ("iphone repair motherboard", L, 'A', None, 'VALID', 'word'),
         ("ubreakifix iphone repair", L, 'A', None, 'VALID', 'name'),
@@ -89,7 +91,7 @@ CASES = [
         ("t mobile tyre fitting near me", L, 'A', 0.9998, 'TRASH', '-glue'),
         ("mobile tyre fitters near me", L, 'A', None, 'VALID', ''),
         ("mobile tire fitting dublin", L, 'A', None, 'VALID', 'geo'),
-        ("mobile.tyre fitting near me", L, 'A', None, 'TRASH', '-glued'),
+        ("mobile.tyre fitting near me", L, 'A', None, 'VALID', 'exact_seed'),
         ("mobile tyre repair cavan", L, 'A', None, 'GREY', ''),
         ("3 mobile stores ireland", L, 'A', None, 'GREY', ''),
     ]),
@@ -99,7 +101,8 @@ CASES = [
         ("rtx 3060 ti price in pakistan", L, 'A', None, 'VALID', ''),
         ("rtx 3060 vs rtx 3060 ti price", L, 'A', None, 'VALID', ''),
         ("3060 ti price", L, 'A', None, 'VALID', ''),                           # число модели есть — приставка rtx не обязательна
-        ("how much is rtx 3060", L, 'A', None, 'GREY', ''),
+        ("how much is rtx 3060", L, 'A', None, 'VALID', ''),                    # «price» — уточнитель, в ключе может отсутствовать
+        ("rtx series price", L, 'A', None, 'GREY', ''),                         # нет самой модели
     ]),
     ("epson et 2850 driver download", [
         ("epson et2850 driver download", L, 'A', None, 'VALID', ''),
@@ -128,29 +131,42 @@ CASES = [
         ("boiler replacement cost", L, 'A', None, 'VALID', ''),
         ("how much does it cost to replace boiler", L, 'A', None, 'VALID', 'exact_seed'),
         ("how much does it cost to remove a boiler", L, 'A', None, 'GREY', ''),
+        ("how much to replace a gas boiler ireland", L, 'A', None, 'VALID', 'geo'),   # без «cost»
     ]),
     ("what is a heat pump", [
-        ("what is a heat pump or heat pump", D, 'B', None, 'GREY', '-tail_built'),   # спорный, достроен Google
         ("why is a heat pump called a heat pump", L, 'A', None, 'VALID', ''),         # сид дважды — настоящий вопрос
         ("i heat pump", D, 'A', 1.0, 'GREY', ''),
         ("heat pump grants ireland", L, 'A', None, 'VALID', 'geo'),
     ]),
     ("solicitors london", [
-        ("solicitors for no", L, 'E', None, 'TRASH', '-fragment'),
-        ("o connor solicitors cork", L, 'A', 1.0, 'VALID', 'pair'),
-        ("o connor solicitors reviews", L, 'A', 0.0, 'VALID', 'pair'),
-        ("michael o connor solicitors", L, 'A', 0.0, 'VALID', 'pair'),
-        ("r & b solicitors", L, 'E', 0.9866, 'GREY', ''),
+        ("solicitors london for no", L, 'E', None, 'TRASH', '-fragment'),
+        ("o connor solicitors london", L, 'A', 1.0, 'VALID', 'pair'),
+        ("o connor solicitors london reviews", L, 'A', 0.0, 'VALID', 'pair'),
+        ("michael o connor solicitors london", L, 'A', 0.0, 'VALID', 'pair'),
+        ("r & b solicitors london", L, 'E', 0.9866, 'GREY', ''),                # буквы без опоры
         ("lawyer london 24 hours", L, 'A', None, 'GREY', ''),
-        ("solicitors dublin", L, 'A', None, 'VALID', 'geo'),                    # гео сида не обязательно
+        ("solicitors dublin", L, 'A', None, 'GREY', ''),                        # место из сида обязательно
+        ("roe solicitors dublin", L, 'A', None, 'GREY', ''),
+        ("immigration solicitors in london", L, 'A', None, 'VALID', ''),
     ]),
     ("is it worth getting solar panels", [
-        ("is it worth getting solar panels on my.roof", L, 'A', None, 'TRASH', '-glued'),
-        ("is it worth getting a solar panel", L, 'A', 1.0, 'VALID', ''),        # Google сам поменял panels → panel
+        ("is it worth getting solar panels on my.roof", L, 'A', None, 'VALID', ''),
+        ("is it worth getting a solar panel", L, 'A', 0.5, 'VALID', ''),        # «a» пишет и сам Google
         ("are solar panels worth it", L, 'A', None, 'GREY', ''),
+    ]),
+    ("import car from uk", [
+        ("importing a car from ireland to uk", L, 'A', None, 'TRASH', '-geo_direction'),   # направление обратное
+        ("import car from uk to ireland", L, 'A', None, 'VALID', 'geo'),
+        ("import car to ireland from uk", L, 'A', None, 'VALID', 'geo'),
+        ("uk car import", L, 'A', None, 'VALID', 'exact_seed'),
+        ("import a car from the uk", L, 'A', None, 'VALID', ''),
+        ("import car from england to ireland", L, 'A', None, 'GREY', ''),        # «uk» в ключе нет
+        ("meat from ireland to uk", L, 'A', None, 'GREY', ''),
     ]),
     ("can you take ibuprofen", [
         ("can i take ibuprofen", L, 'A', 1.0, 'VALID', ''),
+        ("can i take ibuprofen with food", L, 'A', 1.0, 'VALID', ''),
+        ("how often can i take ibuprofen", L, 'A', 1.0, 'VALID', ''),
         ("can you take i ibuprofen", L, 'A', 1.0, 'TRASH', '-glue'),
         ("can you take ibuprofen on an", L, 'A', None, 'TRASH', '-fragment'),
         ("why shouldn t you take ibuprofen", L, 'A', 1.0, 'VALID', ''),
