@@ -6,6 +6,9 @@
 # Запуск: Actions → Server task → ops/regtest_replay.sh (на VPS от root).
 set -euo pipefail
 D=/var/data/regtest
+# Только эти задания (id через пробел; пусто — все 290). Решение Andrew 20.12: сначала проблемные сиды, потом один
+# полный прогон на регрессии.
+ONLY="am-L01 am-L09 az-L00 by-L02 by-L09 ee-L09 ge-L00 ge-L09 kg-L08 kg-L09 kz-C01 kz-L00 kz-L05 kz-L09 lt-L06 lt-L09 lv-L07 lv-L09 md-L09 ru-L00 ru-L06 ru-L08 ru-L09 tj-L00 tm-L03 uz-L08 uz-L09"
 if systemctl is-active --quiet regtest-replay; then echo "повтор уже идёт"; exit 0; fi
 if systemctl is-active --quiet regtest-rs5; then echo "идёт полный прогон rs5 — повтор не запускаю"; exit 0; fi
 install -d -o fgs -g fgs -m 750 "$D"
@@ -236,6 +239,9 @@ def write_json(path, obj):
 def main():
     os.makedirs(OUT, exist_ok=True)
     jobs = [j for j in json.load(open(os.path.join(BASE_DIR, "jobs_all.json"), encoding="utf-8")) if not j.get("relevant")]
+    _only = set(os.environ.get("REPLAY_ONLY", "").split())
+    if _only:   # только проблемные сиды (решение Andrew 20.12)
+        jobs = [j for j in jobs if j["id"] in _only]
     db = sqlite3.connect("file:" + os.environ.get("REGTEST_CABINET", "/var/data/cabinet.sqlite") + "?mode=ro", uri=True, timeout=30)
 
     def op_path(rid, op):
@@ -306,7 +312,8 @@ TAG="rp$N"
 install -d -o fgs -g fgs -m 750 "$D/$TAG"
 systemd-run --unit=regtest-replay --collect -p User=fgs -p Group=fgs -p EnvironmentFile=/opt/fgs/.env \
   -p StandardOutput=append:$D/$TAG/replay.out -p StandardError=append:$D/$TAG/replay.out \
+  -E REPLAY_ONLY="$ONLY" \
   /opt/fgs/venv/bin/python -u "$D/replay.py" "$TAG"
 sleep 3
-echo "повтор $TAG запущен; DEPLOYED $(cut -c1-12 /opt/fgs/DEPLOYED 2>/dev/null)"
+echo "повтор $TAG запущен; DEPLOYED $(cut -c1-12 /opt/fgs/DEPLOYED 2>/dev/null); заданий: ${ONLY:+$(echo $ONLY | wc -w) (выборка)}${ONLY:-все}"
 systemctl is-active regtest-replay || true
