@@ -1,0 +1,195 @@
+"""
+Сверка моделей и текстов инструкции для английского L2.5 (filters/l2_5_filter_en.py).
+
+Платные вызовы Gemini. Ничего не удаляет и не меняет: читает готовые результаты цепочки
+(out/l2-<сид>-mixed/result.jsonl.gz), берёт из них выборку ПРИНЯТЫХ ключей и отдаёт её модели
+в нескольких вариантах. Итог — только на экран и в отдельный закрытый файл; результаты цепочки не трогает.
+
+Что сверяется (один и тот же набор ключей, пачки по 20 в 4 потока, размышление low):
+    A   gemini-3.1-flash-lite, русский исходник инструкции
+    B   gemini-3.1-flash-lite, английский перевод
+    C   gemini-3.5-flash-lite, русский исходник
+    D   gemini-3.5-flash-lite, английский перевод
+    B2  повтор B   — сколько вердиктов меняется между двумя одинаковыми прогонами
+    D2  повтор D
+    Bs  B с ответом по схеме
+    Ds  D с ответом по схеме
+
+Выборка по каждому сиду: ключи из списка --want (отпечатки размеченных ключей; сами ключи в репозиторий
+не кладутся) плюс --per-seed ключей, выбранных по отпечатку (одни и те же при каждом запуске).
+
+На экран — только числа, отпечатки и строки вердиктов (1 / 0 / e — вердикта нет) в порядке ключей по
+алфавиту; ключи не печатаются. Ключ Gemini берётся из окружения (GEMINI_API_KEY) и нигде не печатается.
+
+Запуск на сервере: ops/l25_en_cmp.sh. Проверка без сети: --dry (печатает только состав выборки).
+"""
+import argparse
+import gzip
+import hashlib
+import importlib.util
+import json
+import os
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+L25_CMP_EN_BUILD = "l25_cmp_en_0.1"
+
+SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
+         "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
+         "samsung galaxy s21 screen repair", "car hire no deposit", "best women's running shoes",
+         "solicitors london", "mobile tyre fitting near me", "iphone repair"]
+
+M31, M35 = "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"
+RUNS = [  # имя, модель, язык инструкции, ответ по схеме
+    ("A", M31, "ru", False), ("B", M31, "en", False), ("C", M35, "ru", False), ("D", M35, "en", False),
+    ("B2", M31, "en", False), ("D2", M35, "en", False), ("Bs", M31, "en", True), ("Ds", M35, "en", True),
+]
+
+
+def _load(name: str, relpath: str):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, relpath))
+    m = importlib.util.module_from_spec(spec)
+    sys.modules[name] = m
+    spec.loader.exec_module(m)
+    return m
+
+
+def slug_of(seed: str) -> str:
+    return ''.join(ch if (ch.isascii() and (ch.islower() or ch.isdigit())) else '-' for ch in seed)[:40]
+
+
+def h12(kind: str, seed: str, key: str) -> str:
+    return hashlib.sha256(f"{kind}|{seed}|{key}".encode('utf-8')).hexdigest()[:12]
+
+
+def select(valid, seed: str, want: set, per_seed: int):
+    """Выборка принятых ключей сида: размеченные (по отпечаткам) + per_seed остальных с наименьшим отпечатком."""
+    marked = [k for k in valid if h12('l25', seed, k) in want]
+    rest = sorted((k for k in valid if h12('l25', seed, k) not in want), key=lambda k: h12('l25s', seed, k))[:per_seed]
+    return sorted(set(marked) | set(rest)), len(marked)
+
+
+def config_for(l25, model: str, lang: str, schema: bool, key: str):
+    pin, pout = l25.PRICES[model]
+    return l25.L2_5ConfigEN(
+        api_key=key, model=model, price_in=pin, price_out=pout, use_schema=schema, prompt_lang=lang,
+        system_prompt=l25.SYSTEM_PROMPT_RU if lang == 'ru' else l25.SYSTEM_PROMPT_EN,
+        region=l25.REGION_RU if lang == 'ru' else l25.REGION_EN,
+        language=l25.LANGUAGE_RU if lang == 'ru' else l25.LANGUAGE_EN,
+        max_retries=2, timeout=90)
+
+
+def pct(xs, p):
+    if not xs:
+        return 0.0
+    xs = sorted(xs)
+    return xs[min(len(xs) - 1, int(round(p * (len(xs) - 1))))]
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description='Сверка моделей для английского L2.5')
+    ap.add_argument('--out-base', required=True, help='папка с результатами цепочки (в ней l2-<сид>-mixed)')
+    ap.add_argument('--want', default=None, help='файл с отпечатками размеченных ключей')
+    ap.add_argument('--per-seed', type=int, default=25)
+    ap.add_argument('--save', default=None, help='куда сохранить закрытый файл с ключами и вердиктами')
+    ap.add_argument('--only', default='', help='имена вариантов через запятую (по умолчанию все)')
+    ap.add_argument('--dry', action='store_true', help='без сети: только состав выборки')
+    a = ap.parse_args(argv)
+
+    l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
+    want = set(json.load(open(os.path.join(ROOT, a.want) if not os.path.isabs(a.want) else a.want))['hashes']) if a.want else set()
+    print(f"сверка {L25_CMP_EN_BUILD}, фильтр {l25.L25_EN_BUILD}; отпечатков размеченных ключей: {len(want)}")
+
+    sample = {}
+    for seed in SEEDS:
+        slug = slug_of(seed)
+        path = os.path.join(a.out_base, f"l2-{slug}-mixed", 'result.jsonl.gz')
+        if not os.path.exists(path):
+            print(f"#K {slug} нет файла результатов — сид пропущен")
+            continue
+        valid = []
+        with gzip.open(path, 'rt', encoding='utf-8') as f:
+            for line in f:
+                r = json.loads(line)
+                if r.get('label') == 'VALID':
+                    valid.append(r['keyword'])
+        sel, n_marked = select(valid, seed, want, a.per_seed)
+        sample[seed] = sel
+        salt = hashlib.sha256("\n".join(sel).encode('utf-8')).hexdigest()[:16]
+        print(f"#K {slug} принятых {len(valid)} | в выборке {len(sel)} (размеченных {n_marked}) | {salt}")
+    total = sum(len(v) for v in sample.values())
+    batches = sum((len(v) + 19) // 20 for v in sample.values())
+    print(f"выборка: {total} ключей, {batches} пачек на вариант")
+    if a.dry:
+        return 0
+
+    key = os.environ.get('GEMINI_API_KEY', '').strip()
+    if not key:
+        print("ключ Gemini: в окружении нет — останов")
+        return 2
+    print("ключ Gemini: есть")
+
+    runs = [r for r in RUNS if not a.only or r[0] in a.only.split(',')]
+    # проба: по одному короткому запросу на каждый вид запроса — чтобы не тратить весь прогон на отказ
+    probe_seed = SEEDS[0]
+    probe_keys = sample.get(probe_seed, [])[:3] or ["rtx 3060 price"]
+    ok_shapes = {}
+    for model, schema in sorted({(r[1], r[3]) for r in runs}):
+        cfg = config_for(l25, model, 'en', schema, key)
+        cfg.max_retries = 0
+        labels, st = l25._run(probe_keys, probe_seed, cfg)
+        good = st['failed_batches'] == 0 and all(x is not None for x in labels)
+        if not good and schema and getattr(l25, 'SCHEMA_BOUNDS', None):
+            l25.SCHEMA_BOUNDS = False                      # схема без границ длины массива
+            labels, st = l25._run(probe_keys, probe_seed, cfg)
+            good = st['failed_batches'] == 0 and all(x is not None for x in labels)
+            print(f"проба {model} схема: повтор без границ длины — {'ок' if good else 'отказ'}")
+        ok_shapes[(model, schema)] = good
+        print(f"проба {model}{' схема' if schema else ''}: {'ок' if good else 'отказ'} | {st['batch_times']} с | ошибки: {st['errors']}")
+
+    saved = {'build': L25_CMP_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'sample': sample, 'runs': {}}
+    for name, model, lang, schema in runs:
+        if not ok_shapes.get((model, schema)):
+            print(f"#S {name} пропущен: проба не прошла")
+            continue
+        tot = {'prompt_tokens': 0, 'output_tokens': 0, 'thinking_tokens': 0, 'cost_usd': 0.0, 'wall_time_sec': 0.0,
+               'batches': 0, 'failed_batches': 0}
+        times, errors, per_seed = [], set(), {}
+        t0 = time.time()
+        for seed, keys in sample.items():
+            labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key))
+            line = ''.join('e' if x is None else str(x) for x in labels)
+            per_seed[seed] = line
+            slug = slug_of(seed)
+            for i in range(0, len(line), 240):
+                print(f"#R {name} {slug} {line[i:i + 240]}")
+            for k in tot:
+                tot[k] += st[k]
+            times += st['batch_times']
+            errors |= set(st['errors'])
+        n = sum(len(v) for v in per_seed.values())
+        zeros = sum(v.count('0') for v in per_seed.values())
+        none = sum(v.count('e') for v in per_seed.values())
+        out = {'model': model, 'text': lang, 'schema': schema, 'keys': n, 'cut': zeros, 'no_verdict': none,
+               'prompt_tokens': tot['prompt_tokens'], 'output_tokens': tot['output_tokens'],
+               'thinking_tokens': tot['thinking_tokens'], 'cost_usd': round(tot['cost_usd'], 5),
+               'cost_per_1000_keys_usd': round(tot['cost_usd'] / n * 1000, 5) if n else 0,
+               'wall_sec': round(tot['wall_time_sec'], 1), 'keys_per_sec': round(n / tot['wall_time_sec'], 1) if tot['wall_time_sec'] else 0,
+               'batch_sec_median': round(pct(times, 0.5), 2), 'batch_sec_p90': round(pct(times, 0.9), 2),
+               'batches': tot['batches'], 'failed_batches': tot['failed_batches'], 'errors': sorted(errors)[:3],
+               'elapsed_sec': round(time.time() - t0, 1)}
+        print(f"#S {name} {json.dumps(out, ensure_ascii=False)}")
+        saved['runs'][name] = {'stats': out, 'labels': per_seed}
+
+    if a.save:
+        os.makedirs(a.save, exist_ok=True)
+        p = os.path.join(a.save, time.strftime('l25cmp-%Y%m%d-%H%M%S.json.gz'))
+        with gzip.open(p, 'wt', encoding='utf-8') as f:
+            json.dump(saved, f, ensure_ascii=False)
+        print(f"закрытый файл с ключами и вердиктами: {p}")
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
