@@ -52,7 +52,8 @@ L0FilterEN, GeoNames, L0_EN_BUILD, lone_letter_share = _l0.L0FilterEN, _l0.GeoNa
 from parser.prefilter_input_en import breakage_info, load_records, INPUT_EN_BUILD   # noqa: E402
 from parser.prefilter_run_en import RUNS_ENV, run_file                               # noqa: E402
 
-L0_RUN_EN_BUILD = "l0_run_en_0.2"
+# L0_RUN_EN_BUILD = "l0_run_en_0.2"
+L0_RUN_EN_BUILD = "l0_run_en_0.3"   # 20.12.2026: режим мест mixed (места — geonamescache, страны — общая гео-база)
 _GAPS = ('uk', 'usa', 'uae', 'england', 'scotland', 'wales', 'northern ireland')   # чего нет в geonamescache
 
 
@@ -134,9 +135,26 @@ def geo_from_geobase(keys):
                                      'meta': {k: v for k, v in gb.meta().items() if k in ('build', 'built', 'version')}}
 
 
+def geo_mixed(keys):
+    """Места для L0 — из geonamescache (на нём L0 выверен по разметке Andrew), страны мест для L1.5 — из общей
+    гео-базы проекта. Замер 20.12.2026 на сервере: если и названия для L0 брать из общей базы, L0 принимает за места
+    слова других языков (biaya, berapa, innenstadt — так называются мелкие посёлки) и инициалы фирм (lt, pj, va —
+    коды стран и регионов), а L1.5 режет такие ключи как «место в другой стране»."""
+    geo, info = geo_from_geonamescache()
+    gb_geo, gb_info = geo_from_geobase(keys)
+    geo.countries = gb_geo.countries
+    return geo, {'source': 'mixed', 'names': info['names'], 'codes': info['codes'], 'countries': gb_info.get('countries'),
+                 'asked': gb_info.get('asked'), 'meta': gb_info.get('meta')}
+
+
 def make_geo(mode: str, keys):
     if mode == 'none':
         return None, {'source': 'none'}
+    if mode == 'mixed':                                    # места — geonamescache, страны мест — общая гео-база
+        gb = _load('geobase', os.path.join('geo', 'geobase.py'))
+        if not gb.enabled():
+            raise SystemExit('общая гео-база на этой машине недоступна (GEOBASE_PATH)')
+        return geo_mixed(keys)
     if mode in ('auto', 'geobase'):
         try:
             gb = _load('geobase', os.path.join('geo', 'geobase.py'))
@@ -216,8 +234,8 @@ def main(argv=None) -> int:
     quals = parser_qualifiers()
     modes = [m.strip() for m in a.geo.split(',') if m.strip()]
     for m in modes:
-        if m not in ('auto', 'geobase', 'geonamescache', 'none'):
-            raise SystemExit(f'--geo {m}: нужно auto, geobase, geonamescache или none')
+        if m not in ('auto', 'geobase', 'geonamescache', 'mixed', 'none'):
+            raise SystemExit(f'--geo {m}: нужно auto, geobase, geonamescache, mixed или none')
     summary = {
         'build': L0_EN_BUILD, 'prefilter_build': PREFILTER_EN_BUILD, 'input_build': INPUT_EN_BUILD, 'run_build': L0_RUN_EN_BUILD,
         'seed': a.seed, 'runs': [r[0] for r in runs], 'python': sys.version.split()[0],

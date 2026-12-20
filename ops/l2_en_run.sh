@@ -10,7 +10,7 @@ BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python      # интерпретатор сервиса: в нём есть библиотека векторов; используем только на чтение
 NEED_MB=2000
 ONLY="iphone repair|solicitors london"   # какие сиды гнать: список через «|»; пусто — все 13
-GEOS="geonamescache geobase"             # источники мест: первый — для сверки с локальным расчётом, второй — рабочий
+GEOS="mixed"                             # источник мест: mixed — места из geonamescache (как в выверенном L0), страны мест из общей гео-базы
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }

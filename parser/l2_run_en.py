@@ -5,10 +5,11 @@ l2_run_en.py — запуск английской цепочки «пре-фи�
 пре-фильтр, L0, L1.5 (модель векторов сервиса — только на чтение) и L2 и пишет итог в свою папку.
 
 Запуск (из корня проекта):
-  python -m parser.l2_run_en --seed "iphone repair" --run suffix=… --run prefix=… --geo geobase --out /папка/итога
+  python -m parser.l2_run_en --seed "iphone repair" --run suffix=… --run prefix=… --geo mixed --out /папка/итога
 
   --run ПАРСЕР=ПРОГОН   как в parser.l0_run_en;
-  --geo geobase|geonamescache|auto|none   откуда брать названия мест (как в parser.l0_run_en);
+  --geo mixed|geobase|geonamescache|none  откуда брать места: mixed (по умолчанию) — названия мест для L0 из
+                        geonamescache, страны мест для L1.5 из общей гео-базы проекта; остальное — как в parser.l0_run_en;
   --out ПАПКА           куда писать result.jsonl.gz (по строке на ключ) и summary.json (только числа);
   --codes               напечатать решение по каждому ключу одной буквой, в порядке сортировки ключей
                         (сами ключи не печатаются; расшифровать можно, только имея тот же список ключей).
@@ -108,7 +109,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description='Английская цепочка «пре-фильтр → L0 → L1.5 → L2» на готовых прогонах парсеров')
     ap.add_argument('--seed', required=True)
     ap.add_argument('--run', action='append', required=True, metavar='ПАРСЕР=ПРОГОН')
-    ap.add_argument('--geo', default='geobase')
+    ap.add_argument('--geo', default='mixed')
     ap.add_argument('--out', default=None)
     ap.add_argument('--codes', action='store_true')
     a = ap.parse_args(argv)
