@@ -86,7 +86,7 @@ LOCATIVE = frozenset({'in', 'near', 'around'})             # предлоги м
 PLACE_R_MIN, PLACE_R_MAX = 15.0, 40.0                      # км: что считать «в том же месте» (Лондон — 35 км, город на 100 тыс. — 15)
 PLACE_POP_NEAR = 1000      # место, которое идёт в счёт: от стольких жителей
 PLACE_POP_FAR = GEO_MIN_POP   # без предлога места и не редкое слово: только от 50 тыс. жителей (фамилии: kennedy, moore)
-PLACE_CC_SHARE = 0.05      # «страна сбора»: на неё приходится от 5% названий, стоящих в сборе после предлога места
+PLACE_CC_SHARE = 0.20      # «страна сбора»: на неё приходится от 20% названий, стоящих в сборе после предлога места (при 5% в сбор про Лондон попадали США: fairview, smithfield — районы Дублина с тёзками в США)
 TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
