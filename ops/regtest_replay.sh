@@ -8,7 +8,7 @@ set -euo pipefail
 D=/var/data/regtest
 # Только эти задания (id через пробел; пусто — все 290). Решение Andrew 20.12: сначала проблемные сиды, потом один
 # полный прогон на регрессии.
-ONLY="am-C00 am-C05 am-C08 az-C00 az-C05 az-C08 by-C00 by-C05 by-C08 ee-C00 ee-C05 ee-C08 ge-C00 ge-C05 ge-C08 kg-C00 kg-C05 kg-C08 kz-C00 kz-C05 kz-C08 lt-C00 lt-C05 lt-C08 lv-C00 lv-C05 lv-C08 md-C00 md-C05 md-C08 ru-C00 ru-C05 ru-C08 tj-C00 tj-C05 tj-C08 tm-C00 tm-C05 tm-C08 ua-C00 ua-C05 ua-C08 uz-C00 uz-C05 uz-C08 by-C04"
+ONLY="am-C00 am-C05 am-C06 am-C08 az-C00 az-C05 az-C06 az-C08 by-C00 by-C05 by-C06 by-C08 ee-C00 ee-C05 ee-C06 ee-C08 ge-C00 ge-C05 ge-C06 ge-C08 kg-C00 kg-C05 kg-C06 kg-C08 kz-C00 kz-C05 kz-C06 kz-C08 lt-C00 lt-C05 lt-C06 lt-C08 lv-C00 lv-C05 lv-C06 lv-C08 md-C00 md-C05 md-C06 md-C08 ru-C00 ru-C05 ru-C06 ru-C08 tj-C00 tj-C05 tj-C06 tj-C08 tm-C00 tm-C05 tm-C06 tm-C08 ua-C00 ua-C05 ua-C06 ua-C08 uz-C00 uz-C05 uz-C06 uz-C08 by-C04"
 # Цепочка фильтров вручную (например «all» — с geo_exist и L3, это платно); пусто — бесплатная детерминированная
 # часть. С цепочкой вручную метка повтора — rlN, а не rpN (сравнение rp* её не видит).
 FILTERS_OVERRIDE="pre,geo,nogeoexist,bpf,l0,l15v2"
