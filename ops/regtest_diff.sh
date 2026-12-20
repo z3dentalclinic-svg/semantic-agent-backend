@@ -126,7 +126,7 @@ for i in range(0, len(p64), 3000):
 print("ENC-END")
 PY_EOF
 # Пара повторов вручную (например «rp11 rp13»); пусто — два последних завершённых
-PAIR=""
+PAIR="rp18 rp19"
 TAGS=$(for t in $(ls -d $D/rp* 2>/dev/null | sed 's#.*/##' | sort -V); do
   grep -q '"state": "finished"' "$D/$t/_status.json" 2>/dev/null && echo "$t"; done | tail -2 | tr '\n' ' ')
 [ -n "$PAIR" ] && TAGS="$PAIR"
