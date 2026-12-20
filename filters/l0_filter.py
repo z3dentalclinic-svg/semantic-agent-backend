@@ -555,6 +555,22 @@ def apply_l0_filter(
     # Cross-niche защита: для сидов из 2 слов, сидов с PREP между словами,
     # сидов с ADJF/INFN перед последним словом — правило НЕ срабатывает.
     _skip_last_eligible = _check_last_word_skip_eligible(seed_ctx)
+    # П8 (20.12, решение Andrew): слова сида, которые — города («алматы» в «доставка цветов алматы»). Ключ
+    # с этим городом в разговорном написании («цветы в алмате с доставкой») L0 искал без города и отдавал в GREY,
+    # а там его резал L1.5. Откат: P8_OFF=1.
+    _p8_city_words = []
+    try:
+        from ._geo_context import p8_on as _p8_on, p8_variant_of as _p8_variant_of
+        from .function_detectors import _CITY_NORMALIZE as _p8_cn
+        from .shared_morph import morph as _p8_m
+        if _p8_on() and _p8_cn:
+            for _sw in seed.lower().split():
+                if ' ' in _sw or '-' in _sw or len(_sw) < 5:
+                    continue
+                if _sw in _p8_cn or _p8_m.parse(_sw)[0].normal_form in _p8_cn:
+                    _p8_city_words.append(_sw)
+    except Exception:  # noqa: BLE001
+        _p8_city_words = []
     if _skip_last_eligible:
         _short_seed = ' '.join(seed_ctx['words'][:-1])
         _short_seed_ctx = build_seed_ctx(_short_seed)
@@ -659,6 +675,16 @@ def apply_l0_filter(
             kw, seed, seed_ctx=seed_ctx,
             geo_db=geo_db, target_country=target_country,
         )
+        # П8: сид не найден, но в ключе город сида в другом написании («в алмате») — ищем сид в ключе, где это
+        # слово заменено словом сида; хвост — то, что останется от ключа
+        if tail is None and _p8_city_words:
+            _p8_ws = kw.lower().split()
+            _p8_sub = [(_p8_variant_of(_w, _p8_city_words, _p8_m, geo_db or {}) or _w) for _w in _p8_ws]
+            if _p8_sub != _p8_ws:
+                tail = extract_tail(
+                    " ".join(_p8_sub), seed, seed_ctx=seed_ctx,
+                    geo_db=geo_db, target_country=target_country,
+                )
         _t_extract_primary += time.perf_counter() - _t_primary_start
 
         # Fallback: если основной extract не нашёл seed и критерий eligibility

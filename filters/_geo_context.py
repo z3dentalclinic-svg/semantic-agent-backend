@@ -428,3 +428,43 @@ def batch_fixd_dir(keywords, morph) -> bool:
         return acc >= FIXD_DIR_MIN and acc >= FIXD_DIR_SHARE * (acc + loc)
     except Exception:  # noqa: BLE001
         return False
+
+
+# ═══════════════════════════════════════════════════════════════════
+# П8 (20.12, решение Andrew): город сида в разговорном написании («в алмате» при «алматы»)
+# ═══════════════════════════════════════════════════════════════════
+def p8_on() -> bool:
+    return _os.environ.get("P8_OFF", "").strip() != "1"
+
+
+def edit_le1(a: str, b: str) -> bool:
+    """Строки отличаются не больше чем на одну букву (замена, вставка или удаление)."""
+    if a == b:
+        return True
+    la, lb = len(a), len(b)
+    if abs(la - lb) > 1:
+        return False
+    if la == lb:
+        return sum(1 for x, y in zip(a, b) if x != y) == 1
+    if la > lb:
+        a, b, la, lb = b, a, lb, la
+    i = 0
+    while i < la and a[i] == b[i]:
+        i += 1
+    return a[i:] == b[i + 1:]
+
+
+def p8_variant_of(word: str, city_words, morph, places) -> str:
+    """Слово ключа — город сида в другом написании: отличается от слова-города сида одной буквой, и его нет ни
+    в словаре, ни среди мест (places — названия из гео-базы). Возвращает слово сида или ''."""
+    if not p8_on() or not word or len(word) < 5 or not _CYR_RU.search(word) or word in places:
+        return ''
+    try:
+        if morph is not None and morph.word_is_known(word):
+            return ''
+    except Exception:  # noqa: BLE001
+        return ''
+    for cw in city_words or ():
+        if cw and cw != word and len(cw) >= 5 and edit_le1(word, cw):
+            return cw
+    return ''
