@@ -50,6 +50,7 @@ from filters._geo_context import (
     c5_on as _c5_on,
     c5_own2_on as _c5_own2_on,   # С5 19.12: второй свой город при гео сида — в L3
     batch_fixd_dir as _p9_batch_fixd_dir,   # П9 19.12: пакет «куда» — «в баку» направление
+    p8_dictionary_word as _p8_dict_word,     # П8 20.12: обычное слово словаря (не имя человека)
 )
 from typing import Dict, Set, List, Tuple
 
@@ -1239,7 +1240,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         if _w in all_geo_entities or _w in seed_cities:
             return False
         try:
-            if _morph_geox is not None and _morph_geox.word_is_known(_w):
+            # if _morph_geox is not None and _morph_geox.word_is_known(_w):   # до П8 (2)
+            # П8 (2): имя человека не мешает — «алмате» словарь знает только как форму имени «Алмат»
+            if _p8_dict_word(_w, _morph_geox):
                 return False
         except Exception:  # noqa: BLE001
             return False

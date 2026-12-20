@@ -454,13 +454,27 @@ def edit_le1(a: str, b: str) -> bool:
     return a[i:] == b[i + 1:]
 
 
+def p8_dictionary_word(word: str, morph) -> bool:
+    """П8: слово есть в словаре как обычное слово или место. Имя человека не считается: «алмате» словарь знает
+    только как форму имени «Алмат», а в запросах это «в Алмате»."""
+    if morph is None or not morph.word_is_known(word):
+        return False
+    for p in morph.parse(word):
+        t = str(p.tag)
+        if 'Name' in t or 'Surn' in t or 'Patr' in t:
+            continue
+        return True
+    return False
+
+
 def p8_variant_of(word: str, city_words, morph, places) -> str:
     """Слово ключа — город сида в другом написании: отличается от слова-города сида одной буквой, и его нет ни
     в словаре, ни среди мест (places — названия из гео-базы). Возвращает слово сида или ''."""
     if not p8_on() or not word or len(word) < 5 or not _CYR_RU.search(word) or word in places:
         return ''
     try:
-        if morph is not None and morph.word_is_known(word):
+        # if morph is not None and morph.word_is_known(word):   # до П8 (2): «алмате» словарь знает как имя
+        if p8_dictionary_word(word, morph):
             return ''
     except Exception:  # noqa: BLE001
         return ''
