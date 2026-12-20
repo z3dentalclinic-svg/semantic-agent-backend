@@ -579,6 +579,47 @@ def apply_l0_filter(
         _ws = _kw.lower().split()
         _sub = [(_p8_variant_of(_w, _p8_city_words, _p8_m, geo_db or {}) or _w) for _w in _ws]
         return " ".join(_sub) if _sub != _ws else _kw
+
+    # Баг 6 (20.12, Andrew «правим баги»): разговорное написание не только города сида (П8), но и любого своего
+    # города после предлога: «такси аэропорт астана в алмату» — Алматы второй город, а «алмату» L0 не знал и резал
+    # как ошибку грамматики («в» + дательный падеж имени Алмат). Слово после предлога, которого нет ни в словаре,
+    # ни в базе мест, отличается одной буквой от названия своего города из базы L0 (от 15 тыс., те же первые три
+    # буквы) → в хвосте заменяется этим названием, дальше хвост решается как «в алматы» (второй свой город — L3).
+    # Откат: P8_OWN_OFF=1.
+    _p6_own: Dict[str, list] = {}
+    try:
+        import os as _p6_os
+        from ._geo_context import p8_on as _p6_on, p8_variant_of as _p6_variant_of
+        from .shared_morph import morph as _p6_m
+        if (_p6_on() and _p6_os.environ.get("P8_OWN_OFF", "").strip() != "1" and geo_db and target_country):
+            _p6_tc = str(target_country).upper()
+            for _n, _ccs in geo_db.items():
+                if (_ccs and _p6_tc in _ccs and len(_n) >= 5 and ' ' not in _n and '-' not in _n
+                        and re.fullmatch(r'[а-яё]+', _n)):
+                    _p6_own.setdefault(_n[:3], []).append(_n)
+    except Exception:  # noqa: BLE001
+        _p6_own = {}
+    _P6_PREPS = frozenset({"в", "во", "на", "до", "из", "с", "со", "от", "через", "по", "к", "ко", "под", "за", "у"})
+
+    def _p6_tail_sub(_tail: str) -> str:
+        """Баг 6: свой город в разговорном написании после предлога заменяется названием города («в алмату» →
+        «в алматы»). Остальные слова хвоста не трогаются."""
+        if not _p6_own or not _tail:
+            return _tail
+        _ws = _tail.split()
+        _out = list(_ws)
+        for _i in range(1, len(_ws)):
+            if _ws[_i - 1].lower() not in _P6_PREPS:
+                continue
+            _w = _ws[_i].lower()
+            _cands = _p6_own.get(_w[:3])
+            if not _cands:
+                continue
+            _v = _p6_variant_of(_w, _cands, _p6_m, geo_db or {})
+            if _v:
+                _out[_i] = _v
+        return " ".join(_out) if _out != _ws else _tail
+
     if _skip_last_eligible:
         _short_seed = ' '.join(seed_ctx['words'][:-1])
         _short_seed_ctx = build_seed_ctx(_short_seed)
@@ -735,6 +776,9 @@ def apply_l0_filter(
         elif _kw_dt > _slow_kw_top[-1][0]:
             _slow_kw_top[-1] = (_kw_dt, kw)
             _slow_kw_top.sort(reverse=True)
+        # Баг 6: свой город в разговорном написании после предлога («в алмату» → «в алматы»)
+        if tail and _p6_own:
+            tail = _p6_tail_sub(tail)
         _kw_tail_pairs.append((kw_item, kw, tail))
         if tail:
             _all_tail_words.update(tail.lower().split())

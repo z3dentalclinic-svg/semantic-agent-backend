@@ -654,7 +654,13 @@ def _occupied_own_city(name: str, own_cc: Set[str]) -> bool:
         if _gbo.enabled():
             rows = _gbo.lookup([name]).get(name, [])
             own_max = max((x["pop"] for x in rows if x["cc"] in own_cc and x["fclass"] == "P"), default=0)
-            ua_max = max((x["pop"] for x in rows if x["cc"] == "ua" and x["fclass"] in ("P", "A")), default=0)
+            # ua_max = max((x["pop"] for x in rows if x["cc"] == "ua" and x["fclass"] in ("P", "A")), default=0)   # до бага 7 (20.12)
+            # Баг 7 (20.12, Andrew «правим баги»): украинское место, у которого это название только историческое
+            # (флаг 8 базы: переименовано), своё нынешнее место с тем же названием не перебивает. «дзержинск» в BY —
+            # Дзержинск Минской области (29,6 тыс.), а не Торецк (30,9 тыс., бывший Дзержинск). Откат: OCC_HIST_OFF=1.
+            _hist_on = os.environ.get("OCC_HIST_OFF", "").strip() != "1"
+            ua_max = max((x["pop"] for x in rows if x["cc"] == "ua" and x["fclass"] in ("P", "A")
+                          and not (_hist_on and (int(x.get("flags") or 0) & 8))), default=0)
             r = own_max > 0 and own_max > ua_max
     except Exception:  # noqa: BLE001 — нет базы → правило прежнее
         r = False

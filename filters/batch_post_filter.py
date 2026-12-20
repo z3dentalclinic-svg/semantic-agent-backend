@@ -667,6 +667,28 @@ class BatchPostFilter:
         # В остальных случаях - возможный бренд
         return False
 
+    # Баг 8 (20.12, Andrew «правим баги»): тексты причин в отчёте. На решения не влияют. Откат: BPF_REASON_OFF=1.
+    @staticmethod
+    def _reason_off() -> bool:
+        return os.environ.get("BPF_REASON_OFF", "").strip() == "1"
+
+    def _reason_country_word(self, w: str, lemma: str) -> str:
+        """Баг 8: страна в причине — в начальной форме, если она той же страны: «россии» → «россия»
+        (раньше одна страна писалась то «россии», то «россия»)."""
+        if self._reason_off() or not lemma or lemma == w:
+            return w
+        return lemma if self.countries.get(lemma) == self.countries.get(w) else w
+
+    def _reason_district(self, w: str, dist_country: str) -> str:
+        """Баг 8: слово из базы районов, которое само — город от 50 тыс. (тот же порог, что у защиты по населению
+        выше): в причине «город 'X' (страна города)», а не «район 'X'» (было «район 'барнаул' (ru)» — в
+        districts.json есть микрорайон «Барнаул» в Чите; «район 'энгельс' (ua)» вместо города в RU)."""
+        if not self._reason_off():
+            _cc = self.all_cities_global.get(w)
+            if _cc and self.population_cache.get(w, 0) >= 50000:
+                return f"город '{w}' ({_cc})"
+        return f"район '{w}' ({dist_country})"
+
     def _is_brand_like(self, word: str) -> bool:
         """Определяет, может ли слово быть брендом (спорное слово)"""
         word_lower = word.lower()
@@ -1322,14 +1344,16 @@ class BatchPostFilter:
                         # «в германии» (место услуги) и голое «германия» — режем
                         if not _c5_ok(self.countries[w], w, _lemma_w):
                             _p['static'] = time.perf_counter() - _t1
-                            return False, f"страна '{w}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p
+                            # return False, f"страна '{w}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p   # до бага 8
+                            return False, f"страна '{self._reason_country_word(w, _lemma_w)}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p
                     # до С5 шаг 2 (остаётся при C5_OFF=1):
                     # БАГ 3: "в германии" / "из польши" — предложный контекст, не мусор
                     elif w in _words_after_prep:
                         pass  # разрешаем
                     else:
                         _p['static'] = time.perf_counter() - _t1
-                        return False, f"страна '{w}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p
+                        # return False, f"страна '{w}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p   # до бага 8
+                        return False, f"страна '{self._reason_country_word(w, _lemma_w)}' ({self.countries[w]})", f"{self.countries[w]}_countries", _p
 
             if w in self.manual_small_cities:
                 city_country = self.manual_small_cities[w]
@@ -1447,7 +1471,8 @@ class BatchPostFilter:
                 if _c5_ok(dist_country, w, _lemma_w):
                     continue
                 _p['static'] = time.perf_counter() - _t1
-                return False, f"район '{w}' ({dist_country})", "districts", _p
+                # return False, f"район '{w}' ({dist_country})", "districts", _p   # до бага 8
+                return False, self._reason_district(w, dist_country), "districts", _p
 
         _p['static'] = time.perf_counter() - _t1
         _t2 = time.perf_counter()
