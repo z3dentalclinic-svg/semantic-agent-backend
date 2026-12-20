@@ -8,6 +8,8 @@ l15_embed_en.py — замер близости для английского L1
 На экран — только отпечатки (см. parser/l15_probe_en.py) и числа: близость ×1000.
   W слаг отпечаток_слова   c1 … cN cP     — к каждому слову сида по порядку и к сиду целиком
   K слаг отпечаток_ключа   c1 … cN cP     — то же для ключа целиком
+  B слаг отпечаток_пары    c1 … cN cP     — то же для пары соседних слов
+Цели (c1 … cN) перечислены в строке #S: слова сида, затем пары его соседних слов.
 
   <python сервиса> parser/l15_embed_en.py СПИСОК.json ПАПКА_КЕША [потоков] [e5|minilm]
 
@@ -21,7 +23,7 @@ import time
 
 import numpy as np
 
-L15_EMBED_EN_BUILD = "l15_embed_en_0.2"
+L15_EMBED_EN_BUILD = "l15_embed_en_0.3"
 MODEL = "morgendigital/multilingual-e5-large-quantized"    # как backend e5_large_q в filters/e5_model.py
 MODEL_FILE = "onnx/model_quantized.onnx"
 DIM = 1024
@@ -126,7 +128,7 @@ def main(argv) -> int:
     items = spec["items"]
     need = []
     for x in items:
-        need += [x["seed"].lower()] + x["seed_words"] + x["words"] + [k.lower() for k in x["keys"]]
+        need += [x["seed"].lower()] + (x.get("targets") or x["seed_words"]) + x["words"] + x.get("bigrams", []) + [k.lower() for k in x["keys"]]
     need = list(dict.fromkeys(need))
     vec = Vectors(folder) if WHICH == "e5" else Vectors(folder, "l15_vectors_minilm.npz", 384)
     todo = [t for t in need if not vec.has(t)]
@@ -157,11 +159,14 @@ def main(argv) -> int:
         print(kind + tag, slug, h12(salt, text), " ".join(str(int(round(float(x) * 1000))) for x in c))
 
     for x in items:
-        S = np.vstack([vec.get(w) for w in x["seed_words"]] + [vec.get(x["seed"].lower())])
-        print(f"#S{tag} {x['slug']} | слова сида: {' '.join(x['seed_words'])} | + сид целиком | слов {len(x['words'])}, ключей {len(x['keys'])}")
+        tg = x.get("targets") or x["seed_words"]
+        S = np.vstack([vec.get(w) for w in tg] + [vec.get(x["seed"].lower())])
+        print(f"#S{tag} {x['slug']} | цели: {' ; '.join(tg)} | + сид целиком | слов {len(x['words'])}, пар {len(x.get('bigrams', []))}, ключей {len(x['keys'])}")
         print("#SS" + tag, x["slug"], " ".join(" ".join(str(int(round(float(v) * 1000))) for v in row) for row in (S @ S.T)))
         for w in x["words"]:
             line("W", x["slug"], x["salt"], w, S)
+        for b in x.get("bigrams", []):
+            line("B", x["slug"], x["salt"], b, S)
         for k in x["keys"]:
             line("K", x["slug"], x["salt"], k, S)
     print(f"готово за {time.time() - t0:.1f} с")

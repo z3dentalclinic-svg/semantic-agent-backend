@@ -9,7 +9,9 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python      # интерпретатор сервиса: в нём есть библиотека векторов; используем только на чтение
 NEED_MB=2500
-ALL_WORDS=0                          # 0 — только слова и ключи из ops/l15_en_want.json; N — ещё и все слова, встреченные ≥ N раз
+ALL_WORDS=1                          # 0 — только слова и ключи из ops/l15_en_want.json; N — ещё и все слова, встреченные ≥ N раз
+ALL_BIGRAMS=2                        # то же для пар соседних слов
+RUN_E5=0                             # 1 — считать и первой моделью (e5); замер 20.12 показал, что для английского она слова не различает
 THREADS=1
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
@@ -73,15 +75,18 @@ run_seed "iphone repair" "suffix=20261206-002709-iphone-repair prefix=20261206-2
 echo "== список для замера =="
 WANT=(--want ops/l15_en_want.json)
 [ "$ALL_WORDS" -gt 0 ] && WANT+=(--all-words "$ALL_WORDS")
+[ "$ALL_BIGRAMS" -gt 0 ] && WANT+=(--all-bigrams "$ALL_BIGRAMS")
 sudo -u fgs -H nice -n 19 "$BASE/venv/bin/python" -m parser.l15_probe_en "${ITEMS[@]}" "${WANT[@]}" --out "$BASE/out/l15_texts.json" \
   || { echo "сборщик списка завершился с ошибкой"; exit 1; }
 
 AVAIL=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
 if [ "$AVAIL" -lt "$NEED_MB" ]; then echo "мало свободной памяти (${AVAIL} МБ) — векторы не считаю"; exit 1; fi
+if [ "$RUN_E5" = "1" ]; then
 echo "== близость =="
 sudo -u fgs -H env PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 nice -n 19 ionice -c3 timeout 2400 \
   "$SVC_PY" parser/l15_embed_en.py "$BASE/out/l15_texts.json" "$BASE/out/l15_vec" "$THREADS" 2>&1 \
   | grep -vE '^\[E5|Warning|warn' || echo "расчёт близости завершился с ошибкой"
+fi
 
 FREE_MB=$(df -Pm "$BASE" | awk 'NR==2 {print $4}')
 echo "== близость, вторая модель (свободно на диске: ${FREE_MB} МБ) =="

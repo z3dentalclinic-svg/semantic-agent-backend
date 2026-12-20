@@ -13,6 +13,7 @@ sha256 от «соли» и текста. Соль считается из вс�
 
   --want ФАЙЛ      json {слаг сида: {"w": [отпечатки слов], "k": [отпечатки ключей]}} — взять только их
   --all-words N    взять все слова ключей «сид не найден», которые встретились не меньше N раз
+  --all-bigrams N  то же для пар соседних слов («law firms»)
 """
 import argparse
 import collections
@@ -24,7 +25,7 @@ import re
 import sys
 from typing import Dict, List
 
-L15_PROBE_EN_BUILD = "l15_probe_en_0.1"
+L15_PROBE_EN_BUILD = "l15_probe_en_0.2"
 
 _RX_WORD = re.compile(r"[a-z]+(?:['’\-][a-z]+)*")
 
@@ -32,6 +33,13 @@ _RX_WORD = re.compile(r"[a-z]+(?:['’\-][a-z]+)*")
 def words_of(text: str) -> List[str]:
     """Слова текста: только буквы (с апострофом и дефисом внутри), от двух букв. Числа и модели сюда не входят."""
     return [t for t in _RX_WORD.findall(text.lower()) if len(t) >= 2]
+
+
+def bigrams_of(text: str) -> List[str]:
+    """Пары соседних слов текста (оба — слова из букв, от двух букв): «law firms», «screen replacement»."""
+    t = text.lower().split()
+    ok = [bool(_RX_WORD.fullmatch(x)) and len(x) >= 2 for x in t]
+    return [f"{t[i]} {t[i + 1]}" for i in range(len(t) - 1) if ok[i] and ok[i + 1]]
 
 
 def slug_of(seed: str) -> str:
@@ -55,7 +63,7 @@ def load_result(folder: str) -> List[dict]:
     return rows
 
 
-def collect(seed: str, rows: List[dict], want: Dict[str, dict], all_words: int) -> dict:
+def collect(seed: str, rows: List[dict], want: Dict[str, dict], all_words: int, all_bigrams: int = 0) -> dict:
     slug = slug_of(seed)
     salt = salt_of([r["keyword"] for r in rows])
     nf = [r["keyword"] for r in rows if r["label"] == "GREY" and r.get("tail") is None]   # сид не найден
@@ -71,8 +79,16 @@ def collect(seed: str, rows: List[dict], want: Dict[str, dict], all_words: int) 
     if all_words:
         words |= {w for w, n in cnt.items() if n >= all_words}
     keys = sorted(r["keyword"] for r in rows if h12(salt, r["keyword"]) in k_want) if k_want else []
-    return {"slug": slug, "seed": seed, "salt": salt, "seed_words": list(dict.fromkeys(words_of(seed))),
-            "words": sorted(words), "keys": keys, "n_keys": len(rows), "n_seed_not_found": len(nf),
+    bigrams = set()
+    if k_want:                                             # пары слов из нужных ключей
+        bigrams |= {b for k in keys for b in bigrams_of(k)}
+    if all_bigrams:
+        bc = collections.Counter(b for k in nf for b in set(bigrams_of(k)))
+        bigrams |= {b for b, n in bc.items() if n >= all_bigrams}
+    sw = list(dict.fromkeys(words_of(seed)))
+    targets = sw + [b for b in dict.fromkeys(bigrams_of(seed)) if b != seed.lower()]   # слова сида и пары его соседних слов
+    return {"slug": slug, "seed": seed, "salt": salt, "seed_words": sw, "targets": targets,
+            "words": sorted(words), "bigrams": sorted(bigrams), "keys": keys, "n_keys": len(rows), "n_seed_not_found": len(nf),
             "n_words_seed_not_found": len(cnt), "want_words": len(w_want), "want_keys": len(k_want)}
 
 
@@ -81,6 +97,7 @@ def main(argv=None) -> int:
     ap.add_argument("--item", action="append", required=True, metavar="СИД=ПАПКА")
     ap.add_argument("--want", default=None)
     ap.add_argument("--all-words", type=int, default=0)
+    ap.add_argument("--all-bigrams", type=int, default=0)
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     want = json.load(open(a.want, encoding="utf-8")) if a.want else {}
@@ -89,15 +106,16 @@ def main(argv=None) -> int:
         seed, _, folder = it.partition("=")
         if not seed or not folder:
             raise SystemExit(f"--item {it}: нужен вид СИД=ПАПКА")
-        x = collect(seed, load_result(folder), want, a.all_words)
+        x = collect(seed, load_result(folder), want, a.all_words, a.all_bigrams)
         items.append(x)
         print(f"{x['slug']}: ключей {x['n_keys']}, сид не найден {x['n_seed_not_found']}, слов в них "
               f"{x['n_words_seed_not_found']}; к замеру слов {len(x['words'])} (просили {x['want_words']}), "
-              f"ключей {len(x['keys'])} (просили {x['want_keys']})")
+              f"пар слов {len(x['bigrams'])}, ключей {len(x['keys'])} (просили {x['want_keys']})")
     with open(a.out, "w", encoding="utf-8") as f:
         json.dump({"build": L15_PROBE_EN_BUILD, "items": items}, f, ensure_ascii=False)
     os.chmod(a.out, 0o640)
-    print(f"всего: слов {sum(len(x['words']) for x in items)}, ключей {sum(len(x['keys']) for x in items)}")
+    print(f"всего: слов {sum(len(x['words']) for x in items)}, пар слов {sum(len(x['bigrams']) for x in items)}, "
+          f"ключей {sum(len(x['keys']) for x in items)}")
     return 0
 
 
