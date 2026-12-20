@@ -3,6 +3,8 @@
 # ответов сервиса (кабинет владельца, прогоны «<TAG>-<id>», поле _l1_5_diag). Открыто — числа; слова и ключи — зашифрованы.
 set -uo pipefail
 TAG="rl5"
+FIND="сплит"      # пусто — только засчитанные по слоту; иначе — разбор оси объекта у ключей с этой подстрокой
+JOBS="uz-C06 am-C06"
 W=$(mktemp -d /tmp/l15s-XXXXXX); chmod 755 "$W"; trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
 -----BEGIN PUBLIC KEY-----
@@ -20,6 +22,8 @@ PEM_EOF
 cat > "$W/a.py" <<'PY_EOF'
 import collections, gzip, json, os, sqlite3, subprocess, sys, tempfile
 TAG, PUB = sys.argv[1], sys.argv[2]
+FIND = sys.argv[3] if len(sys.argv) > 3 else ""
+JOBS = set((sys.argv[4] if len(sys.argv) > 4 else "").split())
 db = sqlite3.connect("file:/var/data/cabinet.sqlite?mode=ro", uri=True)
 runs = [r[0] for r in db.execute("SELECT id FROM runs WHERE user_id = 0 AND id LIKE ?", (TAG + "-%",))]
 print(f"{TAG}: прогонов в кабинете: {len(runs)}")
@@ -39,6 +43,12 @@ for rid in sorted(runs):
     has += 1
     for e in diag:
         o = e.get("obj") or {}
+        if FIND:
+            if FIND in e["keyword"] and (not JOBS or rid.split("-", 1)[1] in JOBS):
+                tot[rid.split("-", 1)[1]] += 1
+                ac = [a for a in (o.get("all_cos") or []) if FIND in a.get("lemma", "")]
+                lines.append(f"{rid} | {e['keyword']} | {o.get('method')} | {e.get('label')} | {ac}")
+            continue
         if o.get("method") == "slot_object":
             tot[rid.split("-", 1)[1]] += 1
             lines.append(f"{rid} | {e['keyword']} | {o.get('matched_lemma')} | {o.get('reason')} | {e.get('label')}")
@@ -60,4 +70,4 @@ for i in range(0, len(p64), 3000):
     print("ENC-DATA2 " + p64[i:i + 3000])
 print("ENC-END")
 PY_EOF
-/usr/bin/python3 "$W/a.py" "$TAG" "$W/ws_pub.pem"
+/usr/bin/python3 "$W/a.py" "$TAG" "$W/ws_pub.pem" "$FIND" "$JOBS"
