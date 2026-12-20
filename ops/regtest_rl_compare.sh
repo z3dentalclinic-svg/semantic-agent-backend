@@ -49,8 +49,18 @@ for jid in sorted(rb):
         fy = y[0] + (":" + y[1].replace("_filter", "") if y[0] == "T" else "")
         cat[(fx, fy)] += 1
         lines.append(f"{jid} | {kw} | {fx} → {fy} | {(y[2] or '')[:140]}")
+    for kw in sorted(set(a["dec"]) & set(b["dec"]) - lab):     # ключи без метки: что сдвинулось само (L3 и прочее)
+        x = a["dec"][kw]; y = b["dec"][kw]
+        fx = x[0] + (":" + x[1].replace("_filter", "") if x[0] == "T" else "")
+        fy = y[0] + (":" + y[1].replace("_filter", "") if y[0] == "T" else "")
+        if fx != fy:
+            tot[(fx, fy)] += 1
+            lines.append(f"{jid} | без метки | {kw} | {fx} → {fy} | {(y[2] or '')[:140]}")
 print("ключи с меткой С5 (до → после):")
 for k, v in cat.most_common():
+    print(f"   {v:4d}  {k[0]} → {k[1]}")
+print("ключи без метки, решение изменилось (до → после):")
+for k, v in tot.most_common():
     print(f"   {v:4d}  {k[0]} → {k[1]}")
 payload = gzip.compress(json.dumps({"A": A, "B": B, "lines": lines}, ensure_ascii=False).encode("utf-8"), 9)
 _AL = "абвгдежзийклмноп"
