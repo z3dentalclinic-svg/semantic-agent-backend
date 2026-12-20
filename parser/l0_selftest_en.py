@@ -75,7 +75,13 @@ CASES = [
         ("how to prepare.my iphone for.repair", L, 'A', None, 'TRASH', '-dot_glue'),   # l0_en_0.3: точка между буквами — мусор (Andrew 20.12)
         ("iphone repair near.me", L, 'A', None, 'TRASH', '-dot_glue'),
         ("how.do.i get iphone out of repair mode", L, 'A', None, 'TRASH', '-dot_glue'),
-        ("apple.com iphone repair cost", L, 'A', None, 'TRASH', '-dot_glue'),         # адрес сайта — тоже точка между буквами
+        # ("apple.com iphone repair cost", L, 'A', None, 'TRASH', '-dot_glue'),         # l0_en_0.3: адрес сайта — тоже точка между буквами
+        ("apple.com iphone repair cost", L, 'A', None, 'VALID', ''),                  # l0_en_0.4: домены резать нельзя (Andrew 20.12)
+        ("iphone repair iphone-repair.my", L, 'A', None, 'VALID', ''),                # адрес сайта в конце ключа — не обрыв на «my»
+        ("iphone repair amazon.co.uk", L, 'A', None, 'VALID', ''),
+        ("iphonerepair.pk", L, 'A', None, 'GREY', ''),                                # адрес сайта без сида — как любой ключ без сида
+        ("is.it possible to repair an iphone", L, 'A', None, 'TRASH', '-dot_glue'),   # служебное слово + «it» — склейка, не домен Италии
+        ("iphone repair shop.nyc", L, 'A', None, 'TRASH', '-dot_glue'),
         ("iphone repair st. paul mn", L, 'A', None, 'VALID', ''),                      # точка после слова с пробелом — правило не трогает
         ("iphone 6.5 inch screen repair", L, 'A', None, 'VALID', ''),                  # число с точкой — не трогает
         ("iphone repair in the u.s.a", L, 'A', None, 'VALID', ''),                     # буквы через точку — сокращение
@@ -132,7 +138,9 @@ CASES = [
         ("car hire deposit", L, 'A', None, 'GREY', ''),                         # потеряно отрицание
         ("hire a car no deposit", L, 'A', 0.4, 'VALID', 'func'),
         # ("booking.com car hire no deposit", L, 'A', None, 'VALID', ''),         # l0_en_0.2
-        ("booking.com car hire no deposit", L, 'A', None, 'TRASH', '-dot_glue'),
+        # ("booking.com car hire no deposit", L, 'A', None, 'TRASH', '-dot_glue'),  # l0_en_0.3
+        ("booking.com car hire no deposit", L, 'A', None, 'VALID', ''),            # l0_en_0.4: адрес сайта не режем
+        ("car hire no deposit booking.com", L, 'A', None, 'VALID', ''),
         ("no deposit car hire dublin airport", L, 'A', None, 'VALID', 'geo'),
         ("www carhire ie", L, 'E', None, 'TRASH', '-tech_garbage'),
     ]),
@@ -168,6 +176,8 @@ CASES = [
         ("importing a car from ireland to uk", L, 'A', None, 'TRASH', '-geo_direction'),   # направление обратное
         ("import car from uk to ireland", L, 'A', None, 'VALID', 'geo'),
         ("import car to ireland from uk", L, 'A', None, 'VALID', 'geo'),
+        ("how long does it take to import a car from.uk", L, 'A', None, 'TRASH', '-dot_glue'),   # «from» + uk — склейка, не домен
+        ("gov.uk import car from uk", L, 'A', None, 'VALID', ''),                             # адрес сайта не режем
         ("uk car import", L, 'A', None, 'VALID', 'exact_seed'),
         ("import a car from the uk", L, 'A', None, 'VALID', ''),
         ("import car from england to ireland", L, 'A', None, 'GREY', ''),        # «uk» в ключе нет

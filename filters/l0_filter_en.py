@@ -7,7 +7,7 @@ l0_filter_en.py — английский L0: раскладывает ключи
     3) по сигналам решаем: VALID — хвост понятен; TRASH — есть жёсткий минус; GREY — остальное
        (решают следующие фильтры).
 
-Версия l0_en_0.3 (20.12.2026). L0 решает сам: вердикт пре-фильтра «живой / спорный» в решении не участвует
+Версия l0_en_0.4 (20.12.2026). L0 решает сам: вердикт пре-фильтра «живой / спорный» в решении не участвует
 (пре-фильтр — предпроверка, L0 — окончательная проверка). Правила выверены по разметке Andrew (260 ключей).
 
 Что сделано иначе, чем в русском L0, и почему:
@@ -19,15 +19,21 @@ l0_filter_en.py — английский L0: раскладывает ключи
     Опора нужна только одиночной букве: пара «буква + сосед» в нескольких ключах сида (iphone x, vitamin c).
   • Сид не найден → GREY (синоним это или другая тема, решают следующие фильтры); другая модель → TRASH.
   # • Точка между словами («can you.take ibuprofen») — разделитель, не мусор. Сам ключ не меняется.   (l0_en_0.2)
-  • Точка между буквами внутри слова («can you.take ibuprofen», «for.women», «apple.com») — TRASH (с l0_en_0.3,
-    Andrew 20.12.2026: такие ключи убирать). Числа (6.5), сокращения из букв (u.k) и точка после слова
-    с пробелом («st. paul») под правило не попадают.
+  # • Точка между буквами внутри слова («can you.take ibuprofen», «for.women», «apple.com») — TRASH (с l0_en_0.3,
+  #   Andrew 20.12.2026: такие ключи убирать). Числа (6.5), сокращения из букв (u.k) и точка после слова
+  #   с пробелом («st. paul») под правило не попадают.                                                   (l0_en_0.3)
+  • Слова склеены точкой («can you.take ibuprofen», «for.women», «near.me») — TRASH (Andrew 20.12.2026: такие
+    ключи убирать). Адрес сайта («apple.com», «iphonerepair.pk», «amazon.co.uk») — не склейка, его не режем
+    (Andrew 20.12.2026: домены резать нельзя; с l0_en_0.4). Адрес сайта — слово, которое кончается общим доменом
+    (com, org, net, edu, gov, mil, int) или доменом страны (ie, uk, pk …); если перед доменом страны стоит
+    служебное слово («from.uk», «near.me», «is.it») — это склейка. Числа (6.5), сокращения из букв (u.k) и точка
+    после слова с пробелом («st. paul», «near me. charlotte») под правило не попадают.
   • Списков брендов и магазинов нет.
   • Падежных детекторов нет (в английском нет падежей). Служебные слова — закрытый грамматический
     класс (FUNCTION_WORDS): предлоги, артикли, местоимения, союзы, вспомогательные глаголы,
     вопросительные слова. Это грамматика языка, а не слова какой-то ниши.
 
-Жёсткие минусы (TRASH): адрес сайта в ключе; точка между буквами внутри слова; два и более слов другого языка; другая модель;
+Жёсткие минусы (TRASH): ссылка (http, www) или почта в ключе; слова склеены точкой; два и более слов другого языка; другая модель;
 направление, обратное сиду (сид «… from uk», ключ «… from japan to uk»); склейка с нашей буквой
 (отдельную букву набрали мы, и без неё ключ — это сам сид; берётся из записи парсера о своих запросах);
 обрыв (ключ кончается артиклем, союзом, притяжательным словом).
@@ -52,7 +58,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 # L0_EN_BUILD = "l0_en_0.1"   # первая версия (15.12.2026): принимала слова хвоста по вердикту пре-фильтра «живой ключ»
 # L0_EN_BUILD = "l0_en_0.2"   # 20.12.2026: L0 решает сам, без вердикта пре-фильтра; точка между словами считалась разделителем
-L0_EN_BUILD = "l0_en_0.3"
+# L0_EN_BUILD = "l0_en_0.3"   # 20.12.2026: точка между буквами внутри слова — TRASH (резало и адреса сайтов: apple.com)
+L0_EN_BUILD = "l0_en_0.4"
 
 # ── общий код с пре-фильтром (формы слов сида, язык слова) ──────────────────────────────────────────
 try:                                                     # обычный импорт внутри пакета filters
@@ -119,6 +126,16 @@ _RX_SYMBOL = re.compile(r"[^a-z0-9]+")
 _RX_URL = re.compile(r"^(?:https?|www)\b|//|\bwww\.|@[a-z0-9\-]+\.[a-z]{2,}")
 _RX_DOT_GLUE = re.compile(r"[^\W\d_]\.[^\W\d_]")                 # буква, точка, буква: for.women · you.take · apple.com
 _RX_DOT_ABBR = re.compile(r"(?:[^\W\d_]\.)+[^\W\d_]?\.?")         # одни буквы через точку: u.k · u.s.a · e.g.
+# Адрес сайта узнаём по окончанию. Это технический стандарт, а не слова ниши:
+_TLD_GENERIC = frozenset("com org net edu gov mil int".split())    # первые общие домены (RFC 1591)
+_TLD_COUNTRY = frozenset((                                         # домены стран: коды ISO 3166 (GeoNames countryInfo, поле tld) и eu
+    "ad ae af ag ai al am an ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo bq br bs bt bv bw by bz "
+    "ca cc cd cf cg ch ci ck cl cm cn co cr cs cu cv cw cx cy cz de dj dk dm do dz ec ee eg eh er es et eu fi fj fk fm "
+    "fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je "
+    "jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp "
+    "mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py "
+    "qa re ro rs ru rw sa sb sc sd se sg sh si sj sk sl sm sn so sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn "
+    "to tr tt tv tw tz ua ug uk um us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw").split())
 
 
 _VOWELS = 'aeiou'
@@ -186,6 +203,24 @@ def lone_letter_share(queries: Iterable[Any], seed_tokens: Iterable[str]) -> flo
                 hit += 1
                 break
     return hit / n if n else 0.0
+
+
+def _dot_token(t: str) -> str:
+    """Слово с точкой между буквами. 'glue' — слова склеены точкой (for.women, you.take, near.me, from.uk);
+    'site' — адрес сайта (apple.com, iphonerepair.pk, amazon.co.uk); '' — точки между буквами нет (6.5, u.k, st.).
+    Адрес сайта: слово кончается общим доменом или доменом страны. Домены стран совпадают со служебными словами
+    (me, to, it, my, is, us …), поэтому «служебное слово + домен страны» (near.me, from.uk, is.it) — склейка.
+    В сомнительном случае (possible.to, paypal.me) считаем адресом сайта: домены резать нельзя (Andrew 20.12.2026)."""
+    if not _RX_DOT_GLUE.search(t) or _RX_DOT_ABBR.fullmatch(t):
+        return ''
+    parts = [x for x in re.sub(r"['’]s$", '', t.lower()).split('.') if x]
+    if len(parts) >= 2:
+        last, prev = parts[-1], parts[-2]
+        if last in _TLD_GENERIC:
+            return 'site'
+        if last in _TLD_COUNTRY and not (len(prev) >= 2 and prev in FUNCTION_WORDS):
+            return 'site'
+    return 'glue'
 
 
 class GeoNames:
@@ -386,10 +421,14 @@ class L0FilterEN:
     def _split_dots(key: str) -> List[str]:
         """Слова ключа. Точка между словами — разделитель («can you.take ibuprofen», «mobile.tyre fitter»):
         по разметке Andrew 20.12.2026 такие ключи не мусор. Числа (6.5) и сокращения из одной буквы (u.k) не трогаем.
-        С l0_en_0.3 ключ с точкой между буквами режется раньше (classify, шаг 1а); разбор оставлен для отката.
+        С l0_en_0.3 ключ со склейкой режется раньше (classify, шаг 1а); разбор оставлен для отката.
+        С l0_en_0.4 адрес сайта остаётся одним словом.
         Сам ключ не меняется — делим только для разбора."""
         out: List[str] = []
         for t in key.split():
+            if _dot_token(t) == 'site':                    # l0_en_0.4: адрес сайта (apple.com, iphone-repair.my) — одно слово, не делим:
+                out.append(t)                              # иначе «… iphone-repair.my» кончался бы на «my» и резался как обрыв
+                continue
             parts = [x for x in t.split('.') if x]
             if len(parts) >= 2 and all(re.fullmatch(r"[a-z][a-z'’\-]+", x) for x in parts):
                 out.extend(parts)
@@ -525,7 +564,7 @@ class L0FilterEN:
 
     # ── решение по ключу ─────────────────────────────────────────────────────────────────────────────
     def classify(self, key: str) -> dict:
-        """Решение l0_en_0.2 + правило точки (l0_en_0.3). L0 решает сам, вердикт пре-фильтра («живой» или «спорный») не используется.
+        """Решение l0_en_0.2 + правило точки (l0_en_0.3, уточнено в l0_en_0.4). L0 решает сам, вердикт пре-фильтра («живой» или «спорный») не используется.
         Из сведений берётся только одно: набирали ли мы сами отдельную букву (запись парсера о своих запросах)."""
         a = self._parsed.get(key)
         if a is None:
@@ -553,10 +592,15 @@ class L0FilterEN:
         #     они были помечены «ок» по ошибке. В русском L0 домен в хвосте — тоже технический мусор.
         #     Не трогаем: числа (6.5, 2.0tdi), сокращения из букв (u.k, u.s.a), точку после слова с пробелом («st. paul»).
         #     Откат к l0_en_0.2: закомментировать этот блок — точка снова будет разделителем (см. _split_dots).
-        dotted = [t for t in key.split() if _RX_DOT_GLUE.search(t) and not _RX_DOT_ABBR.fullmatch(t)]
+        #     l0_en_0.4 (Andrew 20.12.2026: «домены резать нельзя»): адрес сайта — не склейка, см. _dot_token.
+        # dotted = [t for t in key.split() if _RX_DOT_GLUE.search(t) and not _RX_DOT_ABBR.fullmatch(t)]   # l0_en_0.3
+        # if dotted:
+        #     neg.append('dot_glue')
+        #     return out('TRASH', f"точка внутри слова: «{dotted[0]}»", 0.9)
+        dotted = [t for t in key.split() if _dot_token(t) == 'glue']
         if dotted:
             neg.append('dot_glue')
-            return out('TRASH', f"точка внутри слова: «{dotted[0]}»", 0.9)
+            return out('TRASH', f"слова склеены точкой: «{dotted[0]}»", 0.9)
         foreign = [T[i] for i in a['tail_idx'] if a['kind'][i] == 'word' and self._foreign(_strip_pos(P[i]))]
         if len(set(foreign)) >= 2:
             neg.append('wrong_language')
