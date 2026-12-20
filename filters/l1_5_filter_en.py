@@ -6,8 +6,13 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
     • он остаётся в GREY, если в нём сохранились якоря сида: предмет и действие;
     • VALID фильтр не выдаёт — это работа следующих фильтров.
 
-Версия l15_en_0.1 (20.12.2026). Правила выверены на разметке Andrew: 88 нерешённых ключей из 260
+Версия l15_en_0.2 (20.12.2026). Правила версии 0.1 выверены на разметке Andrew: 88 нерешённых ключей из 260
 (из 50 мусорных уходит 39, из 38 нормальных теряется 1) и 100 срезанных ключей (ошибок нет, один спорный).
+В 0.2 добавлено два правила (Andrew 20.12.2026: «мусор проходит — это плохо»; «по юристу Лондон согласен»):
+    • якорь без информации — если к слову сида «близко» больше 10% слов сбора (tyre: 36%), близость к нему
+      не считается (см. NOISE_SHARE);
+    • другое место — места из сида в ключе нет, а названо другое место: «solicitor kilkenny», «solicitors
+      leeds» при сиде «solicitors london» (см. L15FilterEN._other_place). Нужны сведения гео-базы о местах.
 
 Якоря сида
     предмет   — главное существительное: iphone (iphone repair), car (car hire no deposit), boiler.
@@ -18,7 +23,9 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
                 действие необязательно.
     модель    — как в L0 (s21, 2850, 3060). У сида с моделью достаточно модели и одного из двух:
                 предмета или действия.
-    место     — место из сида. Мусор — только когда в ключе названо место другой страны.
+    место     — место из сида. Мусор — когда в ключе названо другое место: место другой страны от 50 тыс.
+                жителей (правило 0.1) или любое другое место, если оно стоит в ключе как место (правило 0.2).
+                Район города из сида, место рядом с ним, его страна и регион другим местом не считаются.
 
 Как слово ключа доказывает якорь
     1) само слово сида или его форма (берётся из L0);
@@ -29,7 +36,7 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
        Модель русского L1.5 (e5) для английских слов не годится: замер 20.12.2026 показал, что fix и support
        для неё одинаково близки к repair.
 
-Что уходит в TRASH: нет модели сида; нет предмета сида; нет действия сида; место в другой стране.
+Что уходит в TRASH: нет модели сида; нет предмета сида; нет действия сида; место в другой стране; названо другое место.
 Списков слов ниши, брендов и магазинов в фильтре нет. Сведения о словах — из словаря WordNet 3.0
 (filters/en_wordnet_l15.json.gz, собирается скриптом ops/build_en_wordnet_index.py).
 
@@ -47,22 +54,38 @@ import os
 import re
 import sys
 import time
+import math
 from typing import Any, Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 try:
-    from .l0_filter_en import FUNCTION_WORDS, L0FilterEN, zf
+    from .l0_filter_en import FUNCTION_WORDS, L0FilterEN, _strip_pos, zf
 except ImportError:                                        # запуск файлом, без пакета
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    from l0_filter_en import FUNCTION_WORDS, L0FilterEN, zf   # type: ignore
+    from l0_filter_en import FUNCTION_WORDS, L0FilterEN, _strip_pos, zf   # type: ignore
 
 logger = logging.getLogger(__name__)
 
-L15_EN_BUILD = "l15_en_0.1"
+# L15_EN_BUILD = "l15_en_0.1"   # первая версия (20.12.2026): место — только другая страна от 50 тыс. жителей; шумный якорь не проверялся
+L15_EN_BUILD = "l15_en_0.2"
 
 T_OBJECT = 0.60          # близость слова ключа к предмету сида
 T_ACTION = 0.55          # близость слова ключа к действию сида
 MIN_WORD_LEN = 3         # слова короче в сравнение близости не идут
 GEO_MIN_POP = 50000      # место другой страны считаем только с таким населением (мелкие названия совпадают с фамилиями)
+
+# ── l15_en_0.2 (Andrew 20.12.2026: «мусор проходит — это плохо, нужно решить»; «по юристу Лондон согласен») ──
+# Якорь «без информации». У части слов вектор модели пустой: к «tyre» оказались «близки» 36% всех слов сбора
+# (naas 0.92, male 0.88, bra 0.74), к «fitting» — 14%; у обычных якорей таких слов 0–8% (iphone 1%, repair 3%).
+# Если к якорю «близко» больше NOISE_SHARE слов сбора, близость к нему ничего не значит и не учитывается:
+# предмет тогда доказывается только самим словом (или близостью к сочетанию «определение + предмет»),
+# действие — только словом или синонимом по словарю.
+NOISE_SHARE = 0.10
+NOISE_MIN_WORDS = 50       # на меньшем числе слов сбора долю не считаем
+# Правило «другое место» (место из сида в ключе не названо, а названо другое): см. L15FilterEN._other_place.
+LOCATIVE = frozenset({'in', 'near', 'around'})             # предлоги места — грамматика, не слова ниши
+PLACE_R_MIN, PLACE_R_MAX = 15.0, 40.0                      # км: что считать «в том же месте» (Лондон — 35 км, город на 100 тыс. — 15)
+PLACE_POP_NEAR = 1000      # место, которое идёт в счёт: от стольких жителей
+PLACE_POP_FAR = GEO_MIN_POP   # без предлога места и не редкое слово: только от 50 тыс. жителей (фамилии: kennedy, moore)
 TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
@@ -301,6 +324,122 @@ class L15FilterEN:
                 rec = self.countries.get(f.SW[i]) or {}
                 if rec:
                     self.home.add(max(rec, key=rec.get))
+        # l15_en_0.2
+        self.noisy: Set[str] = set()                       # 'object' / 'action' — якорь без информации (см. prepare)
+        self.anchor_share: Dict[str, float] = {}
+        self.places = getattr(f.geo, 'places', None) if f.geo else None            # {название: [(страна, жители, широта, долгота, вид, регион)]}
+        self.district_of = (getattr(f.geo, 'district_of', None) if f.geo else None) or {}   # {название: {город}}
+        self.seed_place: Optional[tuple] = None            # запись места из сида
+        self.seed_place_name = ' '.join(f.SW[i] for i in self.geo_idx)
+        if self.places and self.geo_idx:
+            strong = [r for r in (self.places.get(self.seed_place_name) or []) if r[4] in 'PCR']
+            if strong:
+                self.seed_place = max(strong, key=lambda r: r[1])
+
+    def prepare(self, keys: Iterable[str]) -> None:
+        """Проверка якорей по сбору: к какому якорю «близко» слишком много слов сбора (см. NOISE_SHARE)."""
+        f, st = self.f, self.st
+        words: Set[str] = set()
+        for k in keys:
+            if not k:
+                continue
+            a = f.parse(k)
+            if a['found']:
+                continue
+            words.update(c for c in self._candidates(a, k)[0] if ' ' not in c)
+        for role, i, thr in (('object', st['object'], T_OBJECT), ('action', st['action'], T_ACTION)):
+            if i is None:
+                continue
+            vals = [v for v in (self.sim(w, f.SW[i]) for w in words) if v is not None]
+            if len(vals) < NOISE_MIN_WORDS:
+                continue
+            share = sum(1 for v in vals if v >= thr) / len(vals)
+            self.anchor_share[role] = round(share, 3)
+            if share > NOISE_SHARE:
+                self.noisy.add(role)
+
+    @staticmethod
+    def _km(a: tuple, b: tuple) -> float:
+        la1, lo1, la2, lo2 = map(math.radians, (a[2], a[3], b[2], b[3]))
+        h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
+        return 6371.0 * 2 * math.asin(min(1.0, math.sqrt(h)))
+
+    def _other_place(self, a: dict) -> Optional[str]:
+        """Название другого места в ключе, где места из сида нет. None — другого места не видно.
+
+        Место идёт в счёт, если это основное или английское название населённого пункта, страны или региона в
+        гео-базе и оно стоит как место: дальше — конец ключа, слово сида, число, служебное слово или другое место
+        («solicitors dublin 7», «leeds solicitors», но не «liverpool street station»). После предлога места
+        (in, near, around) хватает 1000 жителей. Без предлога: редкое слово (athlone, kinlough) — от 1000 жителей;
+        слово средней частоты (hull, moore, stafford — бывают фамилиями) — город от 50 тыс., и перед ним тоже не
+        должно быть обычного слова («pc moore solicitors» — фамилия); обычное слово (bath, reading) — только
+        после предлога или очень крупное место.
+        Не «другое место»: район города из сида (таблица районов гео-базы), место в пределах радиуса от него
+        (croydon, watford), страна и регион, где он находится (uk, england).
+        """
+        f, S = self.f, self.seed_place
+        T, P = a['T'], [_strip_pos(p) for p in a['P']]
+        n = len(P)
+        is_seed = [bool(f.tok2seed.get(T[i]) or f.tok2seed.get(a['P'][i])) for i in range(n)]
+        radius = min(PLACE_R_MAX, max(PLACE_R_MIN, 15.0 + 10.0 * math.log10(max(S[1], 1) / 100000.0))) if S[4] == 'P' else 0.0
+        spans: List[Tuple[int, int, str]] = []
+        i = 0
+        while i < n:
+            hit = 0
+            for L in (3, 2, 1):
+                if i + L <= n and not any(is_seed[i:i + L]):
+                    name = ' '.join(P[i:i + L])
+                    if name in self.places or name in self.district_of:
+                        spans.append((i, L, name))
+                        hit = L
+                        break
+            i += hit or 1
+        starts = {i for i, _, _ in spans}
+        ends = {i + L for i, L, _ in spans}
+
+        def free(k: int) -> bool:
+            """Позиция k не занята обычным словом: край ключа, слово сида, число, служебное слово или другое место."""
+            return k < 0 or k >= n or is_seed[k] or P[k].isdigit() or P[k] in FUNCTION_WORDS
+
+        for i, L, name in spans:
+            if self.seed_place_name in self.district_of.get(name, ()):   # район города из сида
+                continue
+            recs = self.places.get(name) or []
+            strong = [r for r in recs if r[4] in 'PCR']
+            if not strong:
+                continue
+            best = max(strong, key=lambda r: r[1])
+            if any(r[4] == 'C' and r[0] == S[0] for r in strong):                      # страна, где место сида
+                continue
+            if any(r[4] == 'R' and r[0] == S[0] and r[5] and r[5] == S[5] for r in strong):   # его регион
+                continue
+            if S[4] == 'P':
+                if any(self._km(r, S) <= radius for r in recs):
+                    continue                                # рядом с местом сида есть место с этим названием (от 1000 жителей)
+            elif S[4] == 'C':
+                if any(r[0] == S[0] for r in recs):         # сид про страну: место в этой же стране
+                    continue
+            elif any(r[0] == S[0] and r[5] and r[5] == S[5] for r in recs):            # сид про регион
+                continue
+            j = i + L
+            after = free(j) or j in starts                  # дальше не обычное слово («liverpool street» — улица, не город)
+            if not after:
+                continue
+            loc = i > 0 and P[i - 1] in LOCATIVE
+            z = zf(name, 'en') if L == 1 else 0.0
+            if loc:
+                need = PLACE_POP_NEAR if z < 4.3 else 15000
+            elif best[4] == 'R' and z >= 4.3:              # регион с названием-обычным словом (centre, north, east) — только после предлога
+                continue
+            elif z < 3.0 or best[4] == 'C':                # редкое слово (athlone, kinlough) или страна — фамилией быть не может
+                need = PLACE_POP_NEAR if z < 3.0 else (400000 if z < 5.0 else 2000000)
+            else:                                           # слово средней частоты (hull, moore, stafford) бывает фамилией:
+                if not (free(i - 1) or i in ends):          # перед ним тоже не должно быть обычного слова («pc moore solicitors»)
+                    continue
+                need = PLACE_POP_FAR if z < 4.3 else (400000 if z < 5.0 else 2000000)
+            if best[1] >= need:
+                return name
+        return None
 
     def texts_for(self, key: str) -> List[str]:
         """Тексты, чья близость может понадобиться для ключа (для расчёта векторов заранее)."""
@@ -368,6 +507,9 @@ class L15FilterEN:
             partial = (not head) and mod                   # есть определяющее слово предмета (solar, running)
             if not proven and not partial:
                 targets = [f.SW[o]] + ([f"{f.SW[m]} {f.SW[o]}" for m in st['obj_mod']] if not head else [])
+                if 'object' in self.noisy:                 # l15_en_0.2: к самому слову «близко» всё подряд — оставляем только сочетание
+                    targets = targets[1:]
+                    diag['object_noisy'] = True
                 v, c = self._closest(cand, targets)
                 diag['object_closest'] = (round(v, 3), c)
                 if not head and v >= T_OBJECT:
@@ -383,6 +525,9 @@ class L15FilterEN:
                 diag['action'] = 'not_required'
             elif any(is_synonym(c, f.SW[act]) for c in cand if ' ' not in c):
                 diag['action'] = 'synonym'
+            elif 'action' in self.noisy:                   # l15_en_0.2: близость к якорю без информации не считаем
+                diag['action_noisy'] = True
+                return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
             else:
                 v, c = self._closest(cand, [f.SW[act]])
                 diag['action_closest'] = (round(v, 3), c)
@@ -390,7 +535,10 @@ class L15FilterEN:
                     return out('TRASH', f"нет действия сида: «{f.SW[act]}»", '-no_action')
                 diag['action'] = 'close'
 
-        # 4. место сида: мусор, только если названо место другой страны
+        # 4. место сида.
+        # l15_en_0.2: места из сида в ключе нет, а названо другое место — мусор (Andrew 20.12.2026). Нужны сведения
+        # гео-базы о местах (geo.places); без них работает прежнее правило 0.1 ниже — только другая страна от 50 тыс.
+        #   Прежнее правило 0.1 (место другой страны от 50 тыс. жителей) работает как раньше и идёт первым.
         if self.geo_idx and self.countries and self.home and not f.DIRECTION and not all(i in cov for i in self.geo_idx):
             for j, name in f._geo_spans(T).items():
                 if f.tok2seed.get(T[j]) or f.tok2seed.get(P[j]):
@@ -398,6 +546,10 @@ class L15FilterEN:
                 rec = self.countries.get(name) or {}
                 if rec and not (set(rec) & self.home) and max(rec.values()) >= GEO_MIN_POP:
                     return out('TRASH', f"место в другой стране: «{name}»", '-foreign_geo')
+        if self.geo_idx and self.seed_place and not f.DIRECTION and not all(i in cov for i in self.geo_idx):
+            name = self._other_place(a)                    # l15_en_0.2
+            if name:
+                return out('TRASH', f"названо другое место: «{name}»", '-other_place')
         return out('GREY', 'якоря сида на месте')
 
 
@@ -408,7 +560,11 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
     """Английский L1.5 для ключей одного сида. Интерфейс — как у русского apply_l1_5_filter_v2.
 
     forms, geo, qualifiers — те же, что получил L0 (apply_l0_filter_en); можно передать готовый разбор l0.
-    geo.countries — {название места: {страна: население}}; без него проверка места не делается.
+    geo.places — {название: [(страна, жители, широта, долгота, вид, регион)]}, вид: P — населённый пункт под основным
+    или английским названием, C — страна, R — регион первого уровня, w — прочие записи (идут в счёт только как
+    «такое место есть рядом»); geo.district_of — {название: {город, районом которого оно записано}}. С ними работает
+    правило «другое место». Без них — прежнее правило по geo.countries ({название места: {страна: население}});
+    без обоих проверка места не делается.
     sim(a, b) — близость двух текстов; по умолчанию модель MiniLM сервиса.
     """
     t0 = time.perf_counter()
@@ -439,6 +595,9 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
             if k and not l0.parse(k)['found']:
                 need += flt.texts_for(k)
         sim.warm(need)
+    flt.prepare(keys)                                      # l15_en_0.2: проверка якорей по сбору
+    stats['noisy_anchors'] = sorted(flt.noisy)
+    stats['anchor_share'] = dict(flt.anchor_share)
     kept, trash, diag = [], [], []
     for it, k in zip(grey, keys):
         if not k:

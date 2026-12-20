@@ -98,9 +98,17 @@ CASES = [
         ('galaxy s21 ultra screen', None, G, 'нет действия сида'),
     ]),
     ('can you take ibuprofen', ['paracetamol', 'headache'], ['cat'], [
-        ('ibuprofen and paracetamol', None, V, 'PMI'),                         # сид-вопрос: действие необязательно
-        ('ibuprofen 400mg', None, V, 'якоря сида названы'),
-        ('ibuprofen for cats', None, G, 'PMI'),
+        ('can ibuprofen be taken with paracetamol', None, V, 'PMI'),           # слово вопроса есть (taken — форма take)
+        ('ibuprofen taken for headache', None, V, 'PMI'),
+        ('ibuprofen taken 400mg', None, V, 'якоря сида названы'),
+        ('ibuprofen and paracetamol', None, G, 'нет слова вопроса сида'),      # 0.3: тема та же, вопрос другой
+        ('ibuprofen 400mg', None, G, 'нет слова вопроса сида'),
+        ('ibuprofen taken by cats', None, G, 'PMI'),
+    ]),
+    ('is it worth getting solar panels', ['battery', 'ireland'], [], [
+        ('are solar panels worth it', None, V, 'якоря сида названы'),          # одно из слов вопроса (worth) на месте
+        ('getting solar panels with battery', None, V, 'PMI'),
+        ('solar panels battery', None, G, 'нет слова вопроса сида'),
     ]),
 ]
 

@@ -170,9 +170,90 @@ CASES = [
 ]
 
 
+# ── l15_en_0.2: правило «другое место» (сведения о местах — как отдаёт общая гео-база) ──
+GEO2 = l0.GeoNames(dict(NAMES, leeds=781000, kilkenny=26512, athlone=21349, liverpool=508986, bath=101557), codes={'ie', 'uk'})
+GEO2.countries = GEO.countries
+GEO2.places = {                                            # (страна, жители, широта, долгота, вид, регион)
+    'london': [('gb', 8961989, 51.5074, -0.1278, 'P', 'ENG'), ('ca', 422324, 42.98, -81.23, 'P', '08')],
+    'croydon': [('gb', 382000, 51.38, -0.10, 'P', 'ENG')],
+    'leeds': [('gb', 781000, 53.80, -1.55, 'P', 'ENG')],
+    'liverpool': [('gb', 508986, 53.41, -2.98, 'P', 'ENG')],
+    'bath': [('gb', 101557, 51.38, -2.36, 'P', 'ENG')],
+    'dublin': [('ie', 1024027, 53.35, -6.26, 'P', 'L'), ('us', 49000, 40.10, -83.11, 'P', 'OH')],
+    'kilkenny': [('ie', 26512, 52.65, -7.25, 'P', 'L')],
+    'athlone': [('ie', 21349, 53.42, -7.94, 'P', 'L')],
+    'waterford': [('ie', 53504, 52.26, -7.11, 'P', 'M')],
+    'whitehall': [('us', 18694, 39.97, -82.89, 'P', 'OH')],
+    'kennedy': [('us', 8701, 34.0, -87.0, 'P', 'AL')],
+    'moore': [('us', 62793, 35.34, -97.49, 'P', 'OK')],
+    'uk': [('gb', 69487000, 54.0, -2.0, 'C', '')],
+    'england': [('gb', 57106000, 52.0, -1.0, 'R', 'ENG')],
+    'scotland': [('gb', 5439000, 56.0, -4.0, 'R', 'SCT')],
+    'ireland': [('ie', 5484000, 53.0, -8.0, 'C', '')],
+    'centre': [('bf', 3030000, 12.3, -1.5, 'R', '03')],
+    'victoria': [('au', 7012000, -37.0, 144.0, 'R', '07'), ('gb', 20000, 51.4965, -0.1447, 'w', 'ENG')],
+}
+GEO2.district_of = {'whitehall': {'london'}, 'brixton': {'london'}}
+PLACE_CASES = [                                            # сид «solicitors london»
+    ('solicitors in kilkenny', T, '-other_place'),         # после предлога — хватает малого города
+    ('solicitor kilkenny', T, '-other_place'),             # редкое слово в конце ключа
+    ('athlone solicitors', T, '-other_place'),             # редкое слово перед словом сида
+    ('roe solicitors dublin', T, '-foreign_geo'),           # другая страна, город от 50 тыс. — прежнее правило 0.1
+    ('solicitors dublin 7', T, '-foreign_geo'),
+    ('solicitors leeds', T, '-other_place'),               # другой город той же страны
+    ('solicitors in bath', T, '-other_place'),             # обычное слово — только после предлога
+    ('bath solicitors', G, ''),
+    ('solicitor john moore', G, ''),                       # фамилия в конце ключа: перед ней обычное слово
+    ('hull solicitors', G, ''),                            # места hull в учебных данных нет
+    ('well known solicitors in scotland', T, '-other_place'),
+    ('solicitors croydon', G, ''),                         # в пределах радиуса от Лондона
+    ('solicitors whitehall', G, ''),                       # район Лондона по таблице районов
+    ('solicitors near victoria', G, ''),                   # рядом с Лондоном есть место с этим названием
+    ('solicitors uk', G, ''),                              # страна, где находится Лондон
+    ('solicitors england', G, ''),                         # его регион
+    ('solicitors near liverpool street station', G, ''),   # дальше обычное слово — это не место, а улица
+    ('kennedy solicitors', G, ''),                         # фамилия: место мелкое, слово не редкое
+    ('pc moore solicitors', G, ''),
+    ('citizens advice centre solicitors', G, ''),          # регион с названием-обычным словом
+    ('solicitor dawson street', G, ''),                    # места нет
+    ('solicitors waterford ireland', T, '-foreign_geo'),
+    ('solicitors leeds 7', T, '-other_place'),             # дальше число
+]
+
+
 def main() -> int:
     bad = []
     n = 0
+    # l15_en_0.2: правило «другое место»
+    keys2 = [k for k, _, _ in PLACE_CASES]
+    flt2 = l15.L15FilterEN(l0.L0FilterEN('solicitors london', geo=GEO2, keys_for_forms=keys2, qualifiers=QUAL), sim)
+    for k, lab, sig in PLACE_CASES:
+        r = flt2.classify(k)
+        n += 1
+        if r['label'] != lab or (sig and sig not in r['signals']):
+            bad.append(f"  другое место: «{k}» → {r['label']} {r['signals']} ({r['reason']}); ждали {lab} {sig}")
+    # l15_en_0.2: якорь без информации — к нему «близко» больше 10% слов сбора
+    seed3 = 'mobile tyre fitting near me'
+    word3 = lambda pre, i: pre + chr(97 + i // 10) + chr(97 + i % 10)          # выдуманные слова из букв: zqaa … zqfj
+    num3 = lambda w: (ord(w[2]) - 97) * 10 + (ord(w[3]) - 97)
+    keysA = [f"mobile tyres {word3('zq', i)}" for i in range(60)]
+    keysO = [f"{word3('zx', i)} fitting near me" for i in range(60)]
+    def sim3(a, b):
+        if b == 'fitting' and a.startswith('zq') and len(a) == 4:
+            return 0.70 if num3(a) < 30 else 0.20          # 30 слов из 120 «близки» к действию — 25%
+        if b == 'tyre' and a.startswith('zx') and len(a) == 4:
+            return 0.90 if num3(a) < 30 else 0.20          # 30 из 120 «близки» к предмету — 25%
+        return 0.10
+    f3 = l0.L0FilterEN(seed3, geo=GEO, keys_for_forms=keysA + keysO, qualifiers=QUAL)
+    plain3 = l15.L15FilterEN(f3, sim3)                     # без проверки якорей: близкое слово проходит
+    noisy3 = l15.L15FilterEN(f3, sim3)
+    noisy3.prepare(keysA + keysO)
+    n += 1
+    got = (plain3.classify('mobile tyres zqab')['label'], noisy3.classify('mobile tyres zqab')['signals'],
+           plain3.classify('zxaf fitting near me')['label'], noisy3.classify('zxaf fitting near me')['signals'],
+           sorted(noisy3.noisy), noisy3.classify('mobile tyre fitters zqea')['label'])
+    if got != ('GREY', ['-no_action'], 'GREY', ['-no_object'], ['action', 'object'], 'GREY'):
+        bad.append(f"  якорь без информации: {got} {noisy3.anchor_share}")
     for seed, act, obj, mod, req, q in STRUCT:
         f = l0.L0FilterEN(seed, geo=GEO, qualifiers=QUAL)
         st = l15.seed_structure(f)

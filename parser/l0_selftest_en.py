@@ -74,6 +74,10 @@ CASES = [
         # ("how to prepare.my iphone for.repair", L, 'A', None, 'VALID', ''),      # l0_en_0.2: точка между словами — не мусор
         ("how to prepare.my iphone for.repair", L, 'A', None, 'TRASH', '-dot_glue'),   # l0_en_0.3: точка между буквами — мусор (Andrew 20.12)
         ("iphone repair near.me", L, 'A', None, 'TRASH', '-dot_glue'),
+        ("iphone+12+mini+screen 3a+lcd 2foled+ 2b+digitizer+repair+part 2c+kit", L, 'A', None, 'TRASH', '-plus_glue'),   # l0_en_0.5: закодированная ссылка
+        ("used+gsm+unlocked iphone repair", L, 'A', None, 'TRASH', '-plus_glue'),
+        ("best buy geek squad + iphone repair prices", L, 'A', None, 'VALID', None),    # отдельный плюс — не склейка
+        ("iphone repair cost with applecare+", L, 'A', None, 'VALID', None),            # плюс в конце слова
         ("how.do.i get iphone out of repair mode", L, 'A', None, 'TRASH', '-dot_glue'),
         # ("apple.com iphone repair cost", L, 'A', None, 'TRASH', '-dot_glue'),         # l0_en_0.3: адрес сайта — тоже точка между буквами
         ("apple.com iphone repair cost", L, 'A', None, 'VALID', ''),                  # l0_en_0.4: домены резать нельзя (Andrew 20.12)

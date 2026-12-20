@@ -33,7 +33,7 @@ l0_filter_en.py — английский L0: раскладывает ключи
     класс (FUNCTION_WORDS): предлоги, артикли, местоимения, союзы, вспомогательные глаголы,
     вопросительные слова. Это грамматика языка, а не слова какой-то ниши.
 
-Жёсткие минусы (TRASH): ссылка (http, www) или почта в ключе; слова склеены точкой; два и более слов другого языка; другая модель;
+Жёсткие минусы (TRASH): ссылка (http, www) или почта в ключе; слова склеены точкой или плюсами; два и более слов другого языка; другая модель;
 направление, обратное сиду (сид «… from uk», ключ «… from japan to uk»); склейка с нашей буквой
 (отдельную букву набрали мы, и без неё ключ — это сам сид; берётся из записи парсера о своих запросах);
 обрыв (ключ кончается артиклем, союзом, притяжательным словом).
@@ -59,7 +59,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 # L0_EN_BUILD = "l0_en_0.1"   # первая версия (15.12.2026): принимала слова хвоста по вердикту пре-фильтра «живой ключ»
 # L0_EN_BUILD = "l0_en_0.2"   # 20.12.2026: L0 решает сам, без вердикта пре-фильтра; точка между словами считалась разделителем
 # L0_EN_BUILD = "l0_en_0.3"   # 20.12.2026: точка между буквами внутри слова — TRASH (резало и адреса сайтов: apple.com)
-L0_EN_BUILD = "l0_en_0.4"
+# L0_EN_BUILD = "l0_en_0.4"   # 20.12.2026: адрес сайта (apple.com) — не склейка; слова, склеенные плюсом, проходили в GREY
+L0_EN_BUILD = "l0_en_0.5"
 
 # ── общий код с пре-фильтром (формы слов сида, язык слова) ──────────────────────────────────────────
 try:                                                     # обычный импорт внутри пакета filters
@@ -124,6 +125,7 @@ _RX_CODE = re.compile(r"(?=[a-z0-9\-]*\d)(?=[a-z0-9\-]*[a-z])[a-z0-9]+(?:-[a-z0-
 _RX_WORD = re.compile(r"[a-z][a-z'’\-]*[a-z]|[a-z]{2,}")
 _RX_SYMBOL = re.compile(r"[^a-z0-9]+")
 _RX_URL = re.compile(r"^(?:https?|www)\b|//|\bwww\.|@[a-z0-9\-]+\.[a-z]{2,}")
+_RX_PLUS_GLUE = re.compile(r"[^\W_]\+[^\W_]+\+[^\W_]")            # l0_en_0.5: слово+слово+слово — закодированная ссылка: iphone+12+mini+screen
 _RX_DOT_GLUE = re.compile(r"[^\W\d_]\.[^\W\d_]")                 # буква, точка, буква: for.women · you.take · apple.com
 _RX_DOT_ABBR = re.compile(r"(?:[^\W\d_]\.)+[^\W\d_]?\.?")         # одни буквы через точку: u.k · u.s.a · e.g.
 # Адрес сайта узнаём по окончанию. Это технический стандарт, а не слова ниши:
@@ -601,6 +603,15 @@ class L0FilterEN:
         if dotted:
             neg.append('dot_glue')
             return out('TRASH', f"слова склеены точкой: «{dotted[0]}»", 0.9)
+        # 1б. (l0_en_0.5, Andrew 20.12.2026: «мусор проходит — это плохо») Слова склеены плюсами: кусок закодированной
+        #     ссылки («iphone+12+mini+screen 3a+lcd 2foled+ 2b+digitizer+repair+part 2c+kit»). Такие ключи шли в GREY как
+        #     «сид не найден». Признак — в одном слове два плюса и больше, каждый между буквами или цифрами.
+        #     Не трогаем: плюс в конце слова (s21+, applecare+), отдельный плюс («wirecutter + best …»), один плюс
+        #     внутри слова (m+s, wifi+cellular), «a +++». Откат к l0_en_0.4: закомментировать этот блок.
+        plussed = [t for t in key.split() if _RX_PLUS_GLUE.search(t)]
+        if plussed:
+            neg.append('plus_glue')
+            return out('TRASH', f"слова склеены плюсом: «{plussed[0]}»", 0.9)
         foreign = [T[i] for i in a['tail_idx'] if a['kind'][i] == 'word' and self._foreign(_strip_pos(P[i]))]
         if len(set(foreign)) >= 2:
             neg.append('wrong_language')
@@ -731,6 +742,15 @@ class L0FilterEN:
                     and len(parts[-1]) >= 4:               # последний кусок короче — похоже на адрес сайта (name.com, name.ie)
                 neg.append('glued')
                 return out('TRASH', f"слова склеены точкой: «{T[i]}»", 0.85)
+        # 1б. (l0_en_0.5, Andrew 20.12.2026: «мусор проходит — это плохо») Слова склеены плюсами: кусок закодированной
+        #     ссылки («iphone+12+mini+screen 3a+lcd 2foled+ 2b+digitizer+repair+part 2c+kit»). Такие ключи шли в GREY как
+        #     «сид не найден». Признак — в одном слове два плюса и больше, каждый между буквами или цифрами.
+        #     Не трогаем: плюс в конце слова (s21+, applecare+), отдельный плюс («wirecutter + best …»), один плюс
+        #     внутри слова (m+s, wifi+cellular), «a +++». Откат к l0_en_0.4: закомментировать этот блок.
+        plussed = [t for t in key.split() if _RX_PLUS_GLUE.search(t)]
+        if plussed:
+            neg.append('plus_glue')
+            return out('TRASH', f"слова склеены плюсом: «{plussed[0]}»", 0.9)
         foreign = [T[i] for i in a['tail_idx'] if a['kind'][i] == 'word' and self._foreign(_strip_pos(P[i]))]
         if len(set(foreign)) >= 2:
             neg.append('wrong_language')

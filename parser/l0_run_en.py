@@ -53,7 +53,8 @@ from parser.prefilter_input_en import breakage_info, load_records, INPUT_EN_BUIL
 from parser.prefilter_run_en import RUNS_ENV, run_file                               # noqa: E402
 
 # L0_RUN_EN_BUILD = "l0_run_en_0.2"
-L0_RUN_EN_BUILD = "l0_run_en_0.3"   # 20.12.2026: режим мест mixed (места — geonamescache, страны — общая гео-база)
+# L0_RUN_EN_BUILD = "l0_run_en_0.3"   # 20.12.2026: режим мест mixed (места — geonamescache, страны — общая гео-база)
+L0_RUN_EN_BUILD = "l0_run_en_0.4"   # 20.12.2026: сведения о местах и районах для правила «другое место» (geo.places, geo.district_of)
 _GAPS = ('uk', 'usa', 'uae', 'england', 'scotland', 'wales', 'northern ireland')   # чего нет в geonamescache
 
 
@@ -85,6 +86,53 @@ def geo_from_geonamescache(min_pop: int = 1000):
     codes = ({c['iso'].lower() for c in gc.get_countries().values()} | {c['iso3'].lower() for c in gc.get_countries().values()}
              | {s['code'].lower() for s in gc.get_us_states().values()})
     return GeoNames(names, codes), {'source': 'geonamescache', 'names': len(names), 'codes': len(codes)}
+
+
+def places_from_geobase(gb, cand):
+    """Сведения о местах для правила «другое место» английского L1.5 (версия 0.2). Только чтение базы.
+
+    places: {название: [(страна, жители, широта, долгота, вид, регион)]}, по убыванию жителей. Вид записи:
+      P — населённый пункт (не район) от 1000 жителей под основным или английским названием;
+      C — страна, под любым названием и кодом (uk, usa);
+      R — регион первого уровня под основным или английским названием;
+      w — любая другая запись от 1000 жителей (район, «прочее название», округ): идёт в счёт только как
+          «место с таким названием есть рядом».
+    district_of: {название: {город, районом которого оно записано в таблице районов}}.
+    """
+    places, district_of = {}, {}
+    ks = sorted(cand)
+    con = gb.connect()
+    try:
+        for i in range(0, len(ks), 700):
+            chunk = ks[i:i + 700]
+            ph = ','.join('?' * len(chunk))
+            for key, lang, flags, fclass, fcode, cc, pop, lat, lon, a1 in con.execute(
+                    f"SELECT n.key, n.lang, n.flags, p.fclass, p.fcode, p.cc, p.pop, p.lat, p.lon, p.a1 "
+                    f"FROM name n JOIN place p ON p.gid = n.gid WHERE n.key IN ({ph})", chunk):
+                if not cc or lat is None or lon is None:
+                    continue
+                pop, fcode = int(pop or 0), (fcode or '')
+                named = bool((flags or 0) & 48) or lang == 'en'
+                if fclass == 'A' and fcode.startswith('PCL'):
+                    kind = 'C'
+                elif fclass == 'A' and fcode == 'ADM1' and named:
+                    kind = 'R'
+                elif fclass == 'P' and fcode != 'PPLX' and pop >= 1000 and named:
+                    kind = 'P'
+                elif pop >= 1000:
+                    kind = 'w'
+                else:
+                    continue
+                places.setdefault(key, set()).add((cc.lower(), pop, round(float(lat), 4), round(float(lon), 4), kind, a1 or ''))
+            try:
+                for key, city_key in con.execute(f"SELECT key, city_key FROM district WHERE key IN ({ph})", chunk):
+                    if city_key:
+                        district_of.setdefault(key, set()).add(str(city_key).lower())
+            except Exception:  # noqa: BLE001 — в старой базе таблицы районов может не быть
+                pass
+    finally:
+        con.close()
+    return {k: sorted(v, key=lambda r: -r[1]) for k, v in places.items()}, district_of
 
 
 def geo_from_geobase(keys):
@@ -155,7 +203,9 @@ def geo_from_geobase(keys):
     codes.discard('')
     geo = GeoNames(names, codes)
     geo.countries = countries
+    geo.places, geo.district_of = places_from_geobase(gb, cand)   # l0_run_en_0.4: для правила «другое место» (L1.5 0.2)
     return geo, {'source': 'geobase', 'names': len(names), 'codes': len(codes), 'asked': len(cand), 'countries': len(countries),
+                 'places': len(geo.places), 'districts': len(geo.district_of),
                                      'meta': {k: v for k, v in gb.meta().items() if k in ('build', 'built', 'version')}}
 
 
@@ -167,7 +217,9 @@ def geo_mixed(keys):
     geo, info = geo_from_geonamescache()
     gb_geo, gb_info = geo_from_geobase(keys)
     geo.countries = gb_geo.countries
+    geo.places, geo.district_of = gb_geo.places, gb_geo.district_of
     return geo, {'source': 'mixed', 'names': info['names'], 'codes': info['codes'], 'countries': gb_info.get('countries'),
+                 'places': gb_info.get('places'), 'districts': gb_info.get('districts'),
                  'asked': gb_info.get('asked'), 'meta': gb_info.get('meta')}
 
 

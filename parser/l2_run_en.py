@@ -43,12 +43,13 @@ from parser.prefilter_run_en import RUNS_ENV, run_file                          
 _l15 = R0._load('l1_5_filter_en', os.path.join('filters', 'l1_5_filter_en.py'))
 _l2 = R0._load('l2_filter_en', os.path.join('filters', 'l2_filter_en.py'))
 
-L2_RUN_EN_BUILD = "l2_run_en_0.1"
+# L2_RUN_EN_BUILD = "l2_run_en_0.1"
+L2_RUN_EN_BUILD = "l2_run_en_0.2"   # буквы решений q (названо другое место) и i (нет слова вопроса сида)
 
 # буква решения по ключу (для --codes)
-L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm'}
+L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm', '-other_place': 'q'}
 L2_GREY_CODE = (('сид найден', 'f'), ('нет места сида', 'p'), ('предмет сида', 'b'), ('нет действия сида', 'c'),
-                ('нет отрицания сида', 'n'), ('слово другого языка', 't'), ('буква без опоры', 't'), ('обрыв', 't'),
+                ('нет отрицания сида', 'n'), ('нет слова вопроса сида', 'i'), ('слово другого языка', 't'), ('буква без опоры', 't'), ('обрыв', 't'),
                 ('слово вместо действия сида редкое', 'k'), ('PMI', 'r'))
 
 
@@ -151,7 +152,7 @@ def main(argv=None) -> int:
         with gzip.open(os.path.join(a.out, 'result.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
             for k in keys:
                 c, r = code[k], res0[k]
-                label = 'VALID' if c in 'VU' else ('TRASH' if c in 'Xoagmx' else 'GREY')
+                label = 'VALID' if c in 'VU' else ('TRASH' if c in 'Xoagmqx' else 'GREY')
                 by = 'l0' if c in 'VX' or k not in l2rec and k not in why15 else ('l15' if k in why15 else 'l2')
                 reason = why15.get(k) or (l2rec[k]['decision'] if k in l2rec else r['reason'])
                 f.write(json.dumps({'keyword': k, 'label': label, 'by': by, 'code': c, 'reason': reason, 'l0': r['label'],
