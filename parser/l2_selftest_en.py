@@ -86,6 +86,10 @@ CASES = [
         ("women's running shoes 6.5", None, V, 'якоря сида названы'),
         ("best women's shoes wide", None, G, 'предмет сида'),                  # предмет назван не целиком (нет running)
         ("best women's running shorts", None, G, 'предмет сида'),
+        ('shoes for running wide', None, G, 'предмет сида'),                   # 0.2: предмет разорван
+        ('runners or shoes', None, G, 'предмет сида'),
+        ('black shoes not runners', None, G, 'предмет сида'),
+        ('wide running shoes nike', None, V, 'PMI'),
         ("women's running shoes casual", None, G, 'PMI'),
     ]),
     ('samsung galaxy s21 screen repair', ['ultra', 'phone'], [], [
