@@ -15,5 +15,7 @@ for fn in sorted(os.listdir(d)):
     if g:
         print(f"{r['id']}: GREY {g}; L3 {r.get('l3_stats')}; mtime {os.path.getmtime(os.path.join(d, fn)):.0f}")
 PY
-echo "--- журнал сервиса: L3 / OpenAI ошибки за последние 3 часа"
-journalctl -u fgs --since "3 hours ago" --no-pager 2>/dev/null | grep -iE "L3.*(error|ошиб|fail|timeout|429|5[0-9][0-9]|budget|лимит)|openai.*(error|429|timeout)|insufficient_quota|rate.?limit" | sed -E 's/[«"][^»"]{0,200}[»"]/«…»/g' | tail -25
+echo "--- журнал повтора (regtest-replay): L3 / OpenAI за 40 минут"
+journalctl -u regtest-replay --since "40 minutes ago" --no-pager 2>/dev/null | grep -iE "\[L3|openai|quota|rate.?limit|429|insufficient|timeout|budget"  | sed -E 's/[«"][^»"]{0,200}[»"]/«…»/g' | tail -25
+echo "--- последние строки журнала повтора (без ключей)"
+journalctl -u regtest-replay --since "10 minutes ago" --no-pager 2>/dev/null | grep -iE "l3|error|ошиб|warn" | sed -E 's/[«"][^»"]{0,200}[»"]/«…»/g' | tail -15
