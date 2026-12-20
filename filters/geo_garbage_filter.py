@@ -589,28 +589,51 @@ OCCUPIED_TERRITORIES = {
 }
 
 
+_OCC_OWN_CACHE: Dict[tuple, bool] = {}   # П5: (название, свои страны) → свой город
+
+
 def _occ_own_on() -> bool:
     """П5 (19.12): переключатель правила «свой крупный город-тёзка оккупированного места». Откат: OCC_OWN_OFF=1."""
     return os.environ.get("OCC_OWN_OFF", "").strip() != "1"
 
 
 def _occupied_own_city(name: str, own_cc: Set[str]) -> bool:
-    """П5 (19.12, решение Andrew): название из OCCUPIED_TERRITORIES — свой город, если самое крупное место
-    с этим названием (общая гео-база, населённые пункты от 1000 жителей) лежит в стране прогона или в стране
-    города сида. «дзержинск» в RU-прогоне — Дзержинск Нижегородской области (230 тыс.), а не Торецк
+    """П5 (19.12, решение Andrew): название из OCCUPIED_TERRITORIES — свой город, если свой населённый пункт
+    с этим названием (страна прогона или страна города сида) больше любого украинского места с этим названием,
+    включая регионы (общая гео-база). «дзержинск» в RU-прогоне — Дзержинск Нижегородской области (230 тыс.), а не Торецк
     (бывший Дзержинск, 30 тыс.): правило оккупированных к нему не применяется. «донецк» в RU-прогоне —
     по-прежнему Донецк (крупнейший — в Украине, а не Донецк Ростовской области).
     Если среди своих стран есть Украина, правило прежнее: названия из списка — её оккупированные места."""
     if not name or not own_cc or "ua" in own_cc or not _occ_own_on():
         return False
+    # try:   # до П5 (2) 20.12: сравнение только с населёнными пунктами — «крым» стал своим (село Крым в RU,
+    #        # 4 тыс.), потому что сам Крым — регион, а не населённый пункт
+    #     from geo import geobase as _gbo
+    #     if not _gbo.enabled():
+    #         return False
+    #     winner = _gbo.city_index(1000)[0]
+    # except Exception:  # noqa: BLE001 — нет базы → правило прежнее
+    #     return False
+    # return winner.get(name, "") in own_cc
+    # П5 (2): свой населённый пункт должен быть больше любого украинского места с этим названием, включая
+    # регионы: «крым» (регион 1,9 млн) и «донецк» режутся, «дзержинск» (230 тыс. против 30 тыс.), «токмак»
+    # в KG (71 тыс. против 30 тыс.), «мирный» в RU — свои.
+    key = (name, tuple(sorted(own_cc)))
+    r = _OCC_OWN_CACHE.get(key)
+    if r is not None:
+        return r
+    r = False
     try:
         from geo import geobase as _gbo
-        if not _gbo.enabled():
-            return False
-        winner = _gbo.city_index(1000)[0]
+        if _gbo.enabled():
+            rows = _gbo.lookup([name]).get(name, [])
+            own_max = max((x["pop"] for x in rows if x["cc"] in own_cc and x["fclass"] == "P"), default=0)
+            ua_max = max((x["pop"] for x in rows if x["cc"] == "ua" and x["fclass"] in ("P", "A")), default=0)
+            r = own_max > 0 and own_max > ua_max
     except Exception:  # noqa: BLE001 — нет базы → правило прежнее
-        return False
-    return winner.get(name, "") in own_cc
+        r = False
+    _OCC_OWN_CACHE[key] = r
+    return r
 
 
 # ═══════════════════════════════════════════════════════════════════
