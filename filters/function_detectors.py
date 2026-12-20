@@ -4111,7 +4111,8 @@ def detect_product_spec(tail: str, seed: str = "", tp: dict = None) -> Tuple[boo
     # Только для часто встречающихся единиц измерения ёмкости памяти,
     # чтобы не ловить ложно "за 40 тысяч" и подобное.
     # Проверяем любую пару соседних токенов (digit, short_unit_letters).
-    _MEMORY_UNITS = {'гб', 'тб', 'gb', 'tb', 'мб', 'mb'}
+    # _MEMORY_UNITS = {'гб', 'тб', 'gb', 'tb', 'мб', 'mb'}
+    _MEMORY_UNITS = MEMORY_UNITS   # 20.12: общий набор, им же пользуется L1.5 (номер модели ≠ объём памяти)
     for i in range(len(tokens) - 1):
         if (_PRODUCT_SPEC_DIGIT.match(tokens[i])
                 and tokens[i + 1].lower() in _MEMORY_UNITS):
@@ -4128,6 +4129,10 @@ def detect_product_spec(tail: str, seed: str = "", tp: dict = None) -> Tuple[boo
                     return True, f"Спецификация товара (память): '{tok}'"
 
     return False, ""
+
+
+# Единицы объёма памяти (detect_product_spec выше; L1.5 — «айфон 6s 16 гб» не модель «16»)
+MEMORY_UNITS = frozenset({'гб', 'тб', 'gb', 'tb', 'мб', 'mb'})
 
 
 # ═══════════════════════════════════════════════════════════════════════════

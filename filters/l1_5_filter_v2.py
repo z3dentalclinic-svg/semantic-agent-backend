@@ -675,6 +675,29 @@ def _extract_seed_structure(seed: str) -> Dict[str, Any]:
 
 # ─── qualifier-проверка ─────────────────────────────────────────────────
 
+def _qualifier_only_memory(qualifier: str, tokens: List[str]) -> bool:
+    """
+    20.12: номер из сида встречается в ключе только как объём памяти — «16 гб», «16gb» («айфон 6s 16 гб цена» при
+    сиде «купить айфон 16»). Единицы — MEMORY_UNITS из function_detectors (как в detect_product_spec).
+    Откат: L15_QUAL_MEM_OFF=1.
+    """
+    try:
+        from filters.function_detectors import MEMORY_UNITS as _mu
+    except Exception:  # noqa: BLE001
+        return False
+    occ = 0
+    for i, t in enumerate(tokens):
+        if t == qualifier:
+            occ += 1
+            if not (i + 1 < len(tokens) and tokens[i + 1] in _mu):
+                return False
+        elif t.startswith(qualifier) and not t[len(qualifier):len(qualifier) + 1].isdigit():
+            occ += 1
+            if t[len(qualifier):] not in _mu:
+                return False
+    return occ > 0
+
+
 def _qualifier_in_tokens(qualifier: str, tokens: List[str]) -> Tuple[bool, str]:
     """
     Проверяет что keyword выражает qualifier (число из seed) в одной из форм.
@@ -896,6 +919,10 @@ def _build_object_brands(
     brands = _brands()
     if not brands:
         return set(), set()
+    # А (2): сид сам называет бренд («замена рулевой рейки опель инсигния») — бренды ключей тогда другие машины,
+    # а не объект; их режет ось «other». Правило не работает.
+    if seed_lemmas & brands:
+        return set(), set()
     near: Counter = Counter()
     toks_all: List[List[str]] = []
     for kw in keywords:
@@ -904,7 +931,10 @@ def _build_object_brands(
         pos = [i for i, t in enumerate(toks) if object_anchor in _token_lemmas(t)]
         seen = set()
         for i in pos:
-            for j in range(max(0, i - 2), min(len(toks), i + 3)):
+            # for j in range(max(0, i - 2), min(len(toks), i + 3)):     # А (1): ±2
+            # А (2): бренд вплотную к слову объекта («скутер хонда», «пылесос дайсон»); через предлог
+            # («кондиционер на ваз 2107») бренд — это машина, куда ставят объект, а не сам объект
+            for j in range(max(0, i - 1), min(len(toks), i + 2)):
                 if j != i and toks[j] in brands:
                     seen.add(toks[j])
         for b in seen:
@@ -1558,6 +1588,13 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
     _t_stage['build_object_slot'] = _pf_time.perf_counter() - _t
     logger.info(f"[L1.5/v3] object_slot({action_anchor} → ?)={sorted(object_slot)[:30]}")
 
+    # 20.12: «16 гб» — не номер модели (кроме сидов, где после номера и так единица памяти)
+    _qual_mem_on = bool(qualifier) and _os.environ.get("L15_QUAL_MEM_OFF", "").strip() != "1"
+    if _qual_mem_on:
+        _seed_toks = _tokenize(seed)
+        if _qualifier_only_memory(qualifier, _seed_toks):
+            _qual_mem_on = False
+
     # А (20.12): бренды объекта и их модели в этом пакете
     _t = _pf_time.perf_counter()
     object_brands, object_models = _build_object_brands(list(l0_valid) + list(grey_keywords), object_anchor,
@@ -1681,6 +1718,10 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
         # (exact / digit_prefix / word_numeric через E5).
         if qualifier:
             q_ok, q_method = _qualifier_in_tokens(qualifier, tokens)
+            # 20.12: номер модели сида в ключе только как объём памяти («айфон 6s 16 гб» при «купить айфон 16»)
+            # — это другая модель. Не действует, если в самом сиде после номера стоит единица памяти.
+            if q_ok and _qual_mem_on and _qualifier_only_memory(qualifier, tokens):
+                q_ok = False
             if not q_ok:
                 r = f'qualifier_missing:{qualifier}'
                 trash_traces.append({
