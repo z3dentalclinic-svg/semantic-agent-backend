@@ -13,6 +13,7 @@ from collections import Counter
 from filters.function_detectors import _COUNTRIES as _FD_COUNTRIES  # bpf_p3: названия стран (рус.)
 from filters._geo_context import (
     is_street_name_context as _g_is_street,
+    street_with_number as _u1_street_num,     # У1 (20.12): улица по человеку с номером дома
     is_complex_name_context as _g_is_complex,
     direction_positions as _c5_direction_positions,  # С5 шаг 2 (2026-12-18)
     c5_on as _c5_on,
@@ -1209,6 +1210,14 @@ class BatchPostFilter:
         for _wi, _ww in enumerate(words):
             if _ww not in _word_positions:
                 _word_positions[_ww] = _wi
+        # У1 (20.12): начальные формы слов-улиц с номером дома («пушкина 75» → «пушкин»). Кандидаты в города
+        # берутся и по слову, и по его начальной форме; у начальной формы нет позиции в ключе, и проверка улицы
+        # её не узнавала: «пушкин» резался как город в RU.
+        try:
+            _u1_lemmas = {lemmas_map.get(_ww, _ww) for _ww in _word_positions
+                          if _u1_street_num(_ww, _word_positions, words)}
+        except Exception:  # noqa: BLE001
+            _u1_lemmas = set()
 
         # С5 шаг 2 (2026-12-18, правило С5 — решение Andrew): чужое место не режется, если это страна сида
         # (в сиде две страны или два города — обе свои), если оно стоит как направление («в москву»,
@@ -1558,6 +1567,9 @@ class BatchPostFilter:
             # G4/G6: если item — часть улицы/района в seed_city или имя ЖК → не блокируем
             if ' ' not in item and '-' not in item:
                 if _g_is_street(item, item_normalized, _word_positions, words):
+                    continue
+                # У1: начальная форма слова-улицы с номером дома («пушкин» из «пушкина 75»)
+                if item in _u1_lemmas:
                     continue
                 if _g_is_complex(item, _word_positions, words):
                     continue
