@@ -112,15 +112,25 @@ CASES = [
         ('car rental no deposit atlanta', G, ''),                                           # rental — синоним hire по словарю
         ('car hire short term', G, ''),
         ('n2 car sales dublin phone number', T, '-no_action'),
-        ('car finance ireland no deposit', G, ''),                                          # l15_en_0.3: остальной сид на месте; finance от hire модель не отличает — остаётся спорным
+        # ('car finance ireland no deposit', G, ''),                                        # l15_en_0.3: остальной сид на месте — оставался спорным
+        ('car finance ireland no deposit', T, '-other_head'),                               # l15_en_0.4 (Andrew 20.12.2026: мусор, сразу отбрасывать): после car стоит finance
+        ('no deposit car insurance ireland', T, '-other_head'),
+        ('cars no deposit', G, ''),                                                         # после предмета нет другого слова — спорный
+        ('buy car with no deposit', G, ''),
         ('grt hire carlow', T, '-no_object'),
         ('4x4 hire ireland', T, '-no_object'),                                              # спорный по разметке Andrew 20.12 — оставлен в мусоре: слова car нет
     ]),
     ('mobile tyre fitting near me', [
         ('tyre garage mullingar', T, '-no_action'),
         # ('mobile tyre repair near me', T, '-no_action'),                                  # до l15_en_0.2: repair — не fitting (проверка 100 ключей, Andrew: мусор)
-        ('mobile tyre repair near me', G, ''),                                              # l15_en_0.3: остальной сид (mobile, tyre) на месте — не режем, решают следующие фильтры
-        ('mobile tyres galway', G, ''),                                                     # действие опущено
+        # ('mobile tyre repair near me', G, ''),                                            # l15_en_0.3: остальной сид (mobile, tyre) на месте — не режем
+        ('mobile tyre repair near me', T, '-other_head'),                                   # l15_en_0.4: после предмета другая услуга (Andrew, проверка 100 ключей: мусор)
+        ('mobile tyre service near me', T, '-other_head'),
+        ('mobile tyres dublin', G, ''),                                                     # l15_en_0.3: действие опущено, после предмета место — спорный
+        ('dwyers mobile tyres', G, ''),
+        ('mobile tyres near me', G, ''),
+        ('mobile tyre fitters dublin', G, ''),                                              # fitters — слово того же корня, что fitting
+        ('mobile tyres prices', G, ''),                                                     # prices — уточнитель, а не другой предмет
         ('foley tyres', T, '-no_action'),                                                   # только название фирмы (Andrew: скорее мусор)
         ('tyre repair dublin', T, '-no_action'),                                            # нет «mobile» — остального сида нет
         ('j & v tyres and service and 24 hour puncture repair dublin', G, ''),
@@ -132,6 +142,7 @@ CASES = [
         ('buy car from uk', G, ''),
         ('duty on cars from uk to ireland', G, ''),
         ('what cars are from the uk', G, ''),                                               # действия нет совсем — тоже спорный, не мусор
+        ('what car brands are from uk', T, '-other_head'),                                  # l15_en_0.4: предмет уже не car, а brands
         ('how to register a car in uk', T, '-no_action'),                                   # место сида стоит с другим предлогом
         ('how much does it cost to ship a car from japan to uk', T, '-no_action'),          # направление обратное сиду
         ('car quotes ireland', T, '-no_action'),
@@ -151,6 +162,13 @@ CASES = [
     ]),
     ('rtx 3060 price', [
         ('rtx series price', T, '-no_model'),
+        ('rtx 3060 12gb', T, '-no_qualifier'),                                              # l15_en_0.4 (Andrew 20.12.2026): без цены — мусор, сразу
+        ('is rtx 3060 worth it', T, '-no_qualifier'),
+        ('rtx 3060 ram size', T, '-no_qualifier'),
+        ('rtx 3060 ti ireland', T, '-no_qualifier'),
+        ('rtx 3060 cost', G, ''),                                                           # cost — синоним price: спорный, поднимает L2
+        ('rtx 3060 costs in dublin', G, ''),
+        ('rtx 4060 12gb', T, '-no_model'),                                                  # нет и модели — режется по модели
     ]),
     ('solicitors london', [
         ('london law firms private client', G, ''),                                         # law firms близко к solicitors
@@ -179,6 +197,9 @@ CASES = [
     ('how much does it cost to replace a boiler', [
         ('how much does it cost to install a gas boiler', G, ''),
         ('how much does it cost to replace a burnt valve', T, '-no_object'),
+        ('how long does it take to replace a boiler', T, '-no_qualifier'),                  # l15_en_0.4: replace и boiler на месте, цены нет
+        ('oil boiler replacement prices', G, ''),                                           # prices — синоним cost
+        ('gas boiler installation dublin', G, ''),                                          # нет и replace — правило уточнителя не действует
     ]),
 ]
 
