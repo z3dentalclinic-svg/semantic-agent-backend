@@ -345,9 +345,43 @@ def fixd_dir_on() -> bool:
     return c5_on() and _os.environ.get("FIXD_DIR_OFF", "").strip() != "1"
 
 
-def batch_fixd_counts(keywords, morph) -> tuple:
-    """(винительный, предложный): склоняемые места (Geox) после «в/во/на/через» по всему пакету."""
-    acc = loc = 0
+# до П9 (2) 20.12:
+# def batch_fixd_counts(keywords, morph) -> tuple:
+#     """(винительный, предложный): склоняемые места (Geox) после «в/во/на/через» по всему пакету."""
+#     acc = loc = 0
+#     for kw in keywords or ():
+#         if not isinstance(kw, str):
+#             kw = (kw or {}).get("query") or (kw or {}).get("keyword") or ""
+#         words = kw.lower().split()
+#         for i in range(1, len(words)):
+#             if words[i - 1] not in DIRECTION_ACC_PREPS:
+#                 continue
+#             ps = [p for p in _parses(words[i], morph) if 'Geox' in str(p.tag)]
+#             if not ps or any('Fixd' in str(p.tag) for p in ps):
+#                 continue
+#             if any(p.tag.case in ('loct', 'loc2') for p in ps):
+#                 loc += 1
+#             # elif any(p.tag.case == 'accs' for p in ps):   # до П9 (2) 20.12
+#             # П9 (2): винительный считается, только если он не совпадает с именительным. «в краснодар», «в минск»
+#             # пишут и вместо «в краснодаре» (где), а «в москву», «в турцию» — только куда. На повторе rp11 пакет
+#             # «купить квартиру» в RU стал «куда» именно из-за мужских названий в именительном.
+#             elif any(p.tag.case == 'accs' for p in ps) and not any(p.tag.case == 'nomn' for p in ps):
+#                 acc += 1
+#     return acc, loc
+#
+#
+# def batch_fixd_dir(keywords, morph) -> bool:
+#     """П9: пакет ключей сида — «куда». Любая ошибка — False (как без правила)."""
+#     if not fixd_dir_on() or morph is None or not keywords:
+#         return False
+
+
+def batch_fixd_counts3(keywords, morph) -> tuple:
+    """П9: (вин, вин=им, пред) — склоняемые места (Geox) после «в/во/на/через» по всему пакету:
+    вин — винительный, отличный от именительного («в москву», «в турцию»: только «куда»);
+    вин=им — форма совпадает с именительным («в минск», «в стамбул»: «куда», но так пишут и вместо «в минске»);
+    пред — предложный («в москве»: «где»)."""
+    ua = am = lc = 0
     for kw in keywords or ():
         if not isinstance(kw, str):
             kw = (kw or {}).get("query") or (kw or {}).get("keyword") or ""
@@ -359,19 +393,35 @@ def batch_fixd_counts(keywords, morph) -> tuple:
             if not ps or any('Fixd' in str(p.tag) for p in ps):
                 continue
             if any(p.tag.case in ('loct', 'loc2') for p in ps):
-                loc += 1
-            # elif any(p.tag.case == 'accs' for p in ps):   # до П9 (2) 20.12
-            # П9 (2): винительный считается, только если он не совпадает с именительным. «в краснодар», «в минск»
-            # пишут и вместо «в краснодаре» (где), а «в москву», «в турцию» — только куда. На повторе rp11 пакет
-            # «купить квартиру» в RU стал «куда» именно из-за мужских названий в именительном.
-            elif any(p.tag.case == 'accs' for p in ps) and not any(p.tag.case == 'nomn' for p in ps):
-                acc += 1
-    return acc, loc
+                lc += 1
+            elif any(p.tag.case == 'accs' for p in ps):
+                if any(p.tag.case == 'nomn' for p in ps):
+                    am += 1
+                else:
+                    ua += 1
+    return ua, am, lc
+
+
+def batch_fixd_counts(keywords, morph) -> tuple:
+    """(винительный, предложный) — для отчётов; винительный включает формы, совпадающие с именительным."""
+    ua, am, lc = batch_fixd_counts3(keywords, morph)
+    return ua + am, lc
 
 
 def batch_fixd_dir(keywords, morph) -> bool:
-    """П9: пакет ключей сида — «куда». Любая ошибка — False (как без правила)."""
+    """П9: пакет ключей сида — «куда». Любая ошибка — False (как без правила).
+    «Куда», если мест в винительном от FIXD_DIR_MIN и они — от FIXD_DIR_SHARE всех склоняемых мест после «в/на»,
+    и при этом есть хоть один винительный, отличный от именительного, или в пакете нет ни одного предложного.
+    П9 (2), 20.12: на повторе rp11 пакеты «купить квартиру» (RU, LT, KG) стали «куда» из-за «в краснодар», «в минск»
+    вместо «в краснодаре» — у них нет ни одного «в москву», зато есть «в москве». У маршрутных пакетов
+    («автобус …») предложных нет совсем."""
     if not fixd_dir_on() or morph is None or not keywords:
+        return False
+    try:
+        ua, am, lc = batch_fixd_counts3(keywords, morph)
+        acc = ua + am
+        return acc >= FIXD_DIR_MIN and acc >= FIXD_DIR_SHARE * (acc + lc) and (ua >= 1 or lc == 0)
+    except Exception:  # noqa: BLE001
         return False
     try:
         acc, loc = batch_fixd_counts(keywords, morph)
