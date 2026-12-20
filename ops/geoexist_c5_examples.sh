@@ -43,7 +43,7 @@ for job in jobs:
     st["jobs"] += 1
     ls = d.get("l3_stats") or {}
     l3_cost += float(ls.get("cost_usd") or 0)
-    for k in ("total", "input", "processed", "keywords", "n"):
+    for k in ("input_grey", "total", "input", "processed", "keywords", "n"):
         if isinstance(ls.get(k), int):
             l3_n += ls[k]; break
     lab = set(d.get("_c5_intl_keywords") or [])
