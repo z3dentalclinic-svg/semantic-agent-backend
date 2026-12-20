@@ -360,7 +360,11 @@ def batch_fixd_counts(keywords, morph) -> tuple:
                 continue
             if any(p.tag.case in ('loct', 'loc2') for p in ps):
                 loc += 1
-            elif any(p.tag.case == 'accs' for p in ps):
+            # elif any(p.tag.case == 'accs' for p in ps):   # до П9 (2) 20.12
+            # П9 (2): винительный считается, только если он не совпадает с именительным. «в краснодар», «в минск»
+            # пишут и вместо «в краснодаре» (где), а «в москву», «в турцию» — только куда. На повторе rp11 пакет
+            # «купить квартиру» в RU стал «куда» именно из-за мужских названий в именительном.
+            elif any(p.tag.case == 'accs' for p in ps) and not any(p.tag.case == 'nomn' for p in ps):
                 acc += 1
     return acc, loc
 
