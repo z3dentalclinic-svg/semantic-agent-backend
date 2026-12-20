@@ -22,10 +22,27 @@ for f in sorted(glob.glob(sys.argv[2] + "/*.json")):
     kws = list((r.get("dec") or {}).keys())
     acc, loc = g.batch_fixd_counts(kws, m)
     v = g.batch_fixd_dir(kws, m)
-    rows.append((r["id"], acc, loc, v))
+    # три числа: винительный без совпадения с именительным, винительный = именительный, предложный
+    ua = am = lc = 0
+    for kw in kws:
+        ws = kw.lower().split()
+        for i in range(1, len(ws)):
+            if ws[i - 1] not in g.DIRECTION_ACC_PREPS:
+                continue
+            ps = [p for p in g._parses(ws[i], m) if 'Geox' in str(p.tag)]
+            if not ps or any('Fixd' in str(p.tag) for p in ps):
+                continue
+            if any(p.tag.case in ('loct', 'loc2') for p in ps):
+                lc += 1
+            elif any(p.tag.case == 'accs' for p in ps):
+                if any(p.tag.case == 'nomn' for p in ps):
+                    am += 1
+                else:
+                    ua += 1
+    rows.append((r["id"], acc, loc, v, ua, am, lc))
 print("повтор", os.path.basename(sys.argv[2]), "заданий", len(rows), "| «куда»:", sum(1 for x in rows if x[3]))
-for jid, acc, loc, v in rows:
-    if acc + loc >= 3:
-        print(f"  {jid:10} вин {acc:4} пред {loc:4} доля {acc / max(1, acc + loc):.2f} {'КУДА' if v else ''}")
+for jid, acc, loc, v, ua, am, lc in rows:
+    if ua + am + lc >= 3:
+        print(f"  {jid:10} вин {ua:4} вин=им {am:4} пред {lc:4} {'КУДА' if v else ''}")
 PY
 /opt/fgs/venv/bin/python "$W/p9.py" "$W" "$LAST" 2>&1 | tail -320
