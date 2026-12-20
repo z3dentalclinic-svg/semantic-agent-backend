@@ -583,23 +583,40 @@ def apply_l0_filter(
     # Баг 6 (20.12, Andrew «правим баги»): разговорное написание не только города сида (П8), но и любого своего
     # города после предлога: «такси аэропорт астана в алмату» — Алматы второй город, а «алмату» L0 не знал и резал
     # как ошибку грамматики («в» + дательный падеж имени Алмат). Слово после предлога, которого нет ни в словаре,
-    # ни в базе мест, отличается одной буквой от названия своего города из базы L0 (от 15 тыс., те же первые три
-    # буквы) → в хвосте заменяется этим названием, дальше хвост решается как «в алматы» (второй свой город — L3).
-    # Откат: P8_OWN_OFF=1.
+    # ни в базе мест, отличается одной буквой от названия своего города (те же первые три буквы; город от 15 тыс.,
+    # свой по правилам базы L0, районы не в счёт) → в хвосте заменяется этим названием, дальше хвост решается как
+    # «в алматы» (второй свой город — L3). Откат: P8_OWN_OFF=1.
     _p6_own: Dict[str, list] = {}
+    _p6_city_ok: Dict[str, bool] = {}
+    _p6_tc = str(target_country or "").lower()
     try:
         import os as _p6_os
         from ._geo_context import p8_on as _p6_on, p8_variant_of as _p6_variant_of
         from .shared_morph import morph as _p6_m
-        if (_p6_on() and _p6_os.environ.get("P8_OWN_OFF", "").strip() != "1" and geo_db and target_country):
-            _p6_tc = str(target_country).upper()
+        if (_p6_on() and _p6_os.environ.get("P8_OWN_OFF", "").strip() != "1" and geo_db and _p6_tc):
             for _n, _ccs in geo_db.items():
-                if (_ccs and _p6_tc in _ccs and len(_n) >= 5 and ' ' not in _n and '-' not in _n
+                if (_ccs and _p6_tc.upper() in _ccs and len(_n) >= 5 and ' ' not in _n and '-' not in _n
                         and re.fullmatch(r'[а-яё]+', _n)):
                     _p6_own.setdefault(_n[:3], []).append(_n)
     except Exception:  # noqa: BLE001
         _p6_own = {}
     _P6_PREPS = frozenset({"в", "во", "на", "до", "из", "с", "со", "от", "через", "по", "к", "ко", "под", "за", "у"})
+
+    def _p6_own_city(_name: str) -> bool:
+        """Баг 6: название — свой город от 15 тыс. по тем же правилам, что база городов L0 (без районов)."""
+        _r = _p6_city_ok.get(_name)
+        if _r is None:
+            _r = False
+            try:
+                from geo import geobase as _p6_gb
+                from .batch_post_filter import _RU_LANG_AREA as _p6_zone
+                if _p6_gb.enabled():
+                    _w, _m, _b = _p6_gb.city_index(1000)
+                    _r = _b.get(_name, 0) >= 15000 and _p6_tc in _p6_gb.own_countries(_name, _w, _m, _p6_zone)
+            except Exception:  # noqa: BLE001
+                _r = False
+            _p6_city_ok[_name] = _r
+        return _r
 
     def _p6_tail_sub(_tail: str) -> str:
         """Баг 6: свой город в разговорном написании после предлога заменяется названием города («в алмату» →
@@ -612,7 +629,7 @@ def apply_l0_filter(
             if _ws[_i - 1].lower() not in _P6_PREPS:
                 continue
             _w = _ws[_i].lower()
-            _cands = _p6_own.get(_w[:3])
+            _cands = [_c for _c in _p6_own.get(_w[:3], ()) if _p6_own_city(_c)]
             if not _cands:
                 continue
             _v = _p6_variant_of(_w, _cands, _p6_m, geo_db or {})
