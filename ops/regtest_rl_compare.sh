@@ -3,7 +3,7 @@
 # (geo_exist их больше не проверяет), счётчики geo_exist и L3. Числа — открыто, ключи — зашифрованы.
 # Запуск: Actions → Server task → ops/regtest_reason.sh (на VPS от root). Только чтение.
 set -euo pipefail
-PAIR="rl0 rl1"
+PAIR="rl1 rl2"
 D=/var/data/regtest
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
