@@ -799,6 +799,34 @@ def _build_object_slot(
     return {lem for lem, freq in counter.items() if freq >= min_freq}
 
 
+def _slot_terms_only(
+    slot: Set[str],
+    keywords: List[str],
+    object_anchor: Optional[str],
+    excluded_lemmas: Set[str],
+    seed: str,
+) -> Set[str]:
+    """
+    С1 (2), 20.12: из слов слота после действия оставить только термины ниши — слово встречается в пакете ≥ 10 раз
+    и в ≥ 70 % случаев за ним одно и то же существительное (П18: «сплит» → «система»), — и только те, что стоят
+    рядом со словом объекта сида (±2) хотя бы в 2 ключах прогона (L0 VALID + GREY).
+    Без этого слот засчитывал объектом всё, что стоит после «установка»: города («установка бишкек»), другие
+    предметы («установка розетки», «установка … в авто»). Откат к С1 (1): L15_SLOT_TERM_OFF=1.
+    """
+    if not slot or not object_anchor:
+        return set()
+    try:
+        from filters._geo_context import compound_terms as _ct
+        terms = _ct(keywords, _morph, seed, brands=False)
+    except Exception:  # noqa: BLE001
+        return set()
+    term_lemmas: Set[str] = set()
+    for w in terms:
+        term_lemmas |= _token_lemmas(w, pos_filter={'NOUN'})
+    near = _build_object_neighbors(keywords, object_anchor, excluded_lemmas)
+    return {lem for lem in slot if lem in term_lemmas and lem in near}
+
+
 def _build_action_neighbors(
     l0_valid_keywords: List[str],
     action_anchor: str,
@@ -997,6 +1025,9 @@ def _prove_object(
             gap = cos_obj - cos_act
             in_n = lem in object_neighbors
             in_seed = lem in seed_content_lemmas
+            in_slot = bool(object_slot and lem in object_slot)   # С1
+            # С1 (2): у слова слота соседство с объектом уже проверено по L0 VALID + GREY (_slot_terms_only)
+            slot_near_ok = _os.environ.get("L15_SLOT_TERM_OFF", "").strip() != "1"
 
             diag['all_cos'].append({
                 'lemma': lem,
@@ -1005,7 +1036,7 @@ def _prove_object(
                 'gap': round(gap, 3),
                 'in_neighbors': in_n,
                 'in_seed': in_seed,
-                'in_slot': bool(object_slot and lem in object_slot),   # С1
+                'in_slot': in_slot,   # С1
             })
 
             # BYPASS для лемм из seed (для 3+ word seeds где content_lemmas
@@ -1018,13 +1049,17 @@ def _prove_object(
                 continue
 
             # Базовая проверка: cos выше порога + neighbors + gap.
-            if not in_n:
+            # if not in_n:
+            #     continue
+            if not in_n and not (in_slot and slot_near_ok):   # С1 (2)
                 continue
             if cos_obj < COS_OBJECT_HIGH:
                 continue
-            if gap < COS_GAP_MIN:
+            # if gap < COS_GAP_MIN:
+            if gap < COS_GAP_MIN or not in_n:   # С1 (2): слово слота без соседства по L0 VALID — только по слоту
                 # С1: слово в слоте объекта после действия — засчитываем без проверки запаса
-                if object_slot and lem in object_slot and cos_obj > best_slot_cos:
+                # if object_slot and lem in object_slot and cos_obj > best_slot_cos:
+                if in_slot and cos_obj > best_slot_cos:
                     best_slot_cos = cos_obj
                     best_slot_lem = lem
                     best_slot_act = cos_act
@@ -1375,6 +1410,9 @@ def apply_l1_5_filter_v2(prev_result: dict, seed: str) -> dict:
     if object_anchor and action_anchor and _os.environ.get("L15_SLOT_OFF", "").strip() != "1":
         object_slot = _build_object_slot(list(l0_valid) + list(grey_keywords), action_anchor,
                                          action_synonyms, object_anchor, excluded_lemmas)
+        if _os.environ.get("L15_SLOT_TERM_OFF", "").strip() != "1":   # С1 (2): только термины ниши рядом с объектом
+            object_slot = _slot_terms_only(object_slot, list(l0_valid) + list(grey_keywords), object_anchor,
+                                           excluded_lemmas, seed)
     _t_stage['build_object_slot'] = _pf_time.perf_counter() - _t
     logger.info(f"[L1.5/v3] object_slot({action_anchor} → ?)={sorted(object_slot)[:30]}")
 

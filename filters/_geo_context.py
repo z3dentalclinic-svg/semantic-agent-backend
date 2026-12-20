@@ -313,18 +313,19 @@ COMPOUND_MIN_COUNT = 10     # слово встречается в пакете 
 COMPOUND_SHARE = 0.7        # и в такой доле случаев за ним одно и то же существительное
 
 
-def compound_terms(keywords, morph, seed: str = "") -> set:
+def compound_terms(keywords, morph, seed: str = "", brands: bool = True) -> set:
     """Слова пакета, которые в нём ведут себя как часть устойчивого термина («сплит» в «сплит система»).
+    brands=False — без П18 (2) (слово после бренда), только термины по следующему слову и их формы (так зовёт L1.5).
     Любая ошибка — пустое множество: фильтры работают как без правила."""
     if _os.environ.get("COMPOUND_OFF", "").strip() == "1" or morph is None or not keywords:
         return set()
     try:
-        return _compound_terms(keywords, morph, seed)
+        return _compound_terms(keywords, morph, seed, brands)
     except Exception:  # noqa: BLE001
         return set()
 
 
-def _compound_terms(keywords, morph, seed: str = "") -> set:
+def _compound_terms(keywords, morph, seed: str = "", brands: bool = True) -> set:
     _lem_cache = {}
 
     def _lem(w):
@@ -378,7 +379,7 @@ def _compound_terms(keywords, morph, seed: str = "") -> set:
     # или услуги, а не город: «яндекс сплит» (Сплит, HR), «яндекс маркет» (Маркет, US), «хонда леад» (Лид, US),
     # «яндекс еда». На всех 290 сохранённых заданиях правило нашло 191 такое слово — все названия моделей и услуг,
     # ни одного настоящего места. Откат: COMPOUND_BRAND_OFF=1.
-    if _os.environ.get("COMPOUND_BRAND_OFF", "").strip() != "1" and prv:
+    if brands and _os.environ.get("COMPOUND_BRAND_OFF", "").strip() != "1" and prv:
         try:
             from geo.district_junk import _brand_names as _p18_brands
             _bn = _p18_brands()
