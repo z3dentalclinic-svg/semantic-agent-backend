@@ -34,10 +34,17 @@ for e in (st.get("errors") or [])[:10]:
 dec = collections.Counter(); by_cc = collections.defaultdict(collections.Counter); cut_by = collections.Counter()
 ge = collections.Counter(); l3 = collections.Counter(); ge_cost = 0.0; l3_cost = 0.0
 c5 = collections.Counter(); lines = []; n = 0
+bad_ids = []
 for fn in sorted(os.listdir(d)):
     if not fn.endswith(".json") or fn.startswith("_"):
         continue
     r = json.load(open(os.path.join(d, fn), encoding="utf-8"))
+    # только задания, где Gemini отвечал: без GREY после L3 и без немого geo_exist (проверял, но $0 и 0 срезов)
+    _g = sum(1 for v in r["dec"].values() if v[0] == "G")
+    _ge = r.get("geo_exist_stats") or {}
+    if _g or (int(_ge.get("checked") or 0) > 0 and float(_ge.get("cost_usd") or 0) == 0.0):
+        bad_ids.append(r["id"])
+        continue
     n += 1
     for kw, (c, by, why) in r["dec"].items():
         dec[c] += 1; by_cc[r["cc"]][c] += 1
@@ -58,6 +65,7 @@ for fn in sorted(os.listdir(d)):
         f = x[0] + (":" + x[1].replace("_filter", "") if x[0] == "T" else "")
         c5[f] += 1
         lines.append(f"{r['id']} | {kw} | {f} | {(x[2] or '')[:120]}")
+print(f"задания без ответа Gemini (не в итогах): {len(bad_ids)}: " + " ".join(sorted(bad_ids)))
 tot = sum(dec.values())
 print(f"файлов {n}; ключей {tot}: VALID {dec['V']} ({100*dec['V']/max(tot,1):.1f}%), GREY {dec['G']}, TRASH {dec['T']}")
 print("срезы по фильтрам: " + ", ".join(f"{k} {v}" for k, v in cut_by.most_common()))
