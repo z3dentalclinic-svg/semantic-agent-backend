@@ -8,7 +8,7 @@ set -euo pipefail
 D=/var/data/regtest
 # Только эти задания (id через пробел; пусто — все 290). Решение Andrew 20.12: сначала проблемные сиды, потом один
 # полный прогон на регрессии.
-ONLY="am-L01 am-L09 az-L00 by-L02 by-L09 ee-L09 ge-L00 ge-L09 kg-L08 kg-L09 kz-C01 kz-L00 kz-L05 kz-L09 lt-L06 lt-L09 lv-L07 lv-L09 md-L09 ru-L00 ru-L06 ru-L08 ru-L09 tj-L00 tm-L03 uz-L08 uz-L09"
+ONLY=""
 if systemctl is-active --quiet regtest-replay; then echo "повтор уже идёт"; exit 0; fi
 if systemctl is-active --quiet regtest-rs5; then echo "идёт полный прогон rs5 — повтор не запускаю"; exit 0; fi
 install -d -o fgs -g fgs -m 750 "$D"
