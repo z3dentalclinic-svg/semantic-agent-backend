@@ -98,6 +98,19 @@ def geo_from_geobase(keys):
                     cand.add(' '.join(P[i:i + L]))
     found = gb.lookup(cand)
     names = {}
+    # Страны места для L1.5 EN (правило «место в другой стране»): {название: {страна: население крупнейшего места}}.
+    # Берём как в русской версии (geo/geobase.py, city_index): населённые пункты от 1000 жителей, без районов (PPLX),
+    # плюс страны и регионы первого уровня. Из geonamescache страны не берём — по нему резать нельзя.
+    countries = {}
+    for key, recs in found.items():
+        for r in recs:
+            if not r['cc']:
+                continue
+            is_area = r['fclass'] == 'A' and r['fcode'] in ('PCLI', 'PCLD', 'PCLS', 'PCLF', 'TERR', 'ADM1')
+            if not is_area and not (r['fclass'] == 'P' and r['fcode'] != 'PPLX' and r['pop'] >= 1000):
+                continue
+            c = countries.setdefault(key, {})
+            c[r['cc']] = max(c.get(r['cc'], 0), max(r['pop'], 3000000) if is_area else r['pop'])
     for key, recs in found.items():
         pop = max((r['pop'] for r in recs if r['fclass'] in ('P', 'A')), default=None)
         if pop is None:
@@ -115,7 +128,9 @@ def geo_from_geobase(keys):
     finally:
         con.close()
     codes.discard('')
-    return GeoNames(names, codes), {'source': 'geobase', 'names': len(names), 'codes': len(codes), 'asked': len(cand),
+    geo = GeoNames(names, codes)
+    geo.countries = countries
+    return geo, {'source': 'geobase', 'names': len(names), 'codes': len(codes), 'asked': len(cand), 'countries': len(countries),
                                      'meta': {k: v for k, v in gb.meta().items() if k in ('build', 'built', 'version')}}
 
 
