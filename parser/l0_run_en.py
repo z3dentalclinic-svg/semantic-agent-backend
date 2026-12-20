@@ -102,16 +102,40 @@ def geo_from_geobase(keys):
     # Страны места для L1.5 EN (правило «место в другой стране»): {название: {страна: население крупнейшего места}}.
     # Берём как в русской версии (geo/geobase.py, city_index): населённые пункты от 1000 жителей, без районов (PPLX),
     # плюс страны и регионы первого уровня. Из geonamescache страны не берём — по нему резать нельзя.
+    # l0_run_en_0.2 (до 20.12.2026): в счёт шла любая запись базы с этим названием —
+    # countries = {}
+    # for key, recs in found.items():
+    #     for r in recs:
+    #         if not r['cc']:
+    #             continue
+    #         is_area = r['fclass'] == 'A' and r['fcode'] in ('PCLI', 'PCLD', 'PCLS', 'PCLF', 'TERR', 'ADM1')
+    #         if not is_area and not (r['fclass'] == 'P' and r['fcode'] != 'PPLX' and r['pop'] >= 1000):
+    #             continue
+    #         c = countries.setdefault(key, {})
+    #         c[r['cc']] = max(c.get(r['cc'], 0), max(r['pop'], 3000000) if is_area else r['pop'])
+    # l0_run_en_0.3 (замер на сервере 20.12.2026). База хранит и «прочие названия» места без языка: по ним
+    # whitehall оказывался Атлантой (510 тыс.), ennis — городом США на 143 тыс., kyle — Килем. Теперь:
+    #   • население места идёт в счёт, только если это его основное название или английское (munich, rome);
+    #     страна и регион первого уровня — по любому названию и коду (uk, usa, ie);
+    #   • сам факт «такое название есть в этой стране» (население 0) пишется по любой записи с населением
+    #     от 1000 и по любой административной единице: L1.5 режет место, только если в стране сида такого
+    #     названия нет вообще (camden и lynn есть в Британии — не режутся).
     countries = {}
     for key, recs in found.items():
         for r in recs:
             if not r['cc']:
                 continue
             is_area = r['fclass'] == 'A' and r['fcode'] in ('PCLI', 'PCLD', 'PCLS', 'PCLF', 'TERR', 'ADM1')
-            if not is_area and not (r['fclass'] == 'P' and r['fcode'] != 'PPLX' and r['pop'] >= 1000):
+            is_adm = r['fclass'] == 'A' and (r['fcode'] or '').startswith(('ADM', 'PCL'))
+            named = bool((r['flags'] or 0) & 48) or r['lang'] == 'en'
+            if not (is_area or is_adm or r['pop'] >= 1000):
                 continue
             c = countries.setdefault(key, {})
-            c[r['cc']] = max(c.get(r['cc'], 0), max(r['pop'], 3000000) if is_area else r['pop'])
+            c.setdefault(r['cc'], 0)
+            if is_area:
+                c[r['cc']] = max(c[r['cc']], max(r['pop'], 3000000))
+            elif r['fclass'] == 'P' and r['fcode'] != 'PPLX' and r['pop'] >= 1000 and named:
+                c[r['cc']] = max(c[r['cc']], r['pop'])
     for key, recs in found.items():
         pop = max((r['pop'] for r in recs if r['fclass'] in ('P', 'A')), default=None)
         if pop is None:

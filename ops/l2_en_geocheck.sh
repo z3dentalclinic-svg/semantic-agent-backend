@@ -13,7 +13,7 @@ sudo -u fgs -H env ${GBP:-GEOBASE_PATH=/var/data/geobase.sqlite} nice -n 19 "$BA
 import sys
 sys.path.insert(0, '.')
 from parser import l0_run_en as R
-names = ['london', 'uk', 'usa', 'us', 'ie', 'england', 'scotland', 'ireland', 'munich', 'rome', 'vienna', 'nyc', 'holland',
+names = ['london', 'uk', 'ennis', 'charleville', 'solihull', 'belfast', 'leeds', 'york', 'reading', 'bath', 'richmond', 'victoria', 'westminster', 'usa', 'us', 'ie', 'england', 'scotland', 'ireland', 'munich', 'rome', 'vienna', 'nyc', 'holland',
          'hudson', 'kyle', 'zion', 'fairview', 'whitehall', 'westport', 'milltown', 'dun laoghaire', 'athlone', 'kennedy',
          'kingston', 'berwick', 'lynn', 'camden', 'south dublin', 'new york', 'dalkey', 'kilkenny', 'naas', 'navan', 'swords',
          'croydon', 'manchester', 'cork', 'galway', 'dublin', 'paris', 'atlanta', 'dubai', 'sydney', 'toronto', 'wexford']
@@ -32,6 +32,6 @@ for n in names:
         seen.add(r['gid'])
         how = sorted({('main' if (x['flags'] or 0) & 48 else (x['lang'] or 'alt')) for x in found[n] if x['gid'] == r['gid']})
         recs2.append((r, how))
-    top = ' ; '.join(f"{r['cc']} {r['pop']} {r['fcode']} ({','.join(h[:6])})" for r, h in recs2[:4])
+    top = ' '.join(f"{k}:{v}" for k, v in sorted(c.items(), key=lambda x: -x[1])[:5])
     print(f"{n:14} L0 знает: {'да' if geo.population(n) is not None else 'нет':3} | стран {len(c):2} {'ДРУГАЯ СТРАНА' if other else 'не режется  '} | {top}")
 PY
