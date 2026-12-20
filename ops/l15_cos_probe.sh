@@ -9,21 +9,20 @@ sys.path.insert(0, "/opt/fgs/app"); logging.disable(logging.WARNING)
 from filters import l1_5_filter_v2 as L
 from filters.e5_model import get_e5_word_embedding as emb, e5_cosine_sim as cos
 print("backend:", getattr(L, "_ACTIVE_BACKEND", "?"), "COS_OBJECT_HIGH", L.COS_OBJECT_HIGH, "COS_GAP_MIN", L.COS_GAP_MIN)
-pairs = [("кондиционер", "установка"), ("цветок", "доставка"), ("айфон", "купить")]
-cands = {"кондиционер": ["сплит", "система", "сплит система", "сплит-система", "сплитсистема", "мультисплит",
-                         "кондей", "климатическая техника", "блок", "вентилятор", "обогреватель", "холодильник",
-                         "внутренний блок", "инверторная система"],
-         "цветок": ["букет", "роза", "цветочный букет", "доставка", "подарок"],
-         "айфон": ["смартфон", "телефон", "apple iphone", "чехол"]}
-for obj, act in pairs:
-    eo, ea = emb(obj), emb(act)
-    print(f"== объект «{obj}», действие «{act}»: cos(объект, действие) = {cos(eo, ea):.3f}")
-    for c in cands[obj]:
-        ec = emb(c)
-        if ec is None:
-            print(f"   {c}: нет вектора"); continue
-        co, ca = cos(eo, ec), cos(ea, ec)
-        print(f"   {c:24s} cos_obj={co:.3f} cos_act={ca:.3f} gap={co-ca:+.3f}  {'проходит порог' if co >= L.COS_OBJECT_HIGH and co-ca >= L.COS_GAP_MIN else ''}")
+deal = L._get_deal_pole_centroid()
+eo, ea = emb("кондиционер"), emb("установка")
+print("объект «кондиционер», действие «установка»; cos_deal — к центроиду сделки (купить, заказ, цена, покупка, продажа, стоимость)")
+for c in ["сплит", "система", "сплит система", "мультисплит", "цена", "стоимость", "отзыв", "заказ", "монтаж", "замена",
+          "ремонт", "чистка", "заправка", "мастер", "услуга", "фреон", "компрессор", "пульт", "вентиляция",
+          "тепловой насос", "фирма", "магазин", "квартира", "дом", "офис", "инвертор", "кондей", "вентилятор",
+          "холодильник", "видеонаблюдение", "окно", "котел"]:
+    ec = emb(c)
+    if ec is None:
+        print(f"   {c}: нет вектора"); continue
+    co, ca = cos(eo, ec), cos(ea, ec)
+    cd = cos(deal, ec) if deal is not None else float("nan")
+    hyp = L._count_hyponyms(c) if " " not in c else -1
+    print(f"   {c:16s} obj={co:.3f} act={ca:.3f} gap={co-ca:+.3f} deal={cd:.3f} obj-deal={co-cd:+.3f} гипонимов RWN={hyp}")
 print("разбор «сплит»:", [(p.normal_form, str(p.tag)) for p in L._morph.parse("сплит")[:3]])
 PY
 chown -R fgs:fgs "$W"
