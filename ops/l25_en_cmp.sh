@@ -11,8 +11,10 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
 # ONLY=""                               # первая сверка 20.12.2026: все 8 вариантов на уровне low
-ONLY="Cm,Ch"                            # имена вариантов через запятую (A,B,C,D,B2,D2,Bs,Ds,Cm,Ch,Dm,Dh); пусто — все
-PARALLEL=1                              # 1 — выбранные варианты идут одновременно
+# ONLY="Cm,Ch"                          # вторая проверка 20.12.2026: 3.5 Flash-Lite на уровнях medium и high
+# PARALLEL=1
+ONLY="E1,E2,E3"                         # имена вариантов через запятую (A,B,C,D,B2,D2,Bs,Ds,Cm,Ch,Dm,Dh,E1,E2,E3); пусто — все
+PARALLEL=0                              # 1 — выбранные варианты идут одновременно
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }

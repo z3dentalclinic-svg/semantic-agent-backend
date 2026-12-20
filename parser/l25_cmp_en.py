@@ -16,6 +16,9 @@
     Ds  D с ответом по схеме
     Cm, Ch  как C, но уровень размышления medium / high (остальные варианты — low)
     Dm, Dh  как D, но уровень размышления medium / high
+    E1  как C, но в инструкции новое условие «про другое, чем SEED» (кандидат, не утверждён)
+    E2  как E1 плюс строка «Будь очень внимателен, не спеши, у тебя нет права на ошибку.»
+    E3  как E2, но пачки по 10 ключей вместо 20
 
 Выборка по каждому сиду: ключи из списка --want (отпечатки размеченных ключей; сами ключи в репозиторий
 не кладутся) плюс --per-seed ключей, выбранных по отпечатку (одни и те же при каждом запуске).
@@ -36,7 +39,8 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.1"   # 8 вариантов, все на уровне размышления low, по очереди
-L25_CMP_EN_BUILD = "l25_cmp_en_0.2"     # + варианты с уровнем размышления medium / high и запуск вариантов одновременно (--parallel)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.2"   # + варианты с уровнем размышления medium / high и запуск вариантов одновременно (--parallel)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.3"     # + кандидаты новой редакции инструкции (E1–E3) и пачки по 10 ключей
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -54,7 +58,29 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     # 0.2 (Andrew 20.12.2026: «на 3.5 поднять уровень мышления до медиум и высокий и оценить результат»)
     ("Cm", M35, "ru", False, "medium"), ("Ch", M35, "ru", False, "high"),
     ("Dm", M35, "en", False, "medium"), ("Dh", M35, "en", False, "high"),
+    # 0.3 (Andrew 20.12.2026, 23:09): новое условие без перечня примеров и строка о внимании — его словами
+    ("E1", M35, "ru", False, "low"), ("E2", M35, "ru", False, "low"), ("E3", M35, "ru", False, "low"),
 ]
+# Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
+EXTRA = {
+    "E1": {"prompt": "cond"},                       # только новое условие
+    "E2": {"prompt": "cond+care"},                  # новое условие и строка о внимании
+    "E3": {"prompt": "cond+care", "batch": 10},     # то же, пачки по 10 ключей вместо 20
+}
+
+# Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
+COND_OLD = "— называет улицу, район или место, про которое ты знаешь, что его нет в городе или стране поиска."
+COND_NEW = ("— называет улицу, район или место, про которое ты знаешь, что его нет в городе или стране поиска;\n"
+            "— про другое, чем SEED: слова SEED в нём есть, но человек ищет не это.")
+CARE_OLD = "Не выдумывай запросу оправданий.\n"
+CARE_NEW = "Не выдумывай запросу оправданий.\nБудь очень внимателен, не спеши, у тебя нет права на ошибку.\n"
+
+
+def candidates(l25) -> dict:
+    base = l25.SYSTEM_PROMPT_RU
+    assert base.count(COND_OLD) == 1 and base.count(CARE_OLD) == 1
+    cond = base.replace(COND_OLD, COND_NEW)
+    return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW)}
 
 
 def _load(name: str, relpath: str):
@@ -80,8 +106,15 @@ def select(valid, seed: str, want: set, per_seed: int):
     return sorted(set(marked) | set(rest)), len(marked)
 
 
-def config_for(l25, model: str, lang: str, schema: bool, key: str, thinking: str = "low"):
+def config_for(l25, model: str, lang: str, schema: bool, key: str, thinking: str = "low", name: str = ""):
     pin, pout = l25.PRICES[model]
+    extra = EXTRA.get(name, {})
+    if extra:
+        cfg = config_for(l25, model, lang, schema, key, thinking)
+        if "prompt" in extra:
+            cfg.system_prompt = candidates(l25)[extra["prompt"]]
+        cfg.batch_size = extra.get("batch", cfg.batch_size)
+        return cfg
     return l25.L2_5ConfigEN(
         api_key=key, model=model, price_in=pin, price_out=pout, use_schema=schema, prompt_lang=lang, thinking_level=thinking,
         system_prompt=l25.SYSTEM_PROMPT_RU if lang == 'ru' else l25.SYSTEM_PROMPT_EN,
@@ -172,7 +205,7 @@ def main(argv=None) -> int:
         times, errors, per_seed = [], set(), {}
         t0 = time.time()
         for seed, keys in sample.items():
-            labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking))
+            labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))
             line = ''.join('e' if x is None else str(x) for x in labels)
             per_seed[seed] = line
             slug = slug_of(seed)
@@ -185,7 +218,8 @@ def main(argv=None) -> int:
         n = sum(len(v) for v in per_seed.values())
         zeros = sum(v.count('0') for v in per_seed.values())
         none = sum(v.count('e') for v in per_seed.values())
-        out = {'model': model, 'text': lang, 'schema': schema, 'thinking': thinking, 'keys': n, 'cut': zeros, 'no_verdict': none,
+        out = {'model': model, 'text': lang, 'schema': schema, 'thinking': thinking, 'extra': EXTRA.get(name, {}),
+               'keys': n, 'cut': zeros, 'no_verdict': none,
                'prompt_tokens': tot['prompt_tokens'], 'output_tokens': tot['output_tokens'],
                'thinking_tokens': tot['thinking_tokens'], 'cost_usd': round(tot['cost_usd'], 5),
                'cost_per_1000_keys_usd': round(tot['cost_usd'] / n * 1000, 5) if n else 0,
