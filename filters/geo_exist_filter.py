@@ -482,7 +482,19 @@ def apply_geo_exist_filter(
     keywords = result.get("keywords", [])
     seed_toks = set(_tokens(seed))
     tail_to_kws: Dict[str, List[Any]] = {}
+    # С5 (20.12, решение Andrew): ключи с меткой С5 от geo_garbage («своё место + чужое», чужое место как
+    # направление, второй свой город) geo_exist не проверяет — по правилу С5 их решает L3. Раньше проход 2
+    # спрашивал «есть ли Москва в Ереване», получал «нет» и резал: в живом прогоне 19.12 — 1 779 таких ключей
+    # на 140 сидах, среди них маршруты («автобус минск вильнюс даугавпилс»). Откат: GEO_EXIST_C5_SKIP_OFF=1.
+    _c5_skip = set()
+    if os.environ.get("GEO_EXIST_C5_SKIP_OFF", "").strip() != "1":
+        _c5_skip = {str(k).lower().strip() for k in (result.get("_c5_intl_keywords") or [])}
+    stats["c5_skipped"] = 0
     for kw in keywords:
+        # tail = _geo_tail(_kw_str(kw), seed_toks)   # до С5 20.12 — без пропуска меток
+        if _c5_skip and _kw_str(kw).lower().strip() in _c5_skip:
+            stats["c5_skipped"] += 1
+            continue
         tail = _geo_tail(_kw_str(kw), seed_toks)
         if tail:
             tail_to_kws.setdefault(tail, []).append(kw)
