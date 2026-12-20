@@ -11,7 +11,9 @@ l15_embed_en.py — замер близости для английского L1
   B слаг отпечаток_пары    c1 … cN cP     — то же для пары соседних слов
 Цели (c1 … cN) перечислены в строке #S: слова сида, затем пары его соседних слов.
 
-  <python сервиса> parser/l15_embed_en.py СПИСОК.json ПАПКА_КЕША [потоков] [e5|minilm]
+  <python сервиса> parser/l15_embed_en.py СПИСОК.json ПАПКА_КЕША [потоков] [e5|minilm|e5full]
+
+e5full — полная (не квантованная) multilingual-e5-large, backend e5_large в filters/e5_model.py; строки Wf / Bf / Kf.
 
 Вторая модель (minilm) — та, что сервис использует в L2 (filters/shared_model.py). Если её файлов на диске не видно,
 она скачивается в свою папку ПАПКА_КЕША/models (не в папки сервиса).
@@ -23,7 +25,7 @@ import time
 
 import numpy as np
 
-L15_EMBED_EN_BUILD = "l15_embed_en_0.3"
+L15_EMBED_EN_BUILD = "l15_embed_en_0.4"
 MODEL = "morgendigital/multilingual-e5-large-quantized"    # как backend e5_large_q в filters/e5_model.py
 MODEL_FILE = "onnx/model_quantized.onnx"
 DIM = 1024
@@ -56,6 +58,15 @@ def load_minilm(threads: int, folder: str):
         except Exception as e:                              # нет файлов — пробуем следующий способ
             last = e
     raise last
+
+
+E5_FULL = "intfloat/multilingual-e5-large"                 # как backend e5_large в filters/e5_model.py (встроена в fastembed)
+
+
+def load_e5_full(threads: int):
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")           # только файлы с диска
+    from fastembed import TextEmbedding
+    return TextEmbedding(E5_FULL, cache_dir=MODEL_DIR, threads=threads, local_files_only=True)
 
 
 def load_model(threads: int):
@@ -121,23 +132,24 @@ def main(argv) -> int:
     threads = int(argv[3]) if len(argv) > 3 else 1
     global WHICH
     WHICH = argv[4] if len(argv) > 4 else "e5"
-    if WHICH not in ("e5", "minilm"):
-        print("модель: e5 или minilm")
+    if WHICH not in ("e5", "minilm", "e5full"):
+        print("модель: e5, minilm или e5full")
         return 2
-    prefix = PREFIX if WHICH == "e5" else ""
+    prefix = "" if WHICH == "minilm" else PREFIX
     items = spec["items"]
     need = []
     for x in items:
         need += [x["seed"].lower()] + (x.get("targets") or x["seed_words"]) + x["words"] + x.get("bigrams", []) + [k.lower() for k in x["keys"]]
     need = list(dict.fromkeys(need))
-    vec = Vectors(folder) if WHICH == "e5" else Vectors(folder, "l15_vectors_minilm.npz", 384)
+    vec = Vectors(folder) if WHICH == "e5" else (Vectors(folder, "l15_vectors_minilm.npz", 384) if WHICH == "minilm"
+                                                 else Vectors(folder, "l15_vectors_e5full.npz", DIM))
     todo = [t for t in need if not vec.has(t)]
     print(f"{L15_EMBED_EN_BUILD}: модель {WHICH}, текстов {len(need)}, уже посчитано {len(need) - len(todo)}, считать {len(todo)}, потоков {threads}")
     t0 = time.time()
     global PHASE
     if todo:
         PHASE = "load"
-        model = load_model(threads) if WHICH == "e5" else load_minilm(threads, folder)
+        model = load_model(threads) if WHICH == "e5" else (load_minilm(threads, folder) if WHICH == "minilm" else load_e5_full(threads))
         PHASE = "embed"
         print(f"модель загружена за {time.time() - t0:.1f} с")
         t1 = time.time()
@@ -152,7 +164,7 @@ def main(argv) -> int:
         print(f"векторы: {len(todo)} за {time.time() - t1:.1f} с ({(time.time() - t1) / len(todo) * 1000:.0f} мс на текст)")
 
     PHASE = "report"
-    tag = "" if WHICH == "e5" else "m"                     # строки второй модели: Wm / Km / #Sm
+    tag = {"e5": "", "minilm": "m", "e5full": "f"}[WHICH]   # строки второй модели: Wm / Km / #Sm; полной e5: Wf / Kf / #Sf
 
     def line(kind, slug, salt, text, S):
         c = S @ vec.get(text.lower())
