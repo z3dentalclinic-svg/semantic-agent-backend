@@ -23,7 +23,9 @@ def pct(xs, ps=(50, 90, 95, 99, 99.5, 99.9, 100)):
     if not xs:
         return {}
     return {p: xs[min(len(xs) - 1, int(round(p / 100 * (len(xs) - 1))))] for p in ps}
-ok = [r for r in rows if r[3].upper().endswith("STOP") and r[2] >= 0]
+# ok = [r for r in rows if r[3].upper().endswith("STOP") and r[2] >= 0]
+ok = [r for r in rows if r[3].upper().endswith("STOP") and r[2] >= 0 and r[4].startswith("gemini")]   # только Gemini (лимит 8192 — его)
+print("дальше только Gemini, пакетов STOP:", len(ok))
 cut = [r for r in rows if "MAX_TOKENS" in r[3].upper()]
 print("STOP — размышления (reasoning_tokens), перцентили:", pct([r[2] for r in ok]))
 print("STOP — размышления + ответ, перцентили:", pct([r[1] + r[2] for r in ok]))
