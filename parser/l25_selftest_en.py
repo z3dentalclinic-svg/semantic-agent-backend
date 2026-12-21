@@ -190,11 +190,22 @@ def main() -> int:
     try:
         H = _load('l25_cmp_en_for_test', os.path.join('parser', 'l25_cmp_en.py'))
         check('инструкция судьи = текст стенда', L.SYSTEM_PROMPT_JUDGE_RU == H.score_prompt(H.candidates(L)['obj+sep']))
-        check('запрос справки = текст стенда', L.CARD_SYSTEM_RU == H.CARD_SYSTEM_V2)
+        # check('запрос справки = текст стенда', L.CARD_SYSTEM_RU == H.CARD_SYSTEM_V2)                (до 0.3)
+        check('прежний запрос справки = текст стенда', L.CARD_SYSTEM_RU_V2 == H.CARD_SYSTEM_V2)
         kk = sorted(f'k {i}' for i in range(40))
         check('порядок отправки = порядок стенда', L._shuffled_order(kk, seed) == H.shuffled_order(kk, seed, 1))
     except FileNotFoundError:
         pass
+    new_lines = [x for x in L.CARD_SYSTEM_RU.splitlines() if x not in L.CARD_SYSTEM_RU_V2.splitlines()]
+    check('запрос справки 0.3 = прежний + одна строка «Не сужай SEED…»', new_lines == [L.CARD_NO_NARROW_LINE]
+          and len(L.CARD_SYSTEM_RU.splitlines()) == len(L.CARD_SYSTEM_RU_V2.splitlines()) + 1
+          and L.CARD_SYSTEM_RU.replace(L.CARD_NO_NARROW_LINE + '\n', '') == L.CARD_SYSTEM_RU_V2)
+    got = {}
+    L._call_gemini = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_gemini(api_key, system_prompt, *a, **k))
+    L.make_seed_card('seed a')
+    check('справка пишется по запросу 0.3', got.get('sys') == L.CARD_SYSTEM_RU)
+    L.make_seed_card('seed a', system_prompt=L.CARD_SYSTEM_RU_V2)
+    check('запрос справки можно подменить (для сверок)', got.get('sys') == L.CARD_SYSTEM_RU_V2)
     check('прежняя функция 0.1 на месте', callable(getattr(L, 'apply_l2_5_filter_en_v01', None)))
     check('русская инструкция V3.2 не тронута', L.SYSTEM_PROMPT_RU.startswith('Проверь список ключевых слов. Дан SEED.')
           and 'вынеси вердикт: 1 (валид) или 0 (невалид)' in L.SYSTEM_PROMPT_RU)

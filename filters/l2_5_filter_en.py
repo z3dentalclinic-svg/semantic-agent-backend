@@ -32,6 +32,7 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
 
 ────────────────────────────────────────────────────────────────────────────────────────────────────────
 Версия l25_en_0.2 (21.12.2026) — схема, выбранная Andrew по итогам сверок 20–21.12.2026.
+Версия l25_en_0.3 (21.12.2026) — в запрос справки добавлена строка «Не сужай SEED…» (см. CARD_NO_NARROW_LINE).
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -67,7 +68,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 logger = logging.getLogger(__name__)
 
 # L25_EN_BUILD = "l25_en_0.1"    # заготовка для сверки моделей: Gemini, вердикт 1/0
-L25_EN_BUILD = "l25_en_0.2"      # Luna, один прогон, справка о сиде, оценка парсинга, три корзины
+# L25_EN_BUILD = "l25_en_0.2"    # Luna, один прогон, справка о сиде, оценка парсинга, три корзины
+L25_EN_BUILD = "l25_en_0.3"      # в запрос справки добавлена строка «Не сужай SEED…» (Andrew, 21.12.2026)
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -457,7 +459,7 @@ SYSTEM_PROMPT_JUDGE_RU = """Проверь список ключевых сло�
 JUDGE_TAIL_RU = "\nОтветь {n} числами от 0 до 100 через запятую:"
 
 # Запрос, которым сильная модель пишет справку о сиде (вторая редакция, с принципами Andrew).
-CARD_SYSTEM_RU = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Проверяющей модели нужна короткая справка о SEED, чтобы она отличала запросы про то же самое от запросов про другое.
+CARD_SYSTEM_RU_V2 = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Проверяющей модели нужна короткая справка о SEED, чтобы она отличала запросы про то же самое от запросов про другое.
 
 Принципы владельца продукта:
 — Нужен как можно более широкий набор реальных запросов по теме SEED. Любые вопросы и уточнения про тот же объект — то же самое: цена, место, время, вид, характеристика, фирма, отзывы, сравнение, проблемы.
@@ -470,6 +472,17 @@ CARD_SYSTEM_RU = """Мы чистим список подсказок Google, с
 То же самое: <какие добавки оставляют запрос тем же — категориями, через запятую>
 Другое: <какие запросы со словами SEED на самом деле про другой объект или действие другого рода — категориями, через запятую>
 Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
+
+# 0.3. Строка «Не сужай SEED…». Причина: 21.12.2026 сильная модель в одной из пяти справок по сиду
+# «mobile tyre fitting near me» сама сузила объект до автомобильных шин и записала в «Другое» «неавтомобильные
+# покрышки» — судья отправил в мусор 178 ключей про шины тракторов, сельхозтехники и мотоциклов.
+# Текст строки утверждён Andrew 21.12.2026 («правку про справку обязательно делаем»).
+CARD_NO_NARROW_LINE = "— Не сужай SEED: если вид или тип объекта в SEED не назван, все его виды и типы — то же самое."
+_CARD_AFTER = "— Версии и варианты той же модели — то же самое.\n"
+assert CARD_SYSTEM_RU_V2.count(_CARD_AFTER) == 1
+# CARD_SYSTEM_RU = CARD_SYSTEM_RU_V2                    # до 0.3
+CARD_SYSTEM_RU = CARD_SYSTEM_RU_V2.replace(_CARD_AFTER, _CARD_AFTER + CARD_NO_NARROW_LINE + "\n")
+
 
 
 @dataclass
@@ -493,7 +506,8 @@ class L2_5JudgeConfig:
 
 
 def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_MODEL,
-                   thinking: str = CARD_THINKING, timeout: int = CARD_TIMEOUT) -> Dict[str, Any]:
+                   thinking: str = CARD_THINKING, timeout: int = CARD_TIMEOUT,
+                   system_prompt: Optional[str] = None) -> Dict[str, Any]:
     """Справка о сиде от сильной модели: один вызов. Запускать вместе с парсингом. Исключений не бросает.
 
     Возвращает {"seed", "ok", "text" (заголовок + три строки или ""), "model", "sec", токены, "cost_usd", "error"}.
@@ -507,7 +521,8 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
     user = f'Регион поиска: {REGION_RU}\nЯзык поиска: {LANGUAGE_RU}\nSEED: "{seed}"'
     t0 = time.time()
     try:
-        text, diag = _call_gemini(key, CARD_SYSTEM_RU, user, timeout, thinking, model=model)
+        # text, diag = _call_gemini(key, CARD_SYSTEM_RU, user, timeout, thinking, model=model)     (до 0.3)
+        text, diag = _call_gemini(key, system_prompt or CARD_SYSTEM_RU, user, timeout, thinking, model=model)
     except Exception as e:
         card["sec"] = round(time.time() - t0, 1)
         card["error"] = str(e)[:200]

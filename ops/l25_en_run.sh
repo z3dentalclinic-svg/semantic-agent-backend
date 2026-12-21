@@ -11,7 +11,11 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
 # FIXED=""                             # первый прогон 21.12.2026: справки пишет сильная модель, как в работе
-FIXED="m"                               # контрольный прогон: утренние справки со стенда — сверка корзин со стендом
+# FIXED="m"                             # контрольный прогон: утренние справки со стенда — сверка корзин со стендом
+FIXED=""
+# третий прогон 21.12.2026 (фильтр 0.3, строка «Не сужай SEED…»): по 5 справок на сид, судья — только на шинах
+CARD_SAMPLES=5                          # сколько справок написать на каждый сид; 0 — одна, как в работе
+JUDGE_SEEDS="mobile-tyre-fitting-near-me"   # судья только на этих сидах (через «|»); пусто — на всех
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
@@ -40,7 +44,8 @@ echo "--- прогон"
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=900 \
-  "$SVC_PY" -m parser.l25_run_en --out-base "$BASE/out" --scores ops/l25_en_fscores.json --save "$BASE/out/l25cmp" ${FIXED:+--fixed-cards "$FIXED"} 2>&1 \
+  "$SVC_PY" -m parser.l25_run_en --out-base "$BASE/out" --scores ops/l25_en_fscores.json --save "$BASE/out/l25cmp" ${FIXED:+--fixed-cards "$FIXED"} \
+  $( [ "${CARD_SAMPLES:-0}" != "0" ] && echo "--card-samples $CARD_SAMPLES" ) ${JUDGE_SEEDS:+--judge-seeds "$JUDGE_SEEDS"} 2>&1 \
   | grep -vE '^\s*$' || echo "прогон завершился с ошибкой"
 
 echo "после: $(svc_state)"

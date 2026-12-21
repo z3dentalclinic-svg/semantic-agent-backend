@@ -23,7 +23,8 @@ import importlib.util
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_RUN_EN_BUILD = "l25_run_en_0.1"
-L25_RUN_EN_BUILD = "l25_run_en_0.2"    # + --fixed-cards: готовые справки со стенда вместо вызова сильной модели (контрольный прогон)
+# L25_RUN_EN_BUILD = "l25_run_en_0.2"  # + --fixed-cards: готовые справки со стенда вместо вызова сильной модели (контрольный прогон)
+L25_RUN_EN_BUILD = "l25_run_en_0.3"    # + --card-samples N: по N справок на сид (устойчивость справки); --judge-seeds: судья только на этих сидах
 
 
 def _load(name, rel):
@@ -48,6 +49,8 @@ def main(argv=None) -> int:
     ap.add_argument('--scores', required=True, help='файл оценок парсинга по отпечаткам ключей')
     ap.add_argument('--save', default=None)
     ap.add_argument('--dry', action='store_true', help='без сети: только состав')
+    ap.add_argument('--card-samples', type=int, default=0, help='сколько справок написать на каждый сид (все печатаются); судье идёт первая')
+    ap.add_argument('--judge-seeds', default=None, help='короткие имена сидов через «|», на которых запускать судью; пусто — на всех')
     ap.add_argument('--fixed-cards', default=None, help='имя набора готовых справок со стенда (parser/l25_cmp_en.py, FIXED_CARDS)')
     a = ap.parse_args(argv)
 
@@ -91,6 +94,17 @@ def main(argv=None) -> int:
         fixed = stand.FIXED_CARDS[a.fixed_cards]
         cards = {seed: {'seed': seed, 'ok': True, 'text': fixed[slug], 'model': f'готовая ({a.fixed_cards})', 'sec': 0.0,
                         'cost_usd': 0.0, 'error': ''} for seed, (slug, _k, _p) in work.items()}
+    elif a.card_samples > 0:                              # устойчивость справки: по N штук на сид, все сразу
+        from concurrent.futures import ThreadPoolExecutor
+        jobs = [(seed, i) for seed in work for i in range(a.card_samples)]
+        with ThreadPoolExecutor(max_workers=min(12, len(jobs))) as ex:
+            made = list(ex.map(lambda j: l25.make_seed_card(j[0]), jobs))
+        cards = {}
+        for (seed, i), c in zip(jobs, made):
+            print(f"#C{i} {work[seed][0]} {(c['text'] or '(нет: ' + c['error'] + ')').replace(chr(10), ' ¦ ')}")
+            cards.setdefault(seed, c)                     # судье идёт первая справка сида
+        print(f"справок написано {sum(1 for c in made if c['ok'])} из {len(made)}, расход ${sum(c['cost_usd'] for c in made):.4f}, "
+              f"время по одной: {sorted(c['sec'] for c in made)} с")
     else:
         cards = l25.make_seed_cards(list(work))           # сразу на все сиды, параллельно
     print(f"справки: {sum(1 for c in cards.values() if c['ok'])} из {len(cards)} за {time.time() - t0:.1f} с "
@@ -98,7 +112,10 @@ def main(argv=None) -> int:
 
     saved = {'build': L25_RUN_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'seeds': {}}
     total = {'valid': 0, 'grey': 0, 'trash': 0, 'cost': 0.0, 'sec': 0.0}
+    judge_only = set(a.judge_seeds.split('|')) if a.judge_seeds else None
     for seed, (slug, keys, ps) in work.items():
+        if judge_only is not None and slug not in judge_only:
+            continue
         card = cards[seed]
         print(f"#C {slug} {(card['text'] or '(нет: ' + card['error'] + ')').replace(chr(10), ' ¦ ')}")
         res = l25.apply_l2_5_filter_en({'keywords': list(keys)}, seed, card=card, parse_scores=ps)
