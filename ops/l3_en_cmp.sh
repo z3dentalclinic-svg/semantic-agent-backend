@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Сверка моделей для L3 английской цепочки на старой инструкции русского L3 (parser/l3_cmp_en.py).
+# ПЛАТНЫЕ вызовы: OpenAI, Anthropic, Gemini, DeepSeek, Groq. Расход ограничен потолками BUDGET (на запуск) и CAP (на вариант).
+# Ничего не удаляет и не меняет: читает готовые результаты цепочки из /opt/fgs/prefilter_en/out, сервис не трогает.
+# Ключи процесс получает из настроек сервиса (EnvironmentFile); на экран они не выводятся.
+# На экран — только числа, отпечатки и строки ответов 1/0 (ключи не печатаются).
+# Запуск: Actions → «Server task» → ветка en-prefilter → ops/l3_en_cmp.sh
+set -uo pipefail
+BASE=/opt/fgs/prefilter_en
+BRANCH=en-prefilter
+SVC_PY=/opt/fgs/venv/bin/python
+# первый запуск 21.12.2026: слабые и дешёвые модели, все уровни размышления
+GROUP="weak"                            # weak | mid | strong | all; пусто — берётся ONLY
+ONLY=""                                 # варианты через запятую (luna:low,haiku); пусто — берётся GROUP
+THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
+BUDGET="1.00"                           # потолок расхода на запуск, $
+CAP="0.50"                              # потолок ожидаемой цены одного варианта, $
+
+[ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
+[ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
+PID=$(systemctl show -p MainPID --value fgs-backend 2>/dev/null || echo 0)
+svc_state() { echo "сервис: $(systemctl is-active fgs-backend || true); в памяти $(awk '/VmRSS/ {print int($2/1024)}' "/proc/$PID/status" 2>/dev/null || echo '?') МБ; свободной памяти $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) МБ"; }
+echo "до: $(svc_state)"
+sudo -u fgs -H git -C "$BASE/src" fetch --quiet --depth 1 origin "$BRANCH" || { echo "не удалось обновить код"; exit 1; }
+sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
+echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=iso -1)"
+
+ARGS="--out-base $BASE/out --want ops/l3_en_want.json --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp"
+[ -n "$GROUP" ] && ARGS="$ARGS --group $GROUP"
+[ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
+# shellcheck disable=SC2086
+systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
+  -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
+  -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=3300 \
+  "$SVC_PY" -m parser.l3_cmp_en $ARGS 2>&1 | grep -vE '^\s*$' || echo "сверка завершилась с ошибкой"
+echo "после: $(svc_state)"
