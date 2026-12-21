@@ -25,7 +25,11 @@ def load(rid, f):
         return None
 def g(st, *ks):
     return {k: st.get(k) for k in ks if isinstance(st, dict) and st.get(k) is not None}
-for r in same[-45:]:
+# for r in same[-45:]:
+# 21.12 (2): только настоящие прогоны (id «r_…»), все; повторы rs/rp/rl — без них
+real = [r for r in same if str(r['id']).startswith('r_')]
+print(f"из них настоящих (r_…): {len(real)}")
+for r in real:
     t = datetime.datetime.fromtimestamp(float(r["created_at"] or 0), datetime.timezone.utc).strftime("%d.%m %H:%M")
     tag = r["id"] if r["id"].startswith("r_") else r["id"].split("-")[0] + "-…"
     ops = db.execute("SELECT op, cost, charged, file FROM run_ops WHERE run_id = ? ORDER BY id", (r["id"],)).fetchall()
@@ -49,4 +53,5 @@ for r in same[-45:]:
     print("   L3:  ", g(l3, "model", "reasoning_effort", "effort_sent", "batches", "tokens_prompt", "tokens_completion", "tokens_thinking", "cost_usd", "l3_error"),
           f"| вход {l3in}, от планировщика {l3src}")
     print("   geo_exist:", g(d.get("geo_exist_stats") or {}, "skipped", "cost_usd", "llm_calls"))
+    print("   страна:", (d.get('l3_stats') or {}).get('region') or (d.get('clusters') or {}).get('region'), "| кластеры:", g((d.get('clusters') or {}).get('metrics') or {}, 'cost_usd'))
 PY
