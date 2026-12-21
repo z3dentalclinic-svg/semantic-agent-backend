@@ -25,7 +25,9 @@ GROUP=""
 # шестой запуск 21.12.2026: пробные варианты инструкции на Luna (дёшево): справка, уточнения, правила, инструкция L2.5
 # ONLY="luna:low,luna:high"
 # восьмой запуск 21.12.2026: вторая редакция правил на остальных моделях (честное сравнение точности на точной инструкции)
-ONLY="sol:high,astra:medium,terra:medium,luna:none,luna:medium,opus:low,sonnet:high,haiku:high,neon:low,g36:high,fl35:high,hydro:low,g38:medium,dsflash:high"
+# ONLY="sol:high,astra:medium,terra:medium,luna:none,luna:medium,opus:low,sonnet:high,haiku:high,neon:low,g36:high,fl35:high,hydro:low,g38:medium,dsflash:high"
+# девятый запуск 21.12.2026: повтор лучших на второй редакции правил (насколько результат устойчив)
+ONLY="hydro:low,g38:medium,terra:medium,luna:low,luna:high,opus:low"
 # PROMPT="card,cardq,rules,l25"          # варианты инструкции через запятую; old — старая
 # седьмой запуск 21.12.2026: вторая редакция правил на Luna
 # PROMPT="rules2,rules2nc"
@@ -38,8 +40,10 @@ THREADS=32                              # потоков на вариант (п
 # CAP="1.00"
 # BUDGET="3.00"
 # CAP="1.20"
-BUDGET="2.20"
-CAP="0.60"
+# BUDGET="2.20"
+# CAP="0.60"
+BUDGET="0.60"
+CAP="0.30"
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
