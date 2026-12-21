@@ -47,7 +47,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.5"   # + редакция после консилиума: «другой объект или другое действие», «каждый запрос отдельно» (H1–H5)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.6"   # + справка о сиде от сильной модели (K), справка о задаче из решений Andrew (M), GPT-6 Luna (Lu)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.7"   # + справка о сиде, написанная с принципами Andrew (N, Lu7, Lu8)
-L25_CMP_EN_BUILD = "l25_cmp_en_0.8"     # + оценка в процентах вместо 1/0 (S — 3.1, T — 3.5, U — Luna; по три инструкции)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.8"   # + оценка в процентах вместо 1/0 (S — 3.1, T — 3.5, U — Luna; по три инструкции)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.9"     # + прогон сида целиком: --seeds (какие сиды) и --all (все принятые ключи, без выборки)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -417,6 +418,8 @@ def main(argv=None) -> int:
     ap.add_argument('--dry', action='store_true', help='без сети: только состав выборки')
     ap.add_argument('--parallel', action='store_true', help='гнать выбранные варианты одновременно (каждый — в свои 4 потока)')
     ap.add_argument('--workers', type=int, default=0, help='сколько вариантов идут одновременно при --parallel (0 — все сразу)')
+    ap.add_argument('--seeds', default='', help='только эти сиды — короткие имена через «|» (по умолчанию все)')
+    ap.add_argument('--all', action='store_true', help='все принятые ключи сида, без выборки')
     a = ap.parse_args(argv)
 
     l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
@@ -424,7 +427,12 @@ def main(argv=None) -> int:
     print(f"сверка {L25_CMP_EN_BUILD}, фильтр {l25.L25_EN_BUILD}; отпечатков размеченных ключей: {len(want)}")
 
     sample = {}
+    by_slug = {slug_of(x): x for x in SEEDS}             # сиды в --seeds задаются короткими именами (без пробелов)
+    only_seeds = [by_slug.get(x.strip(), x.strip()) for x in a.seeds.split('|') if x.strip()]
+    assert all(x in SEEDS for x in only_seeds), 'неизвестный сид в --seeds'
     for seed in SEEDS:
+        if only_seeds and seed not in only_seeds:
+            continue
         slug = slug_of(seed)
         path = os.path.join(a.out_base, f"l2-{slug}-mixed", 'result.jsonl.gz')
         if not os.path.exists(path):
@@ -436,7 +444,8 @@ def main(argv=None) -> int:
                 r = json.loads(line)
                 if r.get('label') == 'VALID':
                     valid.append(r['keyword'])
-        sel, n_marked = select(valid, seed, want, a.per_seed)
+        # sel, n_marked = select(valid, seed, want, a.per_seed)                                   (до 0.9)
+        sel, n_marked = (sorted(set(valid)), 0) if a.all else select(valid, seed, want, a.per_seed)
         sample[seed] = sel
         salt = hashlib.sha256("\n".join(sel).encode('utf-8')).hexdigest()[:16]
         print(f"#K {slug} принятых {len(valid)} | в выборке {len(sel)} (размеченных {n_marked}) | {salt}")

@@ -25,7 +25,12 @@ SVC_PY=/opt/fgs/venv/bin/python
 # ONLY="N1,N2,N3,N4,Lu7,Lu8"
 # десятая проверка 21.12.2026: оценка в процентах вместо 1/0 — 3.1 (S), 3.5 (T), Luna low (U), по три инструкции
 # ONLY="S1,S2,S3,T1,T2,T3,U1,U2,U3"
-ONLY="U1,U2,U3"                         # повтор Luna: в первый раз OpenAI ответил 503 «перегружен»
+# ONLY="U1,U2,U3"                       # повтор Luna: в первый раз OpenAI ответил 503 «перегружен»
+# одиннадцатая проверка 21.12.2026 (Andrew: «ну давай»): схема «обновлённая + справка + оценка парсинга»
+# на двух сидах целиком — все принятые ключи, 3.1 low
+ONLY="S3"
+SEEDS_ONLY="mobile-tyre-fitting-near-me|car-hire-no-deposit"   # короткие имена сидов через «|»; пусто — все
+ALL_KEYS=1                              # 1 — все принятые ключи сида, без выборки
 PARALLEL=1                              # 1 — выбранные варианты идут одновременно
 WORKERS=5                               # сколько вариантов одновременно (0 — все сразу)
 
@@ -55,6 +60,8 @@ ARGS="--out-base $BASE/out --want ops/l25_en_want.json --per-seed 25 --save $BAS
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
 [ "$PARALLEL" = "1" ] && ARGS="$ARGS --parallel"
 [ "${WORKERS:-0}" != "0" ] && ARGS="$ARGS --workers $WORKERS"
+[ "${ALL_KEYS:-0}" = "1" ] && ARGS="$ARGS --all"
+[ -n "${SEEDS_ONLY:-}" ] && ARGS="$ARGS --seeds $SEEDS_ONLY"
 # shellcheck disable=SC2086
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
