@@ -24,7 +24,16 @@ import importlib.util
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_RUN_EN_BUILD = "l25_run_en_0.1"
 # L25_RUN_EN_BUILD = "l25_run_en_0.2"  # + --fixed-cards: готовые справки со стенда вместо вызова сильной модели (контрольный прогон)
-L25_RUN_EN_BUILD = "l25_run_en_0.3"    # + --card-samples N: по N справок на сид (устойчивость справки); --judge-seeds: судья только на этих сидах
+# L25_RUN_EN_BUILD = "l25_run_en_0.3"  # + --card-samples N: по N справок на сид (устойчивость справки); --judge-seeds: судья только на этих сидах
+
+L25_RUN_EN_BUILD = "l25_run_en_0.4"    # + --card-variant: пробная редакция запроса справки (только для сверки); --only-scored: выборка
+
+# Пробные редакции запроса справки. ТОЛЬКО ДЛЯ СВЕРКИ: в фильтр текст попадает после утверждения Andrew.
+# Ключ — имя; значение — чем заменить строку про уточнение SEED (CARD_QUALIFIER_LINE) в запросе фильтра.
+CARD_VARIANTS = {
+    "q2": "— Если в SEED есть уточнение (условие, способ, признак), запрос без него — другое. "
+          "В строке «Другое» первым пунктом так и напиши: запросы без упоминания этого уточнения.",
+}
 
 
 def _load(name, rel):
@@ -51,6 +60,8 @@ def main(argv=None) -> int:
     ap.add_argument('--dry', action='store_true', help='без сети: только состав')
     ap.add_argument('--card-samples', type=int, default=0, help='сколько справок написать на каждый сид (все печатаются); судье идёт первая')
     ap.add_argument('--judge-seeds', default=None, help='короткие имена сидов через «|», на которых запускать судью; пусто — на всех')
+    ap.add_argument('--card-variant', default=None, help='пробная редакция запроса справки (CARD_VARIANTS) — только для сверки')
+    ap.add_argument('--only-scored', action='store_true', help='брать только ключи, у которых есть оценка парсинга в файле (выборка)')
     ap.add_argument('--fixed-cards', default=None, help='имя набора готовых справок со стенда (parser/l25_cmp_en.py, FIXED_CARDS)')
     a = ap.parse_args(argv)
 
@@ -77,6 +88,8 @@ def main(argv=None) -> int:
         keys = sorted(valid)
         table = fs['scores'][slug]
         ps = {k: table[fhash(seed, k)] for k in keys if fhash(seed, k) in table}
+        if a.only_scored:
+            keys = [k for k in keys if k in ps]
         salt = hashlib.sha256("\n".join(keys).encode('utf-8')).hexdigest()[:16]
         print(f"#K {slug} принятых {len(keys)} | с оценкой парсинга {len(ps)} | {salt}")
         work[seed] = (slug, keys, ps)
@@ -94,11 +107,17 @@ def main(argv=None) -> int:
         fixed = stand.FIXED_CARDS[a.fixed_cards]
         cards = {seed: {'seed': seed, 'ok': True, 'text': fixed[slug], 'model': f'готовая ({a.fixed_cards})', 'sec': 0.0,
                         'cost_usd': 0.0, 'error': ''} for seed, (slug, _k, _p) in work.items()}
-    elif a.card_samples > 0:                              # устойчивость справки: по N штук на сид, все сразу
+    elif a.card_samples > 0 or a.card_variant:            # устойчивость справки: по N штук на сид, все сразу
         from concurrent.futures import ThreadPoolExecutor
-        jobs = [(seed, i) for seed in work for i in range(a.card_samples)]
+        card_sys = None                                   # None — запрос фильтра как есть
+        if a.card_variant:
+            assert l25.CARD_SYSTEM_RU.count(l25.CARD_QUALIFIER_LINE) == 1
+            card_sys = l25.CARD_SYSTEM_RU.replace(l25.CARD_QUALIFIER_LINE, CARD_VARIANTS[a.card_variant])
+            print(f"пробная редакция запроса справки: {a.card_variant}")
+        jobs = [(seed, i) for seed in work for i in range(max(1, a.card_samples))]
         with ThreadPoolExecutor(max_workers=min(12, len(jobs))) as ex:
-            made = list(ex.map(lambda j: l25.make_seed_card(j[0]), jobs))
+            # made = list(ex.map(lambda j: l25.make_seed_card(j[0]), jobs))                      (до 0.4)
+            made = list(ex.map(lambda j: l25.make_seed_card(j[0], system_prompt=card_sys), jobs))
         cards = {}
         for (seed, i), c in zip(jobs, made):
             print(f"#C{i} {work[seed][0]} {(c['text'] or '(нет: ' + c['error'] + ')').replace(chr(10), ' ¦ ')}")
