@@ -21,7 +21,10 @@ GROUP=""
 # четвёртый запуск 21.12.2026: Gemini 4 на низком уровне размышления
 # ONLY="neon:low,argon:low,carbon:low"          # argon: поставщик ответил, что модель больше недоступна
 # пятый запуск 21.12.2026: Gemini 4 на среднем уровне
-ONLY="neon:medium,carbon:medium"
+# ONLY="neon:medium,carbon:medium"
+# шестой запуск 21.12.2026: пробные варианты инструкции на Luna (дёшево): справка, уточнения, правила, инструкция L2.5
+ONLY="luna:low,luna:high"
+PROMPT="card,cardq,rules,l25"            # варианты инструкции через запятую; old — старая
 MAXSEC=420                              # после этого времени новые варианты не запускаются
 THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
 # BUDGET="1.00"                         # потолок расхода на запуск, $
@@ -40,7 +43,7 @@ sudo -u fgs -H git -C "$BASE/src" fetch --quiet --depth 1 origin "$BRANCH" || { 
 sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
 echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=iso -1)"
 
-ARGS="--out-base $BASE/out --want ops/l3_en_want.json --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp --max-seconds ${MAXSEC:-420}"
+ARGS="--out-base $BASE/out --want ops/l3_en_want.json --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp --max-seconds ${MAXSEC:-420} --prompt ${PROMPT:-old}"
 [ -n "$GROUP" ] && ARGS="$ARGS --group $GROUP"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
 # shellcheck disable=SC2086

@@ -38,7 +38,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L3_CMP_EN_BUILD = "l3_cmp_en_0.1"
 # L3_CMP_EN_BUILD = "l3_cmp_en_0.2"    # потоки по поставщикам (Groq — 2, пауза по подсказке поставщика); из текста ошибок убраны номера организаций
 
-L3_CMP_EN_BUILD = "l3_cmp_en_0.3"      # предел времени запуска (--max-seconds): длинный запуск занимает общую очередь задач сервера
+# L3_CMP_EN_BUILD = "l3_cmp_en_0.3"    # предел времени запуска (--max-seconds): длинный запуск занимает общую очередь задач сервера
+
+L3_CMP_EN_BUILD = "l3_cmp_en_0.4"      # пробные варианты инструкции (--prompt): справка о сиде, уточнения, правила
 
 REGION = "весь мир"          # в английской цепочке гео — весь мир (решение Andrew 14.12.2026)
 LANGUAGE = "английский"
@@ -89,6 +91,54 @@ URLS = {"openai": "https://api.openai.com/v1/chat/completions",
         "gemini": "https://generativelanguage.googleapis.com/v1beta/models/{id}:generateContent"}
 PILOT_FROM_OUT_PRICE = 9.0      # у моделей с ценой выхода от этой — сначала 3 пачки и оценка цены
 PILOT_BATCHES = 3
+
+
+# ── Пробные варианты инструкции. ТОЛЬКО ДЛЯ СВЕРКИ: в фильтр текст попадает после утверждения Andrew. ──────────────
+#   old   — старая инструкция русского L3 без изменений;
+#   card  — старая инструкция + справка о сиде (три строки из L2.5) в сообщении;
+#   cardq — то же + строка «Уточнения сида» и одна фраза о ней в инструкции;
+#   rules — первая строка старой инструкции + четыре правила Andrew + справка и уточнения;
+#   l25   — инструкция L2.5 (вердикт 1/0, пять условий) + справка о сиде.
+CARD_HEAD = "Справка о сиде:"
+QUAL_HEAD = "Уточнения сида: "
+CARDQ_LINE = "Запрос без уточнения сида (или его синонима) и запрос без места, названного в сиде, — удалить."
+RULES_SYSTEM = """Очисти список запросов от брака парсинга.
+
+Удали (0) запрос, если он:
+— обрывок, склейка или битый порядок слов;
+— про другой объект или другое действие, чем сид (в справке это строка «Другое»);
+— без уточнения сида или его синонима (уточнения названы в строке «Уточнения сида»);
+— без места, названного в сиде, или с другим местом вместо него.
+Остальное оставь (1): цена, место, время, вид, характеристика, фирма вместе с объектом, отзывы, сравнения, проблемы.
+
+Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
+PROMPT_VARIANTS = ("old", "card", "cardq", "rules", "l25")
+
+
+def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
+    """(инструкция, сообщение) для варианта. Сообщение — как в русском L3, справка вставляется после строки сида."""
+    user = l3._build_user_prompt(REGION, LANGUAGE, seed, keys)
+    system = l3.SYSTEM_PROMPT
+    if variant == "old":
+        return system, user
+    card = (cards or {}).get(slug_of(seed)) or {}
+    extra = []
+    if card.get("lines"):
+        extra += [CARD_HEAD] + list(card["lines"])
+    if variant in ("cardq", "rules") and card.get("qualifiers"):
+        extra.append(QUAL_HEAD + ", ".join(card["qualifiers"]))
+    anchor = f'Сид: "{seed}"'
+    assert user.count(anchor) == 1
+    if extra:
+        user = user.replace(anchor, anchor + "\n" + "\n".join(extra))
+    if variant == "cardq":
+        system = system.replace("\n\nОтветь только", "\n" + CARDQ_LINE + "\n\nОтветь только")
+        assert CARDQ_LINE in system
+    elif variant == "rules":
+        system = RULES_SYSTEM
+    elif variant == "l25":
+        system = l25_system
+    return system, user
 
 
 class RateLimited(Exception):
@@ -264,16 +314,17 @@ def make_batches(data):
     return out
 
 
-def run_batches(l3, m, level, key, batches, threads, max_retries=4):
+def run_batches(l3, m, level, key, batches, threads, max_retries=4, pv=("old", None, None)):
     def one(b):
         seed, keys = b
-        user = l3._build_user_prompt(REGION, LANGUAGE, seed, keys)
+        # user = l3._build_user_prompt(REGION, LANGUAGE, seed, keys)                          (до 0.4)
+        system, user = build_prompts(l3, pv[0], seed, keys, pv[1], pv[2])
         rate = retries = 0
         last = ""
         for attempt in range(max_retries + 1):
             t0 = time.time()
             try:
-                text, u = CALLERS[m["p"]](m["p"], m["id"], key, l3.SYSTEM_PROMPT, user, level)
+                text, u = CALLERS[m["p"]](m["p"], m["id"], key, system, user, level)
                 dt = time.time() - t0
                 ans = parse_answer(text, len(keys))
                 if ans is None:
@@ -299,9 +350,9 @@ def run_batches(l3, m, level, key, batches, threads, max_retries=4):
     return res, time.time() - t0
 
 
-def run_config(l3, name, level, data, batches, args, state):
+def run_config(l3, name, level, data, batches, args, state, pv=("old", None, None)):
     m = MODELS[name]
-    cfg = f"{name}:{level}"
+    cfg = f"{name}:{level}" + ("" if pv[0] == "old" else "@" + pv[0])
     key = os.environ.get(KEY_ENV[m["p"]], "").strip()
     threads = PROVIDER_THREADS.get(m["p"], args.threads)
     retries = PROVIDER_RETRIES.get(m["p"], 4)
@@ -316,7 +367,7 @@ def run_config(l3, name, level, data, batches, args, state):
     todo = list(range(len(batches)))
     if m["out"] >= PILOT_FROM_OUT_PRICE and len(batches) > PILOT_BATCHES:
         first = todo[:PILOT_BATCHES]
-        r, w = run_batches(l3, m, level, key, [batches[i] for i in first], threads, max_retries=retries)
+        r, w = run_batches(l3, m, level, key, [batches[i] for i in first], threads, max_retries=retries, pv=pv)
         walls.append(w)
         for i, x in zip(first, r):
             res[i] = x
@@ -333,14 +384,14 @@ def run_config(l3, name, level, data, batches, args, state):
             st["cost"] = round(pc, 4)
             return st, None
         todo = todo[PILOT_BATCHES:]
-    r, w = run_batches(l3, m, level, key, [batches[i] for i in todo], threads, max_retries=retries)
+    r, w = run_batches(l3, m, level, key, [batches[i] for i in todo], threads, max_retries=retries, pv=pv)
     walls.append(w)
     for i, x in zip(todo, r):
         res[i] = x
     # незакрытые пачки — ещё одна попытка в 4 потока (чтобы ответы были полными); в скорость она не входит
     bad = [i for i, x in enumerate(res) if x["ans"] is None]
     if bad and len(bad) < len(batches):
-        r2, _w2 = run_batches(l3, m, level, key, [batches[i] for i in bad], 4, max_retries=2)
+        r2, _w2 = run_batches(l3, m, level, key, [batches[i] for i in bad], 4, max_retries=2, pv=pv)
         for i, x in zip(bad, r2):
             x["rate"] += res[i]["rate"]
             x["retries"] += res[i]["retries"]
@@ -376,12 +427,23 @@ def main(argv=None) -> int:
     ap.add_argument("--budget", type=float, default=3.0, help="потолок расхода на запуск, $")
     ap.add_argument("--cap", type=float, default=1.5, help="потолок ожидаемой цены одного варианта, $")
     ap.add_argument("--save", default=None)
+    ap.add_argument("--prompt", default="old", help="варианты инструкции через запятую: " + ", ".join(PROMPT_VARIANTS))
+    ap.add_argument("--cards", default="ops/l3_en_cards.json", help="справки о сидах для пробных вариантов")
     ap.add_argument("--max-seconds", type=int, default=420, help="после этого времени новые варианты не запускаются")
     ap.add_argument("--want-name", default="", help="пометка набора в имени закрытого файла")
     ap.add_argument("--dry", action="store_true")
     args = ap.parse_args(argv)
 
     l3 = _load("l3_filter", os.path.join("filters", "l3_filter.py"))
+    variants = [v.strip() for v in args.prompt.split(",") if v.strip()]
+    assert all(v in PROMPT_VARIANTS for v in variants), variants
+    cards = l25_system = None
+    if any(v != "old" for v in variants):
+        cp = args.cards if os.path.isabs(args.cards) else os.path.join(ROOT, args.cards)
+        cards = json.load(open(cp, encoding="utf-8"))["cards"]
+    if "l25" in variants:
+        l25 = _load("l2_5_filter_en", os.path.join("filters", "l2_5_filter_en.py"))
+        l25_system = _load("l25_cmp_en_for_l3", os.path.join("parser", "l25_cmp_en.py")).candidates(l25)["obj+sep"]
     plan = []
     if args.only:
         for item in args.only.split(","):
@@ -391,6 +453,7 @@ def main(argv=None) -> int:
         for name, m in MODELS.items():
             if args.group in (None, "all") or m["tier"] == args.group:
                 plan += [(name, x) for x in m["levels"]]
+    plan = [(n, l, v) for v in variants for (n, l) in plan]
     print(f"сверка L3 EN {L3_CMP_EN_BUILD}: вариантов {len(plan)}, потоков {args.threads}, потолок запуска ${args.budget:.2f}, "
           f"потолок варианта ${args.cap:.2f}", flush=True)
     print(f"инструкция (старая, из filters/l3_filter.py): {hashlib.sha256(l3.SYSTEM_PROMPT.encode('utf-8')).hexdigest()[:12]}, "
@@ -400,29 +463,33 @@ def main(argv=None) -> int:
     print(f"датасет: {sum(len(v) for v in data.values())} ключей, {len(batches)} пачек", flush=True)
     print("ключи поставщиков: " + ", ".join(f"{p} {'есть' if os.environ.get(e, '').strip() else 'нет'}" for p, e in KEY_ENV.items()), flush=True)
     if args.dry:
-        print("варианты: " + ", ".join(f"{n}:{l}" for n, l in plan))
+        print("варианты: " + ", ".join(f"{n}:{l}@{v}" for n, l, v in plan))
+        for v in variants:
+            sy, us = build_prompts(l3, v, batches[0][0], batches[0][1][:2], cards, l25_system)
+            print(f"--- вариант {v}: инструкция {hashlib.sha256(sy.encode('utf-8')).hexdigest()[:12]}, сообщение {len(us)} знаков")
         return 0
 
     state = {"spent": 0.0, "lock": threading.Lock(), "t0": time.time()}
     saved = {"build": L3_CMP_EN_BUILD, "runs": {}}
     lanes = {}
-    for name, lvl in plan:
-        lanes.setdefault(MODELS[name]["p"], []).append((name, lvl))
+    for name, lvl, v in plan:
+        lanes.setdefault(MODELS[name]["p"], []).append((name, lvl, v))
 
     def lane(items):
-        for name, lvl in items:
+        for name, lvl, v in items:
+            tag = "" if v == "old" else "@" + v
             with state["lock"]:
                 over = state["spent"] >= args.budget
             late = (time.time() - state["t0"]) > args.max_seconds
             if over or late:
                 why = "исчерпан потолок запуска" if over else "вышло время запуска"
                 with PRINT_LOCK:
-                    print(f"#S {name}:{lvl} " + json.dumps({"status": "не запущен: " + why}, ensure_ascii=False), flush=True)
+                    print(f"#S {name}:{lvl}{tag} " + json.dumps({"status": "не запущен: " + why}, ensure_ascii=False), flush=True)
                 continue
             try:
-                st, res = run_config(l3, name, lvl, data, batches, args, state)
+                st, res = run_config(l3, name, lvl, data, batches, args, state, pv=(v, cards, l25_system))
             except Exception as e:
-                st, res = {"cfg": f"{name}:{lvl}", "status": "сбой стенда: " + _clean(f"{type(e).__name__}: {e}")}, None
+                st, res = {"cfg": f"{name}:{lvl}{tag}", "status": "сбой стенда: " + _clean(f"{type(e).__name__}: {e}")}, None
             with state["lock"]:
                 state["spent"] += st.get("cost", 0.0) or 0.0
                 st["spent_total"] = round(state["spent"], 3)
@@ -433,9 +500,9 @@ def main(argv=None) -> int:
                         for i, k in enumerate(keys):
                             by[(seed, k)] = "e" if x["ans"] is None else str(x["ans"][i])
                     for seed, keys in data.items():
-                        print(f"#R {name}:{lvl} {slug_of(seed)} {''.join(by[(seed, k)] for k in keys)}", flush=True)
-                    saved["runs"][f"{name}:{lvl}"] = {"stats": st, "answers": {f"{s}\t{k}": v for (s, k), v in by.items()}}
-                print(f"#S {name}:{lvl} " + json.dumps(st, ensure_ascii=False), flush=True)
+                        print(f"#R {name}:{lvl}{tag} {slug_of(seed)} {''.join(by[(seed, k)] for k in keys)}", flush=True)
+                    saved["runs"][f"{name}:{lvl}{tag}"] = {"stats": st, "answers": {f"{s}\t{k}": v for (s, k), v in by.items()}}
+                print(f"#S {name}:{lvl}{tag} " + json.dumps(st, ensure_ascii=False), flush=True)
 
     with ThreadPoolExecutor(max_workers=len(lanes)) as ex:
         list(ex.map(lane, lanes.values()))
