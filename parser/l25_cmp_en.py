@@ -45,7 +45,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.3"   # + кандидаты новой редакции инструкции (E1–E3) и пачки по 10 ключей
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.4"   # + перемешивание ключей сида перед нарезкой на пачки (G1–G4)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.5"   # + редакция после консилиума: «другой объект или другое действие», «каждый запрос отдельно» (H1–H5)
-L25_CMP_EN_BUILD = "l25_cmp_en_0.6"     # + справка о сиде от сильной модели (K), справка о задаче из решений Andrew (M), GPT-6 Luna (Lu)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.6"   # + справка о сиде от сильной модели (K), справка о задаче из решений Andrew (M), GPT-6 Luna (Lu)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.7"     # + справка о сиде, написанная с принципами Andrew (N, Lu7, Lu8)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -88,6 +89,9 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     ("Lu1", LUNA, "ru", False, "low"), ("Lu2", LUNA, "ru", False, "medium"),
     ("Lu3", LUNA, "ru", False, "low"), ("Lu4", LUNA, "ru", False, "medium"),
     ("Lu5", LUNA, "ru", False, "low"), ("Lu6", LUNA, "ru", False, "medium"),
+    # 0.7 (Andrew 21.12.2026, 00:19: «да давай»): справку пишет сильная модель, зная принципы Andrew
+    ("N1", M35, "ru", False, "low"), ("N2", M35, "ru", False, "low"), ("N3", M31, "ru", False, "low"), ("N4", M31, "ru", False, "low"),
+    ("Lu7", LUNA, "ru", False, "low"), ("Lu8", LUNA, "ru", False, "medium"),
 ]
 # Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
 EXTRA = {
@@ -119,6 +123,12 @@ EXTRA = {
     "Lu4": {"prompt": "obj+sep", "shuffle": 1},     # Luna medium, текущая редакция
     "Lu5": {"prompt": "obj+sep", "shuffle": 1, "card": True},  # Luna low, текущая редакция + справка о сиде
     "Lu6": {"prompt": "obj+sep", "shuffle": 1, "card": True},  # Luna medium, то же
+    "N1": {"prompt": "obj+sep", "shuffle": 1, "card": 2},      # 3.5 low, текущая редакция + справка второй редакции
+    "N2": {"prompt": "obj+sep", "shuffle": 2, "card": 2},
+    "N3": {"prompt": "obj+sep", "shuffle": 1, "card": 2},      # 3.1 low, то же
+    "N4": {"prompt": "obj+sep", "shuffle": 2, "card": 2},
+    "Lu7": {"prompt": "obj+sep", "shuffle": 1, "card": 2},     # Luna low, то же
+    "Lu8": {"prompt": "obj+sep", "shuffle": 1, "card": 2},     # Luna medium, то же
 }
 
 # Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
@@ -142,6 +152,22 @@ CARD_SYSTEM = """Мы чистим список подсказок Google, со�
 Другое: <какие запросы со словами SEED на самом деле про другой объект или другое действие — категориями, через запятую>
 Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
 CARD_TITLE = "Справка о SEED:"
+# Вторая редакция запроса для справки (0.7) — НА ПРОВЕРКЕ: сильной модели даны принципы Andrew
+# (широкий набор; вопросы и уточнения по теме, версии той же модели, близкое действие — то же самое).
+CARD_SYSTEM_V2 = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Проверяющей модели нужна короткая справка о SEED, чтобы она отличала запросы про то же самое от запросов про другое.
+
+Принципы владельца продукта:
+— Нужен как можно более широкий набор реальных запросов по теме SEED. Любые вопросы и уточнения про тот же объект — то же самое: цена, место, время, вид, характеристика, фирма, отзывы, сравнение, проблемы.
+— Версии и варианты той же модели — то же самое.
+— Близкое действие с тем же объектом (например, ремонт вместо установки) — то же самое.
+— Другое — только когда человеку нужен другой объект или действие другого рода (покупка или продажа вместо услуги, финансирование вместо аренды, работа, обучение): слова SEED в запросе есть, но ищет он не это.
+
+Напиши ровно три строки, без вступлений и пояснений:
+Что ищет человек: <одной фразой — какой объект и какое действие>
+То же самое: <какие добавки оставляют запрос тем же — категориями, через запятую>
+Другое: <какие запросы со словами SEED на самом деле про другой объект или действие другого рода — категориями, через запятую>
+Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
+CARD_SYSTEMS = {1: CARD_SYSTEM, 2: CARD_SYSTEM_V2}
 
 # Справка о задаче (0.6) — НА ПРОВЕРКЕ: решения Andrew по английской цепочке, собранные в общие правила.
 # Ставится перед инструкцией; сама инструкция не меняется.
@@ -296,19 +322,22 @@ def run_keys(l25, keys, seed: str, cfg, note: str = "", provider: str = "gemini"
                     "batches": len(batches), "failed_batches": len(errors), "errors": sorted(set(errors))[:3]}
 
 
-def make_cards(l25, seeds, key: str):
+def make_cards(l25, seeds, key: str, system: str = CARD_SYSTEM):
     """Справка о сиде от сильной модели — один вызов на сид. Возвращает ({сид: справка}, модель, расход токенов)."""
-    cards, used, tok = {}, None, {"prompt_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
+    cards, used, tok = {}, None, {"prompt_tokens": 0, "output_tokens": 0, "thinking_tokens": 0, "sec": []}
     for seed in seeds:
         user = f'Регион поиска: {l25.REGION_RU}\nЯзык поиска: {l25.LANGUAGE_RU}\nSEED: "{seed}"'
         for model in ([used] if used else CARD_MODELS):
             try:
-                text, diag = l25._call_gemini(key, CARD_SYSTEM, user, 90, "medium", model=model)
+                t0 = time.time()
+                # text, diag = l25._call_gemini(key, CARD_SYSTEM, user, 90, "medium", model=model)        (до 0.7)
+                text, diag = l25._call_gemini(key, system, user, 90, "medium", model=model)
+                tok["sec"].append(round(time.time() - t0, 1))
             except Exception as e:
                 print(f"справка о сиде: {model} — отказ ({str(e)[:120]})")
                 continue
             used = model
-            for k in tok:
+            for k in ("prompt_tokens", "output_tokens", "thinking_tokens"):
                 tok[k] += diag.get(k, 0)
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
             cards[seed] = CARD_TITLE + "\n" + "\n".join(lines)
@@ -396,12 +425,15 @@ def main(argv=None) -> int:
         ok_shapes[(model, schema, thinking)] = good
         print(f"проба {model}{' схема' if schema else ''} {thinking}: {'ок' if good else 'отказ'} | {st['batch_times']} с | ошибки: {st['errors']}")
 
-    cards = {}
-    if any(EXTRA.get(r[0], {}).get("card") for r in runs):
-        cards, card_model, ctok = make_cards(l25, list(sample), key)
-        print(f"справка о сиде: модель {card_model}, готово {len(cards)} из {len(sample)}, токены {ctok}")
+    # cards = {}                                                                                  (до 0.7: одна редакция)
+    # if any(EXTRA.get(r[0], {}).get("card") for r in runs):
+    #     cards, card_model, ctok = make_cards(l25, list(sample), key)
+    cards = {}                                             # редакция справки → {сид: справка}
+    for ver in sorted({int(EXTRA.get(r[0], {}).get("card") or 0) for r in runs} - {0}):
+        cards[ver], card_model, ctok = make_cards(l25, list(sample), key, CARD_SYSTEMS[ver])
+        print(f"справка о сиде, редакция {ver}: модель {card_model}, готово {len(cards[ver])} из {len(sample)}, токены и секунды {ctok}")
         for seed in sample:
-            print(f"#C {slug_of(seed)} {cards.get(seed, '(нет)').replace(chr(10), ' ¦ ')}")
+            print(f"#C{ver} {slug_of(seed)} {cards[ver].get(seed, '(нет)').replace(chr(10), ' ¦ ')}")
     saved = {'build': L25_CMP_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'sample': sample, 'runs': {}, 'cards': cards}
 
     def do_run(run):
@@ -417,7 +449,8 @@ def main(argv=None) -> int:
         for seed, keys in sample.items():
             # labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))   (до 0.4)
             shuf = EXTRA.get(name, {}).get("shuffle")
-            note = cards.get(seed, "") if EXTRA.get(name, {}).get("card") else ""
+            # note = cards.get(seed, "") if EXTRA.get(name, {}).get("card") else ""                (до 0.7)
+            note = cards.get(int(EXTRA.get(name, {}).get("card") or 0), {}).get(seed, "")
             cfg = config_for(l25, model, lang, schema, key_of(model), thinking, name)
             order = shuffled_order(keys, seed, shuf) if shuf else list(range(len(keys)))
             send = [keys[i] for i in order]
