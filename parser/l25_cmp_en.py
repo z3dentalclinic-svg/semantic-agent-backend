@@ -48,7 +48,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.6"   # + справка о сиде от сильной модели (K), справка о задаче из решений Andrew (M), GPT-6 Luna (Lu)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.7"   # + справка о сиде, написанная с принципами Andrew (N, Lu7, Lu8)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.8"   # + оценка в процентах вместо 1/0 (S — 3.1, T — 3.5, U — Luna; по три инструкции)
-L25_CMP_EN_BUILD = "l25_cmp_en_0.9"     # + прогон сида целиком: --seeds (какие сиды) и --all (все принятые ключи, без выборки)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.9"   # + прогон сида целиком: --seeds (какие сиды) и --all (все принятые ключи, без выборки)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.10"    # + число потоков на вариант (threads) и готовые справки (card_fixed) — Luna в 16 потоков
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -99,6 +100,9 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     ("S1", M31, "ru", False, "low"), ("S2", M31, "ru", False, "low"), ("S3", M31, "ru", False, "low"),
     ("T1", M35, "ru", False, "low"), ("T2", M35, "ru", False, "low"), ("T3", M35, "ru", False, "low"),
     ("U1", LUNA, "ru", False, "low"), ("U2", LUNA, "ru", False, "low"), ("U3", LUNA, "ru", False, "low"),
+    # 0.10 (Andrew 21.12.2026, 20:06: «что насчёт ускорения Луны»): та же схема, что S3, но Luna в 16 потоков
+    # и с теми же справками, что были у 3.1 в утреннем прогоне двух сидов (чтобы сравнивать модели, а не справки)
+    ("U4", LUNA, "ru", False, "low"),
 ]
 # Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
 EXTRA = {
@@ -145,6 +149,7 @@ EXTRA = {
     "U1": {"score": True, "shuffle": 1},                                   # Luna low: то же три
     "U2": {"score": True, "shuffle": 1, "prompt": "obj+sep"},
     "U3": {"score": True, "shuffle": 1, "prompt": "obj+sep", "card": 2},
+    "U4": {"score": True, "shuffle": 1, "prompt": "obj+sep", "card_fixed": True, "threads": 16},
 }
 
 # Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
@@ -184,6 +189,11 @@ CARD_SYSTEM_V2 = """Мы чистим список подсказок Google, с
 Другое: <какие запросы со словами SEED на самом деле про другой объект или действие другого рода — категориями, через запятую>
 Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
 CARD_SYSTEMS = {1: CARD_SYSTEM, 2: CARD_SYSTEM_V2}
+# Готовые справки (0.10): те, что Gemini 3.8 Flash написал в прогоне двух сидов утром 21.12.2026 (вариант S3).
+FIXED_CARDS = {
+    "car-hire-no-deposit": "Справка о SEED:\nЧто ищет человек: аренду автомобиля без внесения залога или блокировки депозита на карте.\nТо же самое: локации, способы оплаты (дебетовая карта, наличные), типы и классы авто, компании, цены, отзывы, условия страховки, срок проката.\nДругое: покупка или финансовый лизинг машины без первоначального взноса, аренда недвижимости без депозита, сдача своего авто, вакансии водителя, автокредитование.",
+    "mobile-tyre-fitting-near-me": "Справка о SEED:\nЧто ищет человек: Услугу выездного шиномонтажа, ремонта или замены автомобильных шин поблизости.\nТо же самое: Срочность, круглосуточно, цены, отзывы, локации, тип транспорта, ремонт прокола, балансировка, сезонная замена с выездом.\nДругое: Покупка оборудования или автофургонов для шиномонтажа, вакансии, обучение, бизнес и франшизы, стационарный сервис без выезда, покупка шин без монтажа."
+}
 
 # Оценка в процентах вместо 1/0 (0.8) — НА ПРОВЕРКЕ. Инструкция та же, заменены только слова о вердикте.
 SCORE_SWAPS = [
@@ -276,6 +286,7 @@ def config_for(l25, model: str, lang: str, schema: bool, key: str, thinking: str
         if "prompt" in extra:
             cfg.system_prompt = candidates(l25)[extra["prompt"]]
         cfg.batch_size = extra.get("batch", cfg.batch_size)
+        cfg.max_parallel = extra.get("threads", cfg.max_parallel)      # 0.10: число потоков на вариант
         return cfg
     return l25.L2_5ConfigEN(
         api_key=key, model=model, price_in=pin, price_out=pout, use_schema=schema, prompt_lang=lang, thinking_level=thinking,
@@ -516,6 +527,8 @@ def main(argv=None) -> int:
             shuf = EXTRA.get(name, {}).get("shuffle")
             # note = cards.get(seed, "") if EXTRA.get(name, {}).get("card") else ""                (до 0.7)
             note = cards.get(int(EXTRA.get(name, {}).get("card") or 0), {}).get(seed, "")
+            if EXTRA.get(name, {}).get("card_fixed"):        # 0.10: готовая справка вместо вызова сильной модели
+                note = FIXED_CARDS.get(slug_of(seed), "")
             cfg = config_for(l25, model, lang, schema, key_of(model), thinking, name)
             order = shuffled_order(keys, seed, shuf) if shuf else list(range(len(keys)))
             send = [keys[i] for i in order]
