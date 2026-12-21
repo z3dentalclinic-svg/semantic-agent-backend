@@ -40,7 +40,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # L3_CMP_EN_BUILD = "l3_cmp_en_0.3"    # предел времени запуска (--max-seconds): длинный запуск занимает общую очередь задач сервера
 
-L3_CMP_EN_BUILD = "l3_cmp_en_0.4"      # пробные варианты инструкции (--prompt): справка о сиде, уточнения, правила
+# L3_CMP_EN_BUILD = "l3_cmp_en_0.4"    # пробные варианты инструкции (--prompt): справка о сиде, уточнения, правила
+
+L3_CMP_EN_BUILD = "l3_cmp_en_0.5"      # вторая редакция правил (rules2; rules2nc — без справки, только уточнения)
 
 REGION = "весь мир"          # в английской цепочке гео — весь мир (решение Andrew 14.12.2026)
 LANGUAGE = "английский"
@@ -112,7 +114,20 @@ RULES_SYSTEM = """Очисти список запросов от брака п�
 Остальное оставь (1): цена, место, время, вид, характеристика, фирма вместе с объектом, отзывы, сравнения, проблемы.
 
 Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
-PROMPT_VARIANTS = ("old", "card", "cardq", "rules", "l25")
+# Вторая редакция правил (0.5). Первая удаляла правильные ключи: правило о месте срабатывало на «near me»
+# (город вместо «near me» считался «другим местом»), а «другое действие» — на близкие действия.
+RULES2_SYSTEM = """Очисти список запросов от брака парсинга.
+
+Удали (0) запрос, если он:
+— обрывок, склейка или битый порядок слов;
+— про другой объект или действие другого рода, чем сид (в справке это строка «Другое»);
+— без уточнения сида или его синонима (уточнения названы в строке «Уточнения сида»; если строки нет — уточнений у сида нет);
+— без города или страны, названных в сиде, или с другим городом или страной вместо них. «Near me» местом не считается: город вместо него — нормально.
+Остальное оставь (1): цена, место, время, вид, характеристика, фирма вместе с объектом, отзывы, сравнения, проблемы, близкое действие с тем же объектом.
+
+Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
+RULES2NC_SYSTEM = RULES2_SYSTEM.replace(" (в справке это строка «Другое»)", "")
+PROMPT_VARIANTS = ("old", "card", "cardq", "rules", "l25", "rules2", "rules2nc")
 
 
 def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
@@ -123,9 +138,9 @@ def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
         return system, user
     card = (cards or {}).get(slug_of(seed)) or {}
     extra = []
-    if card.get("lines"):
+    if card.get("lines") and variant != "rules2nc":
         extra += [CARD_HEAD] + list(card["lines"])
-    if variant in ("cardq", "rules") and card.get("qualifiers"):
+    if variant in ("cardq", "rules", "rules2", "rules2nc") and card.get("qualifiers"):
         extra.append(QUAL_HEAD + ", ".join(card["qualifiers"]))
     anchor = f'Сид: "{seed}"'
     assert user.count(anchor) == 1
@@ -138,6 +153,10 @@ def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
         system = RULES_SYSTEM
     elif variant == "l25":
         system = l25_system
+    elif variant == "rules2":
+        system = RULES2_SYSTEM
+    elif variant == "rules2nc":
+        system = RULES2NC_SYSTEM
     return system, user
 
 
