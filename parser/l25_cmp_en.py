@@ -467,6 +467,7 @@ def main(argv=None) -> int:
         cfg = config_for(l25, model, 'en', schema, key_of(model), thinking)
         cfg.max_retries = 0
         if model == LUNA:
+            cfg.max_retries = 3                             # у OpenAI бывает 503 «перегружен» — проба повторяет
             labels, st = (run_keys(l25, probe_keys, probe_seed, cfg, provider="openai") if okey
                           else ([None], {'failed_batches': 1, 'batch_times': [], 'errors': ['нет ключа OpenAI']}))
         else:
