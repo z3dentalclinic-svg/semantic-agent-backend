@@ -13,13 +13,19 @@ SVC_PY=/opt/fgs/venv/bin/python
 # GROUP="weak"                          # weak | mid | strong | all; пусто — берётся ONLY
 # ONLY=""                               # варианты через запятую (luna:low,haiku); пусто — берётся GROUP
 # второй запуск 21.12.2026: средние модели + повтор Groq в 2 потока (в первом запуске Groq упёрся в предел запросов в минуту)
+# GROUP=""
+# ONLY="terra,sol,sonnet,g36,g37,g38,hydro,dspro,oss20,oss120,qwen"     # запуск шёл 20 минут и был прерван: общая очередь задач сервера
+# третий запуск 21.12.2026: сильные модели OpenAI и Anthropic, короткий запуск (не дольше 7 минут)
 GROUP=""
-ONLY="terra,sol,sonnet,g36,g37,g38,hydro,dspro,oss20,oss120,qwen"
+ONLY="astra,opus,fable"
+MAXSEC=420                              # после этого времени новые варианты не запускаются
 THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
 # BUDGET="1.00"                         # потолок расхода на запуск, $
 # CAP="0.50"                            # потолок ожидаемой цены одного варианта, $
-BUDGET="4.00"
-CAP="1.00"
+# BUDGET="4.00"
+# CAP="1.00"
+BUDGET="3.00"
+CAP="1.20"
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
@@ -30,12 +36,12 @@ sudo -u fgs -H git -C "$BASE/src" fetch --quiet --depth 1 origin "$BRANCH" || { 
 sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
 echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=iso -1)"
 
-ARGS="--out-base $BASE/out --want ops/l3_en_want.json --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp"
+ARGS="--out-base $BASE/out --want ops/l3_en_want.json --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp --max-seconds ${MAXSEC:-420}"
 [ -n "$GROUP" ] && ARGS="$ARGS --group $GROUP"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
 # shellcheck disable=SC2086
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
-  -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=3300 \
+  -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=900 \
   "$SVC_PY" -m parser.l3_cmp_en $ARGS 2>&1 | grep -vE '^\s*$' || echo "сверка завершилась с ошибкой"
 echo "после: $(svc_state)"

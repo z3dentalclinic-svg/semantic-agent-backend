@@ -36,7 +36,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L3_CMP_EN_BUILD = "l3_cmp_en_0.1"
-L3_CMP_EN_BUILD = "l3_cmp_en_0.2"      # потоки по поставщикам (Groq — 2, пауза по подсказке поставщика); из текста ошибок убраны номера организаций
+# L3_CMP_EN_BUILD = "l3_cmp_en_0.2"    # потоки по поставщикам (Groq — 2, пауза по подсказке поставщика); из текста ошибок убраны номера организаций
+
+L3_CMP_EN_BUILD = "l3_cmp_en_0.3"      # предел времени запуска (--max-seconds): длинный запуск занимает общую очередь задач сервера
 
 REGION = "весь мир"          # в английской цепочке гео — весь мир (решение Andrew 14.12.2026)
 LANGUAGE = "английский"
@@ -374,6 +376,8 @@ def main(argv=None) -> int:
     ap.add_argument("--budget", type=float, default=3.0, help="потолок расхода на запуск, $")
     ap.add_argument("--cap", type=float, default=1.5, help="потолок ожидаемой цены одного варианта, $")
     ap.add_argument("--save", default=None)
+    ap.add_argument("--max-seconds", type=int, default=420, help="после этого времени новые варианты не запускаются")
+    ap.add_argument("--want-name", default="", help="пометка набора в имени закрытого файла")
     ap.add_argument("--dry", action="store_true")
     args = ap.parse_args(argv)
 
@@ -399,7 +403,7 @@ def main(argv=None) -> int:
         print("варианты: " + ", ".join(f"{n}:{l}" for n, l in plan))
         return 0
 
-    state = {"spent": 0.0, "lock": threading.Lock()}
+    state = {"spent": 0.0, "lock": threading.Lock(), "t0": time.time()}
     saved = {"build": L3_CMP_EN_BUILD, "runs": {}}
     lanes = {}
     for name, lvl in plan:
@@ -409,9 +413,11 @@ def main(argv=None) -> int:
         for name, lvl in items:
             with state["lock"]:
                 over = state["spent"] >= args.budget
-            if over:
+            late = (time.time() - state["t0"]) > args.max_seconds
+            if over or late:
+                why = "исчерпан потолок запуска" if over else "вышло время запуска"
                 with PRINT_LOCK:
-                    print(f"#S {name}:{lvl} " + json.dumps({"status": "не запущен: исчерпан потолок запуска"}, ensure_ascii=False), flush=True)
+                    print(f"#S {name}:{lvl} " + json.dumps({"status": "не запущен: " + why}, ensure_ascii=False), flush=True)
                 continue
             try:
                 st, res = run_config(l3, name, lvl, data, batches, args, state)
