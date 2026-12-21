@@ -19,7 +19,9 @@ SVC_PY=/opt/fgs/venv/bin/python
 GROUP=""
 # ONLY="astra,opus,fable"
 # четвёртый запуск 21.12.2026: Gemini 4 на низком уровне размышления
-ONLY="neon:low,argon:low,carbon:low"
+# ONLY="neon:low,argon:low,carbon:low"          # argon: поставщик ответил, что модель больше недоступна
+# пятый запуск 21.12.2026: Gemini 4 на среднем уровне
+ONLY="neon:medium,carbon:medium"
 MAXSEC=420                              # после этого времени новые варианты не запускаются
 THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
 # BUDGET="1.00"                         # потолок расхода на запуск, $
