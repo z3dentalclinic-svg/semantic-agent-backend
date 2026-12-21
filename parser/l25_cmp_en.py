@@ -46,7 +46,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.4"   # + перемешивание ключей сида перед нарезкой на пачки (G1–G4)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.5"   # + редакция после консилиума: «другой объект или другое действие», «каждый запрос отдельно» (H1–H5)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.6"   # + справка о сиде от сильной модели (K), справка о задаче из решений Andrew (M), GPT-6 Luna (Lu)
-L25_CMP_EN_BUILD = "l25_cmp_en_0.7"     # + справка о сиде, написанная с принципами Andrew (N, Lu7, Lu8)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.7"   # + справка о сиде, написанная с принципами Andrew (N, Lu7, Lu8)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.8"     # + оценка в процентах вместо 1/0 (S — 3.1, T — 3.5, U — Luna; по три инструкции)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -92,6 +93,11 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     # 0.7 (Andrew 21.12.2026, 00:19: «да давай»): справку пишет сильная модель, зная принципы Andrew
     ("N1", M35, "ru", False, "low"), ("N2", M35, "ru", False, "low"), ("N3", M31, "ru", False, "low"), ("N4", M31, "ru", False, "low"),
     ("Lu7", LUNA, "ru", False, "low"), ("Lu8", LUNA, "ru", False, "medium"),
+    # 0.8 (Andrew 21.12.2026, 00:31): модель ставит каждому ключу оценку в процентах, код прибавляет оценку из парсинга,
+    # граница калибруется; три инструкции — старая, обновлённая, обновлённая со справкой сильной модели (с его принципами)
+    ("S1", M31, "ru", False, "low"), ("S2", M31, "ru", False, "low"), ("S3", M31, "ru", False, "low"),
+    ("T1", M35, "ru", False, "low"), ("T2", M35, "ru", False, "low"), ("T3", M35, "ru", False, "low"),
+    ("U1", LUNA, "ru", False, "low"), ("U2", LUNA, "ru", False, "low"), ("U3", LUNA, "ru", False, "low"),
 ]
 # Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
 EXTRA = {
@@ -129,6 +135,15 @@ EXTRA = {
     "N4": {"prompt": "obj+sep", "shuffle": 2, "card": 2},
     "Lu7": {"prompt": "obj+sep", "shuffle": 1, "card": 2},     # Luna low, то же
     "Lu8": {"prompt": "obj+sep", "shuffle": 1, "card": 2},     # Luna medium, то же
+    "S1": {"score": True, "shuffle": 1},                                   # 3.1: старая инструкция, оценка 0–100
+    "S2": {"score": True, "shuffle": 1, "prompt": "obj+sep"},              # 3.1: обновлённая
+    "S3": {"score": True, "shuffle": 1, "prompt": "obj+sep", "card": 2},   # 3.1: обновлённая + справка сильной модели
+    "T1": {"score": True, "shuffle": 1},                                   # 3.5: то же три
+    "T2": {"score": True, "shuffle": 1, "prompt": "obj+sep"},
+    "T3": {"score": True, "shuffle": 1, "prompt": "obj+sep", "card": 2},
+    "U1": {"score": True, "shuffle": 1},                                   # Luna low: то же три
+    "U2": {"score": True, "shuffle": 1, "prompt": "obj+sep"},
+    "U3": {"score": True, "shuffle": 1, "prompt": "obj+sep", "card": 2},
 }
 
 # Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
@@ -168,6 +183,37 @@ CARD_SYSTEM_V2 = """Мы чистим список подсказок Google, с
 Другое: <какие запросы со словами SEED на самом деле про другой объект или действие другого рода — категориями, через запятую>
 Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
 CARD_SYSTEMS = {1: CARD_SYSTEM, 2: CARD_SYSTEM_V2}
+
+# Оценка в процентах вместо 1/0 (0.8) — НА ПРОВЕРКЕ. Инструкция та же, заменены только слова о вердикте.
+SCORE_SWAPS = [
+    ("Для каждого запроса вынеси вердикт: 1 (валид) или 0 (невалид).",
+     "Для каждого запроса поставь оценку от 0 до 100 — насколько ты уверен, что он валиден: 100 — точно валид, 0 — точно невалид."),
+    ("Ставь 0 только если запрос:", "Снижай оценку только если запрос:"),
+    ("Иначе ставь 1.", "Иначе ставь 100."),
+    ("Верни только строку из 1 и 0 через запятую, по числу запросов, без пояснений.",
+     "Верни только числа от 0 до 100 через запятую, по числу запросов, без пояснений."),
+]
+SCORE_TAIL = "\nОтветь {n} числами от 0 до 100 через запятую:"
+
+
+def score_prompt(text: str) -> str:
+    """Та же инструкция, но с оценкой 0–100 вместо вердикта 1/0."""
+    for a, b in SCORE_SWAPS:
+        assert text.count(a) == 1, a
+        text = text.replace(a, b)
+    assert text.count("не повод для 0") == 3
+    return text.replace("не повод для 0", "не повод снижать оценку").replace("на вердикт не влияют", "на оценку не влияют")
+
+
+def parse_scores(text: str, n: int):
+    """Ответ «85, 100, 0, …» → список чисел 0–100; None — где числа нет."""
+    first = text.strip().split("\n", 1)[0]
+    out = []
+    for part in first.replace(";", ",").split(","):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(min(100, int(digits)) if digits else None)
+    out += [None] * (n - len(out))
+    return out[:n] if len([x for x in out if x is not None]) and len(first.split(",")) == n else [None] * n
 
 # Справка о задаче (0.6) — НА ПРОВЕРКЕ: решения Andrew по английской цепочке, собранные в общие правила.
 # Ставится перед инструкцией; сама инструкция не меняется.
@@ -273,18 +319,22 @@ def call_openai(api_key: str, system_prompt: str, user_prompt: str, timeout: int
                   "thinking_tokens": think, "total_tokens": int(usage.get("total_tokens") or 0)}
 
 
-def run_keys(l25, keys, seed: str, cfg, note: str = "", provider: str = "gemini"):
+def run_keys(l25, keys, seed: str, cfg, note: str = "", provider: str = "gemini", score: bool = False):
     """Прогон ключей сида пачками — как l25._run, но со справкой о сиде в сообщении и/или через OpenAI.
 
     Справка (note) ставится сразу после строки SEED. Возвращает (вердикты по порядку, числа прогона)."""
     from concurrent.futures import ThreadPoolExecutor
     system = cfg.system_prompt or l25.SYSTEM_PROMPT
+    if score:
+        system = score_prompt(system)
     batches = [keys[i:i + cfg.batch_size] for i in range(0, len(keys), cfg.batch_size)]
     anchor = f'SEED: "{seed}"'
 
     def one(idx):
         batch = batches[idx]
-        user = l25._build_user_prompt(cfg.region, cfg.language, seed, batch, prompt_lang=cfg.prompt_lang, format_line=True)
+        user = l25._build_user_prompt(cfg.region, cfg.language, seed, batch, prompt_lang=cfg.prompt_lang, format_line=not score)
+        if score:
+            user += SCORE_TAIL.format(n=len(batch))
         if note:
             assert user.count(anchor) == 1
             user = user.replace(anchor, anchor + "\n" + note)
@@ -296,6 +346,11 @@ def run_keys(l25, keys, seed: str, cfg, note: str = "", provider: str = "gemini"
                     text, diag = call_openai(cfg.api_key, system, user, cfg.timeout, cfg.thinking_level, cfg.model)
                 else:
                     text, diag = l25._call_gemini(cfg.api_key, system, user, cfg.timeout, cfg.thinking_level, model=cfg.model)
+                if score:
+                    got = parse_scores(text, len(batch))
+                    if all(x is None for x in got):
+                        raise Exception("ответ не разобран как числа")
+                    return got, time.time() - t0, diag, ""
                 return l25._parse_labels(text, len(batch)), time.time() - t0, diag, ""
             except Exception as e:
                 last = str(e)[:260]
@@ -454,8 +509,9 @@ def main(argv=None) -> int:
             cfg = config_for(l25, model, lang, schema, key_of(model), thinking, name)
             order = shuffled_order(keys, seed, shuf) if shuf else list(range(len(keys)))
             send = [keys[i] for i in order]
-            if note or model == LUNA:                        # 0.6: справка о сиде в сообщении и/или OpenAI
-                got, st = run_keys(l25, send, seed, cfg, note=note, provider=prov_of(model))
+            is_score = bool(EXTRA.get(name, {}).get("score"))
+            if note or model == LUNA or is_score:            # 0.6: справка о сиде и/или OpenAI; 0.8: оценка 0–100
+                got, st = run_keys(l25, send, seed, cfg, note=note, provider=prov_of(model), score=is_score)
             else:
                 got, st = l25._run(send, seed, cfg)
             labels = [None] * len(keys)
@@ -470,18 +526,27 @@ def main(argv=None) -> int:
             #         labels[i] = got[j]
             # else:
             #     labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))
-            line = ''.join('e' if x is None else str(x) for x in labels)
-            per_seed[seed] = line
             slug = slug_of(seed)
-            for i in range(0, len(line), 240):
-                lines.append(f"#R {name} {slug} {line[i:i + 240]}")
+            if is_score:                                     # оценки: числа через запятую, по 60 в строке
+                per_seed[seed] = ['e' if x is None else x for x in labels]
+                for i in range(0, len(labels), 60):
+                    lines.append(f"#P {name} {slug} {','.join(str(x) for x in per_seed[seed][i:i + 60])}")
+            else:
+                line = ''.join('e' if x is None else str(x) for x in labels)
+                per_seed[seed] = line
+                for i in range(0, len(line), 240):
+                    lines.append(f"#R {name} {slug} {line[i:i + 240]}")
             for k in tot:
                 tot[k] += st[k]
             times += st['batch_times']
             errors |= set(st['errors'])
         n = sum(len(v) for v in per_seed.values())
-        zeros = sum(v.count('0') for v in per_seed.values())
-        none = sum(v.count('e') for v in per_seed.values())
+        if EXTRA.get(name, {}).get("score"):                 # для оценок: «срезано» = оценка ниже 50
+            zeros = sum(1 for v in per_seed.values() for x in v if x != 'e' and x < 50)
+            none = sum(1 for v in per_seed.values() for x in v if x == 'e')
+        else:
+            zeros = sum(v.count('0') for v in per_seed.values())
+            none = sum(v.count('e') for v in per_seed.values())
         out = {'model': model, 'text': lang, 'schema': schema, 'thinking': thinking, 'extra': EXTRA.get(name, {}),
                'keys': n, 'cut': zeros, 'no_verdict': none,
                'prompt_tokens': tot['prompt_tokens'], 'output_tokens': tot['output_tokens'],
