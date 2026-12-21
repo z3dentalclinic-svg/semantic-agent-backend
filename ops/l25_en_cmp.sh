@@ -30,10 +30,15 @@ SVC_PY=/opt/fgs/venv/bin/python
 # на двух сидах целиком — все принятые ключи, 3.1 low
 # ONLY="S3"
 # двенадцатая проверка 21.12.2026: Luna в 16 потоков на тех же двух сидах целиком, справки те же, что у 3.1 утром
-ONLY="U4"
+# ONLY="U4"
+# тринадцатая проверка 21.12.2026: устойчивость Luna — другие соседи и точный повтор на двух сидах целиком,
+# затем другие соседи на выборке 745 ключей (второй запуск ниже, ONLY2)
+ONLY="U5,U6"
+ONLY2="U7"                              # второй запуск: обычная выборка (без --all и --seeds); пусто — не нужен
 SEEDS_ONLY="mobile-tyre-fitting-near-me|car-hire-no-deposit"   # короткие имена сидов через «|»; пусто — все
 ALL_KEYS=1                              # 1 — все принятые ключи сида, без выборки
-PARALLEL=1                              # 1 — выбранные варианты идут одновременно
+# PARALLEL=1
+PARALLEL=0                              # 1 — выбранные варианты идут одновременно; 0 — по очереди (чистый замер времени)
 WORKERS=5                               # сколько вариантов одновременно (0 — все сразу)
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
@@ -69,5 +74,15 @@ systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BA
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=2400 \
   "$SVC_PY" -m parser.l25_cmp_en $ARGS 2>&1 | grep -vE '^\s*$' || echo "сверка завершилась с ошибкой"
+
+if [ -n "${ONLY2:-}" ]; then
+  echo "--- второй запуск: выборка, варианты $ONLY2"
+  ARGS2="--out-base $BASE/out --want ops/l25_en_want.json --per-seed 25 --save $BASE/out/l25cmp --only $ONLY2"
+  # shellcheck disable=SC2086
+  systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
+    -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
+    -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=2400 \
+    "$SVC_PY" -m parser.l25_cmp_en $ARGS2 2>&1 | grep -vE '^\s*$' || echo "второй запуск завершился с ошибкой"
+fi
 
 echo "после: $(svc_state)"
