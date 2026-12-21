@@ -35,7 +35,8 @@ import importlib.util
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-L3_CMP_EN_BUILD = "l3_cmp_en_0.1"
+# L3_CMP_EN_BUILD = "l3_cmp_en_0.1"
+L3_CMP_EN_BUILD = "l3_cmp_en_0.2"      # потоки по поставщикам (Groq — 2, пауза по подсказке поставщика); из текста ошибок убраны номера организаций
 
 REGION = "весь мир"          # в английской цепочке гео — весь мир (решение Andrew 14.12.2026)
 LANGUAGE = "английский"
@@ -89,7 +90,14 @@ PILOT_BATCHES = 3
 
 
 class RateLimited(Exception):
-    pass
+    wait = 0.0          # сколько секунд поставщик просит подождать (заголовок retry-after), если сказал
+
+
+# Потоки по поставщикам (0.2). Замер 21.12.2026: OpenAI, Anthropic, Google и DeepSeek держат 28 пачек одновременно
+# без отказов. Groq на тарифе on_demand отвечает «слишком часто» (предел запросов и токенов в минуту),
+# поэтому идёт в 2 потока с паузами, которые называет сам.
+PROVIDER_THREADS = {"groq": 2}
+PROVIDER_RETRIES = {"groq": 8}
 
 
 def _load(name, rel):
@@ -110,7 +118,9 @@ def khash(seed: str, key: str) -> str:
 
 def _clean(msg: str) -> str:
     msg = re.sub(r"(sk-|AIza|gsk_|key-)[A-Za-z0-9_\-]{6,}", "***", str(msg))
-    return re.sub(r"\s+", " ", msg)[:140]
+    msg = re.sub(r"\b(org|proj|user|acct|team)[_-][A-Za-z0-9]{6,}", "***", msg)      # 0.2: номера организаций и проектов
+    # return re.sub(r"\s+", " ", msg)[:140]                                           (до 0.2)
+    return re.sub(r"\s+", " ", msg)[:90]
 
 
 def _fail(provider: str, r) -> Exception:
@@ -125,7 +135,12 @@ def _fail(provider: str, r) -> Exception:
         info = "без тела"
     text = f"{provider} {r.status_code} {info}".strip()
     if r.status_code in (429, 503, 529) or "overload" in info.lower() or "rate" in info.lower():
-        return RateLimited(text)
+        e = RateLimited(text)
+        try:
+            e.wait = float(r.headers.get("retry-after") or 0)
+        except Exception:
+            e.wait = 0.0
+        return e
     return Exception(text)
 
 
@@ -265,6 +280,8 @@ def run_batches(l3, m, level, key, batches, threads, max_retries=4):
             except RateLimited as e:
                 rate += 1
                 last = str(e)
+                if attempt < max_retries and e.wait > 0:
+                    time.sleep(min(40.0, e.wait + 0.5))          # пауза, которую назвал поставщик
             except ValueError as e:
                 last = str(e)
             except Exception as e:
@@ -284,8 +301,10 @@ def run_config(l3, name, level, data, batches, args, state):
     m = MODELS[name]
     cfg = f"{name}:{level}"
     key = os.environ.get(KEY_ENV[m["p"]], "").strip()
+    threads = PROVIDER_THREADS.get(m["p"], args.threads)
+    retries = PROVIDER_RETRIES.get(m["p"], 4)
     st = {"cfg": cfg, "model": m["id"], "level": level, "keys": sum(len(b[1]) for b in batches), "batches": len(batches),
-          "threads": args.threads, "status": "ok"}
+          "threads": threads, "status": "ok"}
     if not key:
         st["status"] = f"нет ключа {KEY_ENV[m['p']]}"
         return st, None
@@ -295,7 +314,7 @@ def run_config(l3, name, level, data, batches, args, state):
     todo = list(range(len(batches)))
     if m["out"] >= PILOT_FROM_OUT_PRICE and len(batches) > PILOT_BATCHES:
         first = todo[:PILOT_BATCHES]
-        r, w = run_batches(l3, m, level, key, [batches[i] for i in first], args.threads)
+        r, w = run_batches(l3, m, level, key, [batches[i] for i in first], threads, max_retries=retries)
         walls.append(w)
         for i, x in zip(first, r):
             res[i] = x
@@ -312,7 +331,7 @@ def run_config(l3, name, level, data, batches, args, state):
             st["cost"] = round(pc, 4)
             return st, None
         todo = todo[PILOT_BATCHES:]
-    r, w = run_batches(l3, m, level, key, [batches[i] for i in todo], args.threads)
+    r, w = run_batches(l3, m, level, key, [batches[i] for i in todo], threads, max_retries=retries)
     walls.append(w)
     for i, x in zip(todo, r):
         res[i] = x

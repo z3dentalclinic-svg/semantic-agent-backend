@@ -10,11 +10,16 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
 # первый запуск 21.12.2026: слабые и дешёвые модели, все уровни размышления
-GROUP="weak"                            # weak | mid | strong | all; пусто — берётся ONLY
-ONLY=""                                 # варианты через запятую (luna:low,haiku); пусто — берётся GROUP
+# GROUP="weak"                          # weak | mid | strong | all; пусто — берётся ONLY
+# ONLY=""                               # варианты через запятую (luna:low,haiku); пусто — берётся GROUP
+# второй запуск 21.12.2026: средние модели + повтор Groq в 2 потока (в первом запуске Groq упёрся в предел запросов в минуту)
+GROUP=""
+ONLY="terra,sol,sonnet,g36,g37,g38,hydro,dspro,oss20,oss120,qwen"
 THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
-BUDGET="1.00"                           # потолок расхода на запуск, $
-CAP="0.50"                              # потолок ожидаемой цены одного варианта, $
+# BUDGET="1.00"                         # потолок расхода на запуск, $
+# CAP="0.50"                            # потолок ожидаемой цены одного варианта, $
+BUDGET="4.00"
+CAP="1.00"
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
