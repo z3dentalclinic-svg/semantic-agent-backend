@@ -573,7 +573,12 @@ def _call_gemini(
             {"role": "user", "parts": [{"text": user_prompt}]},
         ],
         "generationConfig": {
-            "maxOutputTokens": 8192,
+            # "maxOutputTokens": 8192,
+            # 21.12 (Andrew: «кол-во токенов увеличивай»): лимит на весь ответ (размышления + метки) 8192 → 16384.
+            # Журнал 18–21.12, 1 424 пакета Gemini: медиана ~2 100 токенов, 99 % — до ~6 000, самый длинный удачный
+            # ~7 900; 2 пакета упёрлись в 8192 (finish=MAX_TOKENS) и вернули 0 меток — 40 ключей остались GREY.
+            # Платим только за потраченные токены. Откат: вернуть 8192.
+            "maxOutputTokens": 16384,
             "thinkingConfig": {"thinkingLevel": level},
         },
     }
