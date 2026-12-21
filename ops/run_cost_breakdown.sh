@@ -53,7 +53,9 @@ def cc_of(row):
 # rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id = 0 ORDER BY created_at") if not SKIP.match(str(r["id"]))]
 # 21.12: created_at — секунды эпохи; прогоны Andrew в приложении — пользователь 14 (его выгрузка 19:49 UTC совпала с прогоном 14)
 USERS = (14, 0)
-rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id IN (14, 0) ORDER BY created_at") if not SKIP.match(str(r["id"]))]
+# rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id IN (14, 0) ORDER BY created_at") if not SKIP.match(str(r["id"]))]
+# 21.12 (2): у пользователя 0 тысячи повторов с теми же сидами (задания повторов взяты из кабинета) — только 14
+rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id = 14 ORDER BY created_at") if not SKIP.match(str(r["id"]))]
 norm = lambda s: re.sub(r"\s+", " ", s.lower().replace("ё", "е")).strip()
 # recent = [r for r in rows if str(r["created_at"]) >= "2026-12-14"]
 recent = [r for r in rows if float(r["created_at"] or 0) >= 1797206400]   # с 14.12 00:00 UTC
