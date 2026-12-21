@@ -27,11 +27,16 @@ CARD_VARIANT=""
 # шестой прогон 21.12.2026: проверка на регрессии — размеченная выборка 745 ключей по 13 сидам, редакция q2, по одной справке на сид
 # CARD_SAMPLES=0
 # JUDGE_SEEDS=""
-SCORES="ops/l25_en_fscores_sample.json"
-ONLY_SCORED=1
+# SCORES="ops/l25_en_fscores_sample.json"
+# ONLY_SCORED=1
 # седьмой прогон 21.12.2026 (фильтр 0.5): устойчивость слов-уточнений — по 3 справки на каждый из 13 сидов, судья не запускается
-CARD_SAMPLES=3
-JUDGE_SEEDS="none"
+# CARD_SAMPLES=3
+# JUDGE_SEEDS="none"
+# восьмой прогон 21.12.2026 (фильтр 0.5): два сида целиком, по одной справке, как в работе
+SCORES="ops/l25_en_fscores.json"
+ONLY_SCORED=0
+CARD_SAMPLES=0
+JUDGE_SEEDS=""
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
