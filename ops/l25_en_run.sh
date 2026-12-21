@@ -20,14 +20,18 @@ FIXED=""
 # JUDGE_SEEDS=""
 # пятый прогон 21.12.2026: пробная редакция строки про уточнение (q2), по 5 справок на сид, судья только на шинах
 # JUDGE_SEEDS="mobile-tyre-fitting-near-me"
-CARD_VARIANT="q2"                       # пробная редакция запроса справки (parser/l25_run_en.py, CARD_VARIANTS); пусто — запрос фильтра
+# CARD_VARIANT="q2"                     # пробная редакция запроса справки (parser/l25_run_en.py, CARD_VARIANTS); пусто — запрос фильтра
+CARD_VARIANT=""
 # SCORES="ops/l25_en_fscores.json"      # файл оценок парсинга
 # ONLY_SCORED=0                         # 1 — только ключи из файла оценок (выборка)
 # шестой прогон 21.12.2026: проверка на регрессии — размеченная выборка 745 ключей по 13 сидам, редакция q2, по одной справке на сид
-CARD_SAMPLES=0
-JUDGE_SEEDS=""
+# CARD_SAMPLES=0
+# JUDGE_SEEDS=""
 SCORES="ops/l25_en_fscores_sample.json"
 ONLY_SCORED=1
+# седьмой прогон 21.12.2026 (фильтр 0.5): устойчивость слов-уточнений — по 3 справки на каждый из 13 сидов, судья не запускается
+CARD_SAMPLES=3
+JUDGE_SEEDS="none"
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }

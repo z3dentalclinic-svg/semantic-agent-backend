@@ -65,7 +65,7 @@ def main() -> int:
     check('у другого сида другой порядок', L._shuffled_order(keys, 'other seed') != o1)
 
     # ── подмена сети ────────────────────────────────────────────────────────────────────────────────
-    seen = {'openai': 0, 'gemini': 0, 'users': [], 'systems': set(), 'fail_batch_with': None, 'card_fail': False}
+    seen = {'openai': 0, 'gemini': 0, 'users': [], 'systems': set(), 'fail_batch_with': None, 'card_fail': False, 'qual': 'нет'}
 
     def fake_openai(api_key, system_prompt, user_prompt, timeout, effort, model):
         seen['openai'] += 1
@@ -83,7 +83,8 @@ def main() -> int:
         seen['gemini'] += 1
         if seen['card_fail']:
             raise Exception('Gemini API error 500')
-        return 'Что ищет человек: услугу.\nТо же самое: город, цена.\nДругое: вакансии.', \
+        # return 'Что ищет человек: услугу.\nТо же самое: город, цена.\nДругое: вакансии.', \      (до 0.5: три строки)
+        return 'Что ищет человек: услугу.\nТо же самое: город, цена.\nДругое: вакансии.\nУточнения: ' + seen['qual'], \
             {'prompt_tokens': 300, 'output_tokens': 60, 'thinking_tokens': 700}
 
     L._call_openai, L._call_gemini = fake_openai, fake_gemini
@@ -196,12 +197,63 @@ def main() -> int:
         check('порядок отправки = порядок стенда', L._shuffled_order(kk, seed) == H.shuffled_order(kk, seed, 1))
     except FileNotFoundError:
         pass
-    # до 0.4 проверялась одна добавленная строка («Не сужай SEED…»); с 0.4 строк две
-    new_lines = [x for x in L.CARD_SYSTEM_RU.splitlines() if x not in L.CARD_SYSTEM_RU_V2.splitlines()]
-    check('запрос справки 0.4 = прежний + две строки', new_lines == [L.CARD_NO_NARROW_LINE, L.CARD_QUALIFIER_LINE]
-          and len(L.CARD_SYSTEM_RU.splitlines()) == len(L.CARD_SYSTEM_RU_V2.splitlines()) + 2
-          and L.CARD_SYSTEM_RU.replace(L.CARD_NO_NARROW_LINE + '\n', '').replace(L.CARD_QUALIFIER_LINE + '\n', '') == L.CARD_SYSTEM_RU_V2)
-    check('текст 0.3 сохранён для отката', L.CARD_SYSTEM_RU.replace(L.CARD_QUALIFIER_LINE + '\n', '') == L.CARD_SYSTEM_RU_V3)
+    # до 0.5 здесь сверялись строки, добавленные в запрос справки в 0.3 и 0.4; тексты 0.3 и 0.4 сохранены для отката
+    check('текст 0.3 сохранён', L.CARD_SYSTEM_RU_V3.replace(L.CARD_NO_NARROW_LINE + '\n', '') == L.CARD_SYSTEM_RU_V2)
+    check('текст 0.4 сохранён', L.CARD_SYSTEM_RU_V4.replace(L.CARD_QUALIFIER_LINE + '\n', '') == L.CARD_SYSTEM_RU_V3)
+    c5 = L.CARD_SYSTEM_RU
+    check('запрос справки 0.5: строка «Не сужай SEED» есть, строки 0.4 нет', L.CARD_NO_NARROW_LINE in c5 and L.CARD_QUALIFIER_LINE not in c5)
+    check('запрос справки 0.5: четыре строки, четвёртая — уточнения', 'ровно четыре строки' in c5 and 'ровно три строки' not in c5
+          and c5.count(L.CARD_QUAL_SPEC) == 1 and c5.index('Другое: <') < c5.index(L.CARD_QUAL_SPEC))
+    d5 = [x for x in c5.splitlines() if x not in L.CARD_SYSTEM_RU_V3.splitlines()]
+    check('запрос справки 0.5 отличается от 0.3 тремя строками', len(d5) == 3 and L.CARD_QUAL_SPEC in d5)
+
+    # ── 8. уточнения сида (0.5) ─────────────────────────────────────────────────────────────────────
+    for a, b in (('deposit', 'deposits'), ('deposit', 'deposited'), ('mobile', 'mobiles'), ('price', 'prices'), ('price', 'pricing'),
+                 ('women', 'womens'), ('delivery', 'deliveries'), ('cheap', 'cheapest'), ('hour', 'hours')):
+        check(f'одна основа: {a} / {b}', L._stem(a) == L._stem(b))
+    check('разные слова — разные основы', len({L._stem(x) for x in ('deposit', 'mobile', 'price', 'credit', 'card', 'hire', 'rental')}) == 7)
+    Q = ['no deposit']
+    for k, want in (('car hire no deposit dublin', None), ('car hire without deposit', None), ('car rental zero deposits', None),
+                    ('deposit free car hire', None), ('car hire dublin', 'no deposit'), ('car hire no credit card', 'no deposit')):
+        check(f'уточнение в ключе: {k}', L.missing_qualifier(k, Q) == want)
+    check('нет уточнений — ничего не проверяется', L.missing_qualifier('car hire dublin', []) is None)
+    check('два уточнения: нет второго', L.missing_qualifier('cheap car hire', ['cheap', 'no deposit']) == 'no deposit')
+    check("women's: апостроф и слитное написание", L.missing_qualifier("best women's running shoes", ['women s']) is None
+          and L.missing_qualifier('best womens running shoes', ['women s']) is None
+          and L.missing_qualifier('best running shoes', ['women s']) == 'women s')
+    check('короткое уточнение проверяется целиком', L.missing_qualifier('new cars dublin', ['new']) is None
+          and L.missing_qualifier('cars dublin', ['new']) == 'new')
+    check('разбор строки уточнений', L._parse_qualifiers('Уточнения: no deposit, cheap, «car»', 'car hire no deposit') == (['no deposit', 'car'], ['cheap']))
+    check('«нет» — пустой список', L._parse_qualifiers('Уточнения: нет.', 'iphone repair') == ([], [])
+          and L._parse_qualifiers(None, 'iphone repair') == ([], []) and L._parse_qualifiers('Уточнения:', 'x') == ([], []))
+    check('слово не из сида отбрасывается', L._parse_qualifiers('Уточнения: emergency', 'mobile tyre fitting near me') == ([], ['emergency']))
+    check('решение: уточнения нет — в спорные, не в валид', L.decide(100, 0.95, None, 'no deposit')[0] == 'GREY'
+          and 'no deposit' in L.decide(100, 0.95, None, 'no deposit')[1])
+    check('решение: уточнение на мусор и спорные не влияет', L.decide(0, 0.30, None, 'no deposit')[0] == 'TRASH'
+          and L.decide(100, 0.50, None, 'no deposit')[0] == 'GREY' and L.decide(0, 0.95, None, 'no deposit')[0] == 'GREY'
+          and L.decide(100, 0.95, None, None)[0] == 'VALID')
+    seen['qual'] = 'no deposit, emergency'
+    cq = L.make_seed_card('car hire no deposit')
+    check('справка: уточнения разобраны, судье идут только три строки', cq['ok'] and cq['qualifiers'] == ['no deposit']
+          and cq['qualifiers_dropped'] == ['emergency'] and 'Уточнения' not in cq['text'] and cq['text'].count('\n') == 3)
+    src = {'keywords': [{'keyword': 'car hire no deposit ok', 'f': 0.9}, {'keyword': 'car hire ok dublin', 'f': 0.9},
+                        {'keyword': 'car hire junk dublin', 'f': 0.3}, {'keyword': 'car hire without deposits ok', 'f': 0.9}]}
+    r = L.apply_l2_5_filter_en(src, 'car hire no deposit', card=cq)
+    check('раскладка с уточнением: без него — в спорные, мусор — в мусор',
+          [L._extract_keyword_string(x) for x in r['keywords']] == ['car hire no deposit ok', 'car hire without deposits ok']
+          and [L._extract_keyword_string(x) for x in r['keywords_grey']] == ['car hire ok dublin']
+          and [x['keyword'] for x in r['anchors']] == ['car hire junk dublin'])
+    st = r['l2_5_stats']
+    check('счётчики уточнений', st['qualifiers'] == ['no deposit'] and st['l2_5_no_qualifier'] == 2 and st['l2_5_held_by_qualifier'] == 1)
+    check('след: какое уточнение не найдено', [t.get('qualifier_missing') for t in r['_l2_5_trace']] == [None, 'no deposit', 'no deposit', None])
+    cfg_off = L.L2_5JudgeConfig(check_qualifiers=False)
+    src = {'keywords': [{'keyword': 'car hire ok dublin', 'f': 0.9}]}
+    r = L.apply_l2_5_filter_en(src, 'car hire no deposit', card=cq, config=cfg_off)
+    check('проверку уточнений можно выключить', len(r['keywords']) == 1 and r['l2_5_stats']['qualifiers'] == [])
+    r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'car hire ok dublin', 'f': 0.9}]}, 'car hire no deposit',
+                               card={'ok': True, 'text': 'Справка о SEED:\nа\nб\nв', 'cost_usd': 0.0})
+    check('справка без списка уточнений (старая) — проверки нет', len(r['keywords']) == 1)
+    seen['qual'] = 'нет'
     got = {}
     L._call_gemini = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_gemini(api_key, system_prompt, *a, **k))
     L.make_seed_card('seed a')

@@ -34,6 +34,11 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
 Версия l25_en_0.2 (21.12.2026) — схема, выбранная Andrew по итогам сверок 20–21.12.2026.
 Версия l25_en_0.3 (21.12.2026) — в запрос справки добавлена строка «Не сужай SEED…» (см. CARD_NO_NARROW_LINE).
 Версия l25_en_0.4 (21.12.2026) — в запрос справки добавлена строка про уточнение SEED (см. CARD_QUALIFIER_LINE).
+Версия l25_en_0.5 (21.12.2026) — строка 0.4 убрана (Andrew: «с этими уточнениями только хуже становится»).
+    Уточнения сида теперь проверяет код. Сильная модель четвёртой строкой справки называет, какие слова самого
+    SEED являются уточнениями («car hire no deposit» → no deposit). Судья этой строки не видит. Код смотрит,
+    есть ли слово-уточнение в ключе (в любой форме); если нет — ключ не может стать валидом и идёт в спорные.
+    В мусор из-за уточнения ничего не уходит.
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -71,7 +76,8 @@ logger = logging.getLogger(__name__)
 # L25_EN_BUILD = "l25_en_0.1"    # заготовка для сверки моделей: Gemini, вердикт 1/0
 # L25_EN_BUILD = "l25_en_0.2"    # Luna, один прогон, справка о сиде, оценка парсинга, три корзины
 # L25_EN_BUILD = "l25_en_0.3"    # в запрос справки добавлена строка «Не сужай SEED…» (Andrew, 21.12.2026)
-L25_EN_BUILD = "l25_en_0.4"      # в запрос справки добавлена строка про уточнение SEED (Andrew, 21.12.2026: «да считаем не валидом»)
+# L25_EN_BUILD = "l25_en_0.4"    # в запрос справки добавлена строка про уточнение SEED (Andrew, 21.12.2026: «да считаем не валидом»)
+L25_EN_BUILD = "l25_en_0.5"      # уточнения сида проверяет код: сильная модель называет слова-уточнения, ключ без них — в спорные
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -492,7 +498,85 @@ CARD_SYSTEM_RU_V3 = CARD_SYSTEM_RU_V2.replace(_CARD_AFTER, _CARD_AFTER + CARD_NO
 CARD_QUALIFIER_LINE = "— Если в SEED есть уточнение (условие, способ, признак), запрос без него — другое."
 _CARD_AFTER2 = "слова SEED в запросе есть, но ищет он не это.\n"
 assert CARD_SYSTEM_RU_V3.count(_CARD_AFTER2) == 1
-CARD_SYSTEM_RU = CARD_SYSTEM_RU_V3.replace(_CARD_AFTER2, _CARD_AFTER2 + CARD_QUALIFIER_LINE + "\n")
+# CARD_SYSTEM_RU = CARD_SYSTEM_RU_V3.replace(_CARD_AFTER2, _CARD_AFTER2 + CARD_QUALIFIER_LINE + "\n")     # 0.4
+CARD_SYSTEM_RU_V4 = CARD_SYSTEM_RU_V3.replace(_CARD_AFTER2, _CARD_AFTER2 + CARD_QUALIFIER_LINE + "\n")    # текст 0.4 (откат)
+
+# 0.5. Четвёртая строка справки — слова-уточнения самого SEED. Основа — текст 0.3 (без строки 0.4).
+CARD_QUAL_PREFIX = "Уточнения:"
+CARD_QUAL_SPEC = ("Уточнения: <слова из SEED, которые сужают запрос — условие, способ, признак или то, что именно человек "
+                  "хочет узнать; без них запрос становится шире или про другое. Выпиши их точно как в SEED, через запятую. "
+                  "Объект, действие, место, оценочные и вопросительные слова уточнением не считай. "
+                  "Если уточнений нет — напиши «нет»>")
+_CARD_3 = "Напиши ровно три строки, без вступлений и пояснений:\n"
+_CARD_4 = "Напиши ровно четыре строки, без вступлений и пояснений:\n"
+_CARD_TAIL_3 = "Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."
+_CARD_TAIL_4 = "Первые три строки пиши категориями, без названий фирм, городов и моделей, не длиннее 60 слов."
+assert CARD_SYSTEM_RU_V3.count(_CARD_3) == 1 and CARD_SYSTEM_RU_V3.count(_CARD_TAIL_3) == 1
+CARD_SYSTEM_RU = (CARD_SYSTEM_RU_V3.replace(_CARD_3, _CARD_4)
+                  .replace(_CARD_TAIL_3, CARD_QUAL_SPEC + "\n" + _CARD_TAIL_4))
+
+
+def _tokens(text: str) -> List[str]:
+    """Слова строки: латинские буквы и цифры, в нижнем регистре («women's» → women, s)."""
+    import re
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def _stem(word: str) -> str:
+    """Грубая основа слова, чтобы deposit / deposits / deposited и price / prices / pricing считались одним словом."""
+    w = word
+    if len(w) > 4:
+        if w.endswith("ies") and len(w) > 5:
+            w = w[:-3] + "y"
+        else:
+            for suf in ("ings", "ing", "ers", "est", "ed", "es", "er", "s"):
+                if w.endswith(suf) and len(w) - len(suf) >= 3:
+                    w = w[:-len(suf)]
+                    break
+    if len(w) > 3 and w.endswith("e"):
+        w = w[:-1]
+    return w
+
+
+def _parse_qualifiers(line: Optional[str], seed: str) -> Tuple[List[str], List[str]]:
+    """Строка «Уточнения: …» → (принятые, отброшенные). Принимается только то, что целиком состоит из слов SEED."""
+    if not line or ":" not in line:
+        return [], []
+    body = line.split(":", 1)[1].strip().strip(".").strip()
+    if not body or body.lower().startswith(("нет", "none")) or body in ("-", "—"):
+        return [], []
+    seed_tokens = set(_tokens(seed))
+    ok: List[str] = []
+    dropped: List[str] = []
+    for part in body.split(","):
+        raw = part.strip().strip("«»\"'“”. ").lower()
+        if not raw:
+            continue
+        toks = _tokens(raw)
+        if toks and all(t in seed_tokens for t in toks):
+            phrase = " ".join(toks)
+            if phrase not in ok:
+                ok.append(phrase)
+        else:
+            dropped.append(raw)
+    return ok, dropped
+
+
+def missing_qualifier(keyword: str, qualifiers: List[str]) -> Optional[str]:
+    """Первое уточнение сида, которого нет в ключе (None — все на месте). Сравнение по основам слов.
+
+    В уточнении из нескольких слов проверяются слова от 4 букв («no deposit» → deposit), чтобы «without deposit»
+    и «zero deposit» считались тем же; если таких слов нет — проверяются все.
+    """
+    if not qualifiers:
+        return None
+    have = {_stem(t) for t in _tokens(keyword)}
+    for q in qualifiers:
+        toks = _tokens(q)
+        need = [t for t in toks if len(t) >= 4] or toks
+        if not all(_stem(t) in have for t in need):
+            return q
+    return None
 
 
 
@@ -514,6 +598,7 @@ class L2_5JudgeConfig:
     trash_max_score: float = TRASH_MAX_SCORE
     region: str = REGION_RU
     language: str = LANGUAGE_RU
+    check_qualifiers: bool = True        # 0.5: ключ без слова-уточнения сида не может стать валидом (False — как в 0.3)
 
 
 def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_MODEL,
@@ -521,11 +606,14 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
                    system_prompt: Optional[str] = None) -> Dict[str, Any]:
     """Справка о сиде от сильной модели: один вызов. Запускать вместе с парсингом. Исключений не бросает.
 
-    Возвращает {"seed", "ok", "text" (заголовок + три строки или ""), "model", "sec", токены, "cost_usd", "error"}.
+    Возвращает {"seed", "ok", "text" (заголовок + три строки или ""), "model", "sec", токены, "cost_usd", "error",
+    "qualifiers" (слова-уточнения SEED, 0.5), "qualifiers_dropped" (названное моделью, но не из слов SEED)}.
+    Строка «Уточнения: …» в "text" не входит: судья её не видит, по ней работает код.
     """
     key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
     card: Dict[str, Any] = {"seed": seed, "ok": False, "text": "", "model": model, "sec": 0.0, "prompt_tokens": 0,
-                            "output_tokens": 0, "thinking_tokens": 0, "cost_usd": 0.0, "error": ""}
+                            "output_tokens": 0, "thinking_tokens": 0, "cost_usd": 0.0, "error": "",
+                            "qualifiers": [], "qualifiers_dropped": []}
     if not key:
         card["error"] = "no_api_key"
         return card
@@ -538,7 +626,11 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
         card["sec"] = round(time.time() - t0, 1)
         card["error"] = str(e)[:200]
         return card
-    lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
+    # lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]                           (до 0.5)
+    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    is_qual = lambda ln: ln.lower().startswith(CARD_QUAL_PREFIX.lower())
+    lines = [ln for ln in raw_lines if not is_qual(ln)][:3]
+    card["qualifiers"], card["qualifiers_dropped"] = _parse_qualifiers(next((ln for ln in raw_lines if is_qual(ln)), None), seed)
     for k in ("prompt_tokens", "output_tokens", "thinking_tokens"):
         card[k] = diag.get(k, 0)
     card["sec"] = round(time.time() - t0, 1)
@@ -681,8 +773,11 @@ def judge_keys(keys: List[str], seed: str, card_text: str = "",
 
 
 def decide(model_score: Optional[int], parse_score: Optional[float],
-           config: Optional[L2_5JudgeConfig] = None) -> Tuple[str, str]:
-    """Корзина ключа и причина. Правило целиком здесь — модель в решении не участвует."""
+           config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None) -> Tuple[str, str]:
+    """Корзина ключа и причина. Правило целиком здесь — модель в решении не участвует.
+
+    missing — уточнение сида, которого нет в ключе (0.5): такой ключ валидом не становится, идёт в спорные.
+    """
     cfg = config or L2_5JudgeConfig()
     if model_score is None:
         return "GREY", "нет оценки модели"
@@ -690,6 +785,8 @@ def decide(model_score: Optional[int], parse_score: Optional[float],
         return "GREY", "нет оценки парсинга"
     if model_score >= cfg.yes_min:
         if parse_score >= cfg.valid_min_score:
+            if missing:
+                return "GREY", f"модель «да», но в ключе нет уточнения сида «{missing}»"
             return "VALID", "модель «да», оценка парсинга достаточна"
         return "GREY", "модель «да», но оценка парсинга низкая"
     if model_score <= cfg.no_max:
@@ -755,6 +852,7 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     if card is None:
         card = make_seed_card(seed, api_key=cfg.gemini_key, model=cfg.card_model, thinking=cfg.card_thinking)
     card_text = card.get("text", "") if card.get("ok") else ""
+    qualifiers = list(card.get("qualifiers") or []) if (cfg.check_qualifiers and card.get("ok")) else []
 
     scores, stats = judge_keys(kws, seed, card_text, cfg)
 
@@ -763,10 +861,18 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     trace: List[Dict[str, Any]] = []
     kept: List[Any] = []
     n = {"VALID": 0, "GREY": 0, "TRASH": 0}
+    n_miss = n_held = 0
     for orig, kw, ms, ps in zip(valids, kws, scores, pscores):
-        bucket, reason = decide(ms, ps, cfg)
+        # bucket, reason = decide(ms, ps, cfg)                                                   (до 0.5)
+        miss = missing_qualifier(kw, qualifiers)
+        bucket, reason = decide(ms, ps, cfg, miss)
         n[bucket] += 1
         mark = {"label": bucket, "model_score": ms, "parse_score": ps, "reason": reason, "source": cfg.judge_model}
+        if miss:
+            mark["qualifier_missing"] = miss
+            n_miss += 1
+            if bucket == "GREY" and decide(ms, ps, cfg)[0] == "VALID":
+                n_held += 1                                  # был бы валидом, если бы не уточнение
         if bucket == "VALID":
             kept.append(orig)
         elif bucket == "TRASH":
@@ -780,6 +886,7 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     stats.update(base)
     stats.update({"l2_5_valid": n["VALID"], "l2_5_grey": n["GREY"], "l2_5_trash": n["TRASH"],
                   "l2_5_no_score": sum(1 for x in scores if x is None),
+                  "qualifiers": qualifiers, "l2_5_no_qualifier": n_miss, "l2_5_held_by_qualifier": n_held,
                   "card": {"ok": bool(card.get("ok")), "inline": card_inline, "model": card.get("model"),
                            "sec": card.get("sec"), "cost_usd": card.get("cost_usd", 0.0), "error": card.get("error", "")},
                   "cost_total_usd": round(stats["cost_usd"] + (card.get("cost_usd", 0.0) or 0.0), 6),

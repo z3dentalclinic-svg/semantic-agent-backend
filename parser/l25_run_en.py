@@ -26,7 +26,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_RUN_EN_BUILD = "l25_run_en_0.2"  # + --fixed-cards: готовые справки со стенда вместо вызова сильной модели (контрольный прогон)
 # L25_RUN_EN_BUILD = "l25_run_en_0.3"  # + --card-samples N: по N справок на сид (устойчивость справки); --judge-seeds: судья только на этих сидах
 
-L25_RUN_EN_BUILD = "l25_run_en_0.4"    # + --card-variant: пробная редакция запроса справки (только для сверки); --only-scored: выборка
+# L25_RUN_EN_BUILD = "l25_run_en_0.4"  # + --card-variant: пробная редакция запроса справки (только для сверки); --only-scored: выборка
+
+L25_RUN_EN_BUILD = "l25_run_en_0.5"    # печать слов-уточнений сида (#Q) и счётчиков по ним
 
 # Пробные редакции запроса справки. ТОЛЬКО ДЛЯ СВЕРКИ: в фильтр текст попадает после утверждения Andrew.
 # Ключ — имя; значение — чем заменить строку про уточнение SEED (CARD_QUALIFIER_LINE) в запросе фильтра.
@@ -121,6 +123,7 @@ def main(argv=None) -> int:
         cards = {}
         for (seed, i), c in zip(jobs, made):
             print(f"#C{i} {work[seed][0]} {(c['text'] or '(нет: ' + c['error'] + ')').replace(chr(10), ' ¦ ')}")
+            print(f"#Q{i} {work[seed][0]} уточнения: {c.get('qualifiers') or 'нет'} | отброшено: {c.get('qualifiers_dropped') or 'нет'}")
             cards.setdefault(seed, c)                     # судье идёт первая справка сида
         print(f"справок написано {sum(1 for c in made if c['ok'])} из {len(made)}, расход ${sum(c['cost_usd'] for c in made):.4f}, "
               f"время по одной: {sorted(c['sec'] for c in made)} с")
@@ -137,6 +140,7 @@ def main(argv=None) -> int:
             continue
         card = cards[seed]
         print(f"#C {slug} {(card['text'] or '(нет: ' + card['error'] + ')').replace(chr(10), ' ¦ ')}")
+        print(f"#Q {slug} уточнения: {card.get('qualifiers') or 'нет'} | отброшено: {card.get('qualifiers_dropped') or 'нет'}")
         res = l25.apply_l2_5_filter_en({'keywords': list(keys)}, seed, card=card, parse_scores=ps)
         st = res['l2_5_stats']
         by = {t['keyword']: t for t in res['_l2_5_trace']}
@@ -146,7 +150,7 @@ def main(argv=None) -> int:
         ms = ['e' if by[k]['model_score'] is None else by[k]['model_score'] for k in keys]
         for i in range(0, len(ms), 60):
             print(f"#M {slug} {','.join(str(x) for x in ms[i:i + 60])}")
-        short = {k: st.get(k) for k in ('input_valid', 'l2_5_valid', 'l2_5_grey', 'l2_5_trash', 'l2_5_no_score', 'batches',
+        short = {k: st.get(k) for k in ('input_valid', 'l2_5_valid', 'l2_5_grey', 'l2_5_trash', 'l2_5_no_score', 'qualifiers', 'l2_5_no_qualifier', 'l2_5_held_by_qualifier', 'batches',
                                         'failed_batches', 'errors', 'wall_time_sec', 'batch_sec_median', 'prompt_tokens',
                                         'output_tokens', 'thinking_tokens', 'cost_usd', 'cost_total_usd', 'threads', 'card')}
         print(f"#S {slug} {json.dumps(short, ensure_ascii=False)}")
