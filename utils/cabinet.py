@@ -45,7 +45,8 @@ from pydantic import BaseModel
 from utils import access_gate as gate
 
 # BUILD = "cab_0.2"   # точка отката
-BUILD = "cab_0.3"   # 0.3: в выписке оплаты картой и возвраты (utils/payments.py); 0.1.1: path операции в ops_detail; 0.2: валюта показа (USD/EUR/UAH/PLN/GBP), курс раз в 12 ч
+# BUILD = "cab_0.3"   # точка отката (cab_0.4)
+BUILD = "cab_0.4"   # 0.4 (2026-12-21): страна прогона в runs.region — код страны; 0.3: в выписке оплаты картой и возвраты (utils/payments.py); 0.1.1: path операции в ops_detail; 0.2: валюта показа (USD/EUR/UAH/PLN/GBP), курс раз в 12 ч
 
 # ─── настройки ───
 MAX_DEPTH = 3                       # проект → папка → подпапка
@@ -167,6 +168,28 @@ def _project_ok(uid: int, pid) -> Optional[int]:
     return pid if p else None
 
 
+# cab_0.4 (2026-12-21, Andrew «да»): страна прогона. Раньше region брался только из поля region ответа, а ответ
+# парсинга (/api/light-search) его не содержит — у прямых прогонов страна не сохранялась (пусто у всех), история её не
+# показывала, открытый из истории прогон не переключал страну. Теперь — код страны строчными: из адреса запроса
+# (?country=), из ответа фильтров (_trace.country) или из region / country ответа, если там код. Название страны
+# («Украина» в ответе кластеров) не берётся: приложение сверяет region с кодами стран в списке.
+_CC_RE = re.compile(r"^[a-z]{2}$")
+
+
+def _run_cc(ctx: dict, d: dict) -> str:
+    from urllib.parse import parse_qs
+    cands = [(parse_qs(ctx.get("query") or "").get("country") or [""])[0]]
+    tr = d.get("_trace")
+    if isinstance(tr, dict):
+        cands.append(tr.get("country"))
+    cands += [d.get("region"), d.get("country")]
+    for c in cands:
+        c = str(c or "").strip().lower()
+        if _CC_RE.match(c):
+            return c
+    return ""
+
+
 def on_response(ctx: dict):
     """Хук access_gate: каждый успешный JSON-ответ /api/* → файл + запись операции в прогоне."""
     if ctx["status"] >= 400 or not isinstance(ctx["data"], dict):
@@ -188,15 +211,23 @@ def on_response(ctx: dict):
         if run is None:
             rid = run_hdr or ("r_" + secrets.token_urlsafe(9))
             pid = _project_ok(uid, h.get("x-project"))
+            # db.x("INSERT INTO runs(id, user_id, seed, project_id, created_at, updated_at, region, language, mode) "
+            #      "VALUES (?,?,?,?,?,?,?,?,?)",
+            #      (rid, uid, seed, pid, now, now, str(d.get("region") or "")[:40], str(d.get("language") or "")[:20],
+            #       "relevant" if ctx["path"] == "/api/relevant-search" else "direct"))   # до cab_0.4
             db.x("INSERT INTO runs(id, user_id, seed, project_id, created_at, updated_at, region, language, mode) "
                  "VALUES (?,?,?,?,?,?,?,?,?)",
-                 (rid, uid, seed, pid, now, now, str(d.get("region") or "")[:40], str(d.get("language") or "")[:20],
+                 (rid, uid, seed, pid, now, now, _run_cc(ctx, d), str(d.get("language") or "")[:20],
                   "relevant" if ctx["path"] == "/api/relevant-search" else "direct"))
             run = {"id": rid, "seed": seed}
         else:
             rid = run["id"]
             if not run.get("seed") and seed:
                 db.x("UPDATE runs SET seed = ? WHERE id = ?", (seed, rid))
+            # cab_0.4: страна последней операции — та, что будет на экране при открытии прогона из истории
+            _cc = _run_cc(ctx, d)
+            if _cc and _cc != (run.get("region") or ""):
+                db.x("UPDATE runs SET region = ? WHERE id = ?", (_cc, rid))
         udir = os.path.join(RUNS_DIR, str(uid), _safe_id(rid))
         os.makedirs(udir, exist_ok=True)
         n = db.one("SELECT COUNT(*) AS n FROM run_ops WHERE run_id = ? AND op = ?", (rid, op))["n"]

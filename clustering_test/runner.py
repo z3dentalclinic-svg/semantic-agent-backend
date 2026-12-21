@@ -195,13 +195,38 @@ def expand_clusters(
     return cluster_to_keywords, unassigned
 
 
+# cr_0.1 (2026-12-21, Andrew «да»): страна прогона, когда L3 в прогоне не работал (не было серых ключей) и региона в
+# l3_stats нет. Раньше в этом случае кластеры получали «Регион: Украина» при любой выбранной стране. Страна — из
+# _trace.country ответа фильтров (код), название — то же, что получает L3 (таблица _COUNTRY_NAMES_RU в main.py:
+# берётся у уже загруженного модуля, без нового импорта), иначе — из общей гео-базы, иначе код.
+def _run_country_name(light_search_result: dict) -> str:
+    tr = light_search_result.get('_trace') if isinstance(light_search_result, dict) else None
+    cc = str((tr or {}).get('country') or '').strip().lower() if isinstance(tr, dict) else ''
+    if not cc:
+        return ''
+    import sys as _sys
+    _names = getattr(_sys.modules.get('main'), '_COUNTRY_NAMES_RU', None) or {}
+    if _names.get(cc):
+        return _names[cc]
+    try:
+        from geo import geobase as _gb
+        if _gb.enabled():
+            _n = _gb.country_name_ru(cc)
+            if _n:
+                return _n
+    except Exception:  # noqa: BLE001
+        pass
+    return cc.upper()
+
+
 def extract_inputs_from_light_search(light_search_result: dict) -> dict:
     """Достаёт seed/keywords/region/language из результата /api/light-search."""
     seed = light_search_result.get('seed')
     keywords = light_search_result.get('keywords', [])
     
     l3_stats = light_search_result.get('l3_stats') or {}
-    region = l3_stats.get('region', 'Украина')
+    # region = l3_stats.get('region', 'Украина')   # до cr_0.1
+    region = l3_stats.get('region') or _run_country_name(light_search_result) or 'Украина'
     language = l3_stats.get('language', 'русский')
     
     if not seed:
