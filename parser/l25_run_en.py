@@ -1,0 +1,126 @@
+"""
+l25_run_en.py — прогон слоя 2.5 английской цепочки (filters/l2_5_filter_en.py, версия 0.2) на сидах целиком.
+
+Берёт принятые ключи сида из результатов цепочки (out/l2-<сид>-mixed/result.jsonl.gz), оценки парсинга —
+из файла отпечатков (ops/l25_en_fscores.json: {сид: {отпечаток ключа: оценка}}), сначала запускает справки
+сразу на все сиды (как это будет при парсинге), затем раскладывает ключи на три корзины.
+
+ПЛАТНЫЕ вызовы: справка — Gemini (один вызов на сид), судья — OpenAI. Ничего не удаляет и не меняет,
+сервис не трогает. На экран — только числа, отпечатки и буквы корзин (V валид, G спорные, T мусор);
+ключи не печатаются. Закрытый файл с ключами сохраняется в --save.
+
+Запуск:  python -m parser.l25_run_en --out-base /opt/fgs/prefilter_en/out --scores ops/l25_en_fscores.json
+"""
+
+import os
+import sys
+import gzip
+import json
+import time
+import hashlib
+import argparse
+import importlib.util
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+L25_RUN_EN_BUILD = "l25_run_en_0.1"
+
+
+def _load(name, rel):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, rel))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def slug_of(seed: str) -> str:
+    return ''.join(ch if (ch.isascii() and (ch.islower() or ch.isdigit())) else '-' for ch in seed)[:40]
+
+
+def fhash(seed: str, key: str) -> str:
+    return hashlib.sha256(f"l25f|{seed}|{key}".encode('utf-8')).hexdigest()[:12]
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--out-base', required=True)
+    ap.add_argument('--scores', required=True, help='файл оценок парсинга по отпечаткам ключей')
+    ap.add_argument('--save', default=None)
+    ap.add_argument('--dry', action='store_true', help='без сети: только состав')
+    a = ap.parse_args(argv)
+
+    l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
+    path = a.scores if os.path.isabs(a.scores) else os.path.join(ROOT, a.scores)
+    fs = json.load(open(path, encoding='utf-8'))
+    seeds = fs['seeds']                                   # {короткое имя: сид}
+    print(f"прогон {L25_RUN_EN_BUILD}, фильтр {l25.L25_EN_BUILD}; сидов {len(seeds)}; "
+          f"судья {l25.JUDGE_MODEL} ({l25.JUDGE_EFFORT}), потоков {l25.JUDGE_THREADS}; справка {l25.CARD_MODEL}")
+
+    work = {}
+    for slug, seed in seeds.items():
+        assert slug_of(seed) == slug, (slug, seed)
+        p = os.path.join(a.out_base, f"l2-{slug}-mixed", 'result.jsonl.gz')
+        if not os.path.exists(p):
+            print(f"#K {slug} нет файла результатов — сид пропущен")
+            continue
+        valid = set()
+        with gzip.open(p, 'rt', encoding='utf-8') as f:
+            for line in f:
+                r = json.loads(line)
+                if r.get('label') == 'VALID':
+                    valid.add(r['keyword'])
+        keys = sorted(valid)
+        table = fs['scores'][slug]
+        ps = {k: table[fhash(seed, k)] for k in keys if fhash(seed, k) in table}
+        salt = hashlib.sha256("\n".join(keys).encode('utf-8')).hexdigest()[:16]
+        print(f"#K {slug} принятых {len(keys)} | с оценкой парсинга {len(ps)} | {salt}")
+        work[seed] = (slug, keys, ps)
+    if a.dry or not work:
+        return 0
+
+    has_o, has_g = bool(os.environ.get('OPENAI_API_KEY', '').strip()), bool(os.environ.get('GEMINI_API_KEY', '').strip())
+    print(f"ключ OpenAI: {'есть' if has_o else 'нет'}; ключ Gemini: {'есть' if has_g else 'нет'}")
+    if not has_o:
+        return 1
+
+    t0 = time.time()
+    cards = l25.make_seed_cards(list(work))               # сразу на все сиды, параллельно
+    print(f"справки: {sum(1 for c in cards.values() if c['ok'])} из {len(cards)} за {time.time() - t0:.1f} с "
+          f"(по сидам: {[c['sec'] for c in cards.values()]} с), расход ${sum(c['cost_usd'] for c in cards.values()):.4f}")
+
+    saved = {'build': L25_RUN_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'seeds': {}}
+    total = {'valid': 0, 'grey': 0, 'trash': 0, 'cost': 0.0, 'sec': 0.0}
+    for seed, (slug, keys, ps) in work.items():
+        card = cards[seed]
+        print(f"#C {slug} {(card['text'] or '(нет: ' + card['error'] + ')').replace(chr(10), ' ¦ ')}")
+        res = l25.apply_l2_5_filter_en({'keywords': list(keys)}, seed, card=card, parse_scores=ps)
+        st = res['l2_5_stats']
+        by = {t['keyword']: t for t in res['_l2_5_trace']}
+        letters = ''.join({'VALID': 'V', 'GREY': 'G', 'TRASH': 'T'}[by[k]['label']] for k in keys)
+        for i in range(0, len(letters), 240):
+            print(f"#B {slug} {letters[i:i + 240]}")
+        ms = ['e' if by[k]['model_score'] is None else by[k]['model_score'] for k in keys]
+        for i in range(0, len(ms), 60):
+            print(f"#M {slug} {','.join(str(x) for x in ms[i:i + 60])}")
+        short = {k: st.get(k) for k in ('input_valid', 'l2_5_valid', 'l2_5_grey', 'l2_5_trash', 'l2_5_no_score', 'batches',
+                                        'failed_batches', 'errors', 'wall_time_sec', 'batch_sec_median', 'prompt_tokens',
+                                        'output_tokens', 'thinking_tokens', 'cost_usd', 'cost_total_usd', 'threads', 'card')}
+        print(f"#S {slug} {json.dumps(short, ensure_ascii=False)}")
+        assert len(res['keywords']) == st['l2_5_valid'] and len(res['keywords_grey']) == st['l2_5_grey'] \
+            and len(res['anchors']) == st['l2_5_trash']
+        total['valid'] += st['l2_5_valid']; total['grey'] += st['l2_5_grey']; total['trash'] += st['l2_5_trash']
+        total['cost'] += st['cost_total_usd']; total['sec'] += st['wall_time_sec']
+        saved['seeds'][seed] = {'card': card, 'stats': st, 'trace': res['_l2_5_trace']}
+    print(f"итого: валид {total['valid']}, спорные {total['grey']}, мусор {total['trash']}; "
+          f"судья {total['sec']:.1f} с; расход ${total['cost']:.4f}")
+    if a.save:
+        os.makedirs(a.save, exist_ok=True)
+        fn = os.path.join(a.save, f"l25run-{time.strftime('%Y%m%d-%H%M%S')}.json.gz")
+        with gzip.open(fn, 'wt', encoding='utf-8') as f:
+            json.dump(saved, f, ensure_ascii=False)
+        print(f"закрытый файл с ключами: {fn}")
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -29,6 +29,31 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
       не повторять схему в тексте).
 
 Ключ: env GEMINI_API_KEY. В журнал ключ не попадает: он передаётся только в заголовке x-goog-api-key.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────
+Версия l25_en_0.2 (21.12.2026) — схема, выбранная Andrew по итогам сверок 20–21.12.2026.
+В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
+стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
+
+Цель слоя (Andrew, 21.12.2026): в валиде должен остаться только валид; сомнительное уходит в спорные,
+где его разберёт L3; выбросить мусор — вторая по важности задача; скорость и цена — третья.
+
+Как работает 0.2
+    1. Справка о сиде. Сильная модель (CARD_MODEL) один раз на сид пишет три строки: что ищет человек,
+       что считать тем же самым, что — другим. Запрос (CARD_SYSTEM_RU) содержит принципы Andrew.
+       Справку нужно запускать ВМЕСТЕ С ПАРСИНГОМ (make_seed_card), а в релевантном поиске — сразу на
+       все поиски (make_seed_cards), чтобы к началу фильтров она была готова (решение Andrew 21.12.2026).
+    2. Судья. Принятые ключи перемешиваются (порядок считается по тексту ключа, одинаков при повторе),
+       режутся на пачки по 20 и уходят модели JUDGE_MODEL в JUDGE_THREADS потоков — ОДИН прогон
+       (решение Andrew 21.12.2026: два прогона — долго). На каждый ключ модель ставит оценку 0–100.
+    3. Решение принимает код, складывая оценку модели и оценку парсинга (число 0…1, которое считает
+       пре-фильтр: сколько парсеров принесли ключ и какой у Google тип подсказки):
+           оценка модели ≥ YES_MIN и оценка парсинга ≥ VALID_MIN_SCORE → ВАЛИД (остаётся в keywords)
+           оценка модели ≤ NO_MAX  и оценка парсинга <  TRASH_MAX_SCORE → МУСОР (anchors, L2_5_TRASH)
+           всё остальное, включая ключ без оценки, → СПОРНЫЕ (keywords_grey, к L3)
+
+Границы подобраны на размеченной выборке 745 ключей и двух сидах целиком (3 055 ключей) и считаются
+предварительными. Ключи: env OPENAI_API_KEY (судья) и GEMINI_API_KEY (справка); в журнал не попадают.
 """
 
 import os
@@ -41,7 +66,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 logger = logging.getLogger(__name__)
 
-L25_EN_BUILD = "l25_en_0.1"
+# L25_EN_BUILD = "l25_en_0.1"    # заготовка для сверки моделей: Gemini, вердикт 1/0
+L25_EN_BUILD = "l25_en_0.2"      # Luna, один прогон, справка о сиде, оценка парсинга, три корзины
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -329,8 +355,9 @@ def _run(keywords: List[Any], seed: str, config: L2_5ConfigEN) -> Tuple[List[Opt
     return all_labels, stats
 
 
-def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
-                         config: Optional[L2_5ConfigEN] = None) -> Dict[str, Any]:
+# До 0.2 эта функция называлась apply_l2_5_filter_en. Оставлена для отката: Gemini, вердикт 1/0, две корзины.
+def apply_l2_5_filter_en_v01(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
+                             config: Optional[L2_5ConfigEN] = None) -> Dict[str, Any]:
     """Чистит result["keywords"] (VALID). Интерфейс как у русского apply_l2_5_filter.
 
     Срезанные → result["anchors"] (anchor_reason="L2_5_TRASH"); ключ без вердикта НЕ режется.
@@ -376,5 +403,361 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     result["keywords"] = kept
     result["_l2_5_trace"] = trace
     stats.update({"l2_5_valid": n_valid, "l2_5_trash": n_trash, "l2_5_error": n_error})
+    result["l2_5_stats"] = stats
+    return result
+
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════════════
+# Версия 0.2: справка о сиде + судья Luna (один прогон) + оценка парсинга → три корзины
+# ══════════════════════════════════════════════════════════════════════════════════════════════════════
+
+import hashlib
+
+# Судья — модель, которая ставит оценку каждому ключу. Выбор Andrew 21.12.2026 по итогам сверки.
+JUDGE_MODEL = "gpt-6-luna"
+JUDGE_EFFORT = "low"
+JUDGE_PRICES: Tuple[float, float] = (0.10, 0.50)     # $ за 1 млн токенов: вход, выход (размышление — как выход)
+JUDGE_BATCH = 20
+JUDGE_THREADS = 32                                   # замер 21.12.2026: 3 055 ключей за 22,5 с, отказов нет
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+
+# Сильная модель — пишет справку о сиде, один вызов на сид.
+CARD_MODEL = "gemini-3.8-flash"
+CARD_THINKING = "medium"
+CARD_PRICES: Tuple[float, float] = (0.75, 3.75)      # до 31.12.2026; с 01.01.2027 — 1.50 / 7.50
+CARD_TITLE = "Справка о SEED:"
+CARD_TIMEOUT = 60
+
+# Границы. Оценка модели — 0…100, оценка парсинга — 0…1 (поле f пре-фильтра).
+YES_MIN = 90                 # оценка модели не ниже — «да»
+NO_MAX = 10                  # оценка модели не выше — «нет»; между ними — сомнение, ключ идёт в спорные
+VALID_MIN_SCORE = 0.62       # «да» + оценка парсинга не ниже → валид
+TRASH_MAX_SCORE = 0.70       # «нет» + оценка парсинга ниже → мусор (0.70 — граница «живой / спорный» в пре-фильтре)
+
+# Инструкция судьи. Основа — русский текст V3.2 (Andrew, 27.07.2026). Отличия, проверенные в сверке 21.12.2026:
+#   • пятое условие «про другой объект или другое действие» (условие Andrew от 20.12.2026 с уточнением);
+#   • строка «Каждый запрос оценивай отдельно…» вместо строки о внимании;
+#   • оценка 0–100 вместо вердикта 1/0 (Andrew, 21.12.2026: «промт даёт в процентах каждому ключу значение»).
+SYSTEM_PROMPT_JUDGE_RU = """Проверь список ключевых слов. Дан SEED. Для каждого запроса поставь оценку от 0 до 100 — насколько ты уверен, что он валиден: 100 — точно валид, 0 — точно невалид.
+
+Снижай оценку только если запрос:
+— обрывок, склейка или битый порядок слов — живой человек так не ищет;
+— по смыслу не может относиться к SEED ни в одном реальном поиске;
+— содержит известное тебе название из другой страны, чем регион поиска;
+— называет улицу, район или место, про которое ты знаешь, что его нет в городе или стране поиска;
+— про другой объект или другое действие, чем SEED: слова SEED в нём есть, но человек ищет не это.
+
+Иначе ставь 100.
+Незнакомое слово или название — не повод снижать оценку: считай его частью тематики SEED.
+Гео, названное в самом SEED, — не повод снижать оценку.
+Ошибка человека в запросе (не та форма, не та характеристика) — не повод снижать оценку.
+Не выдумывай запросу оправданий.
+Каждый запрос оценивай отдельно: соседние запросы на оценку не влияют.
+Верни только числа от 0 до 100 через запятую, по числу запросов, без пояснений."""
+JUDGE_TAIL_RU = "\nОтветь {n} числами от 0 до 100 через запятую:"
+
+# Запрос, которым сильная модель пишет справку о сиде (вторая редакция, с принципами Andrew).
+CARD_SYSTEM_RU = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Проверяющей модели нужна короткая справка о SEED, чтобы она отличала запросы про то же самое от запросов про другое.
+
+Принципы владельца продукта:
+— Нужен как можно более широкий набор реальных запросов по теме SEED. Любые вопросы и уточнения про тот же объект — то же самое: цена, место, время, вид, характеристика, фирма, отзывы, сравнение, проблемы.
+— Версии и варианты той же модели — то же самое.
+— Близкое действие с тем же объектом (например, ремонт вместо установки) — то же самое.
+— Другое — только когда человеку нужен другой объект или действие другого рода (покупка или продажа вместо услуги, финансирование вместо аренды, работа, обучение): слова SEED в запросе есть, но ищет он не это.
+
+Напиши ровно три строки, без вступлений и пояснений:
+Что ищет человек: <одной фразой — какой объект и какое действие>
+То же самое: <какие добавки оставляют запрос тем же — категориями, через запятую>
+Другое: <какие запросы со словами SEED на самом деле про другой объект или действие другого рода — категориями, через запятую>
+Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
+
+
+@dataclass
+class L2_5JudgeConfig:
+    openai_key: str = ""
+    gemini_key: str = ""
+    judge_model: str = JUDGE_MODEL
+    judge_effort: str = JUDGE_EFFORT
+    batch_size: int = JUDGE_BATCH
+    threads: int = JUDGE_THREADS
+    timeout: int = 90
+    max_retries: int = 3
+    card_model: str = CARD_MODEL
+    card_thinking: str = CARD_THINKING
+    yes_min: int = YES_MIN
+    no_max: int = NO_MAX
+    valid_min_score: float = VALID_MIN_SCORE
+    trash_max_score: float = TRASH_MAX_SCORE
+    region: str = REGION_RU
+    language: str = LANGUAGE_RU
+
+
+def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_MODEL,
+                   thinking: str = CARD_THINKING, timeout: int = CARD_TIMEOUT) -> Dict[str, Any]:
+    """Справка о сиде от сильной модели: один вызов. Запускать вместе с парсингом. Исключений не бросает.
+
+    Возвращает {"seed", "ok", "text" (заголовок + три строки или ""), "model", "sec", токены, "cost_usd", "error"}.
+    """
+    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    card: Dict[str, Any] = {"seed": seed, "ok": False, "text": "", "model": model, "sec": 0.0, "prompt_tokens": 0,
+                            "output_tokens": 0, "thinking_tokens": 0, "cost_usd": 0.0, "error": ""}
+    if not key:
+        card["error"] = "no_api_key"
+        return card
+    user = f'Регион поиска: {REGION_RU}\nЯзык поиска: {LANGUAGE_RU}\nSEED: "{seed}"'
+    t0 = time.time()
+    try:
+        text, diag = _call_gemini(key, CARD_SYSTEM_RU, user, timeout, thinking, model=model)
+    except Exception as e:
+        card["sec"] = round(time.time() - t0, 1)
+        card["error"] = str(e)[:200]
+        return card
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
+    for k in ("prompt_tokens", "output_tokens", "thinking_tokens"):
+        card[k] = diag.get(k, 0)
+    card["sec"] = round(time.time() - t0, 1)
+    card["cost_usd"] = round(card["prompt_tokens"] / 1e6 * CARD_PRICES[0]
+                             + (card["output_tokens"] + card["thinking_tokens"]) / 1e6 * CARD_PRICES[1], 6)
+    if len(lines) < 3:
+        card["error"] = "short_answer"
+        return card
+    card["text"] = CARD_TITLE + "\n" + "\n".join(lines)
+    card["ok"] = True
+    return card
+
+
+def make_seed_cards(seeds: List[str], api_key: Optional[str] = None, max_parallel: int = 8) -> Dict[str, Dict[str, Any]]:
+    """Справки сразу на несколько сидов, параллельно — для релевантного поиска (основной сид и все варианты)."""
+    uniq = list(dict.fromkeys(seeds))
+    if not uniq:
+        return {}
+    with ThreadPoolExecutor(max_workers=max(1, min(max_parallel, len(uniq)))) as ex:
+        cards = list(ex.map(lambda s: make_seed_card(s, api_key=api_key), uniq))
+    return dict(zip(uniq, cards))
+
+
+def _shuffled_order(keys: List[str], seed: str) -> List[int]:
+    """Порядок отправки: по отпечатку текста ключа — перемешано, но одинаково при каждом запуске."""
+    return sorted(range(len(keys)),
+                  key=lambda i: hashlib.sha256(f"l25shuf1|{seed}|{keys[i]}".encode("utf-8")).hexdigest()[:12])
+
+
+def _call_openai(api_key: str, system_prompt: str, user_prompt: str, timeout: int, effort: str,
+                 model: str) -> Tuple[str, Dict[str, Any]]:
+    """Один запрос к OpenAI Chat Completions (та же форма, что в filters/l3_filter.py). Ключ — только в заголовке."""
+    import requests
+
+    payload = {"model": model, "stream": False, "max_completion_tokens": 8192, "reasoning_effort": effort,
+               "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]}
+    try:
+        r = requests.post(OPENAI_URL, headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+                          json=payload, timeout=timeout)
+    except requests.exceptions.RequestException as e:
+        raise Exception(f"OpenAI network error: {type(e).__name__}")
+    if r.status_code != 200:
+        try:
+            err = (r.json().get("error") or {})
+            msg = str(err.get("message", ""))[:160]
+            if "sk-" in msg or "key" in msg.lower():
+                msg = "(текст скрыт)"
+            info = f"{err.get('type', '')} {err.get('code', '')}: {msg}"
+        except Exception:
+            info = "no json body"
+        raise Exception(f"OpenAI API error {r.status_code} {info}")
+    try:
+        data = r.json()
+        choice = data["choices"][0]
+        text = (choice["message"].get("content") or "").strip()
+        usage = data.get("usage", {}) or {}
+        think = int((usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
+        comp = int(usage.get("completion_tokens") or 0)
+    except Exception as e:
+        raise Exception(f"OpenAI answer parse error: {type(e).__name__}")
+    if not text:
+        raise Exception(f"OpenAI empty text (finish_reason={choice.get('finish_reason')})")
+    return text, {"prompt_tokens": int(usage.get("prompt_tokens") or 0), "output_tokens": max(comp - think, 0),
+                  "thinking_tokens": think}
+
+
+def _parse_scores(text: str, n: int) -> List[Optional[int]]:
+    """Ответ «85, 100, 0, …» → n чисел 0…100. Не то число значений — вся пачка без оценки."""
+    first = text.strip().split("\n", 1)[0]
+    parts = first.replace(";", ",").split(",")
+    if len(parts) != n:
+        return [None] * n
+    out: List[Optional[int]] = []
+    for part in parts:
+        digits = "".join(ch for ch in part if ch.isdigit())
+        out.append(min(100, int(digits)) if digits else None)
+    return out
+
+
+def judge_keys(keys: List[str], seed: str, card_text: str = "",
+               config: Optional[L2_5JudgeConfig] = None) -> Tuple[List[Optional[int]], Dict[str, Any]]:
+    """Оценки модели 0…100 по каждому ключу, в порядке keys (None — оценки нет). Один прогон."""
+    cfg = config or L2_5JudgeConfig()
+    key = (cfg.openai_key or os.environ.get("OPENAI_API_KEY", "")).strip()
+    order = _shuffled_order(keys, seed)
+    send = [keys[i] for i in order]
+    batches = [send[i:i + cfg.batch_size] for i in range(0, len(send), cfg.batch_size)]
+    anchor = f'SEED: "{seed}"'
+
+    def one(idx: int):
+        batch = batches[idx]
+        user = _build_user_prompt(cfg.region, cfg.language, seed, batch, prompt_lang="ru", format_line=False)
+        user += JUDGE_TAIL_RU.format(n=len(batch))
+        if card_text:
+            user = user.replace(anchor, anchor + "\n" + card_text, 1)
+        last = ""
+        for attempt in range(cfg.max_retries + 1):
+            try:
+                t0 = time.time()
+                text, diag = _call_openai(key, SYSTEM_PROMPT_JUDGE_RU, user, cfg.timeout, cfg.judge_effort, cfg.judge_model)
+                got = _parse_scores(text, len(batch))
+                if all(x is None for x in got):
+                    raise Exception("ответ не разобран как числа")
+                return got, time.time() - t0, diag, ""
+            except Exception as e:
+                last = str(e)[:260]
+                if attempt < cfg.max_retries:
+                    time.sleep(2 ** attempt)
+        return [None] * len(batch), 0.0, {}, last
+
+    t_start = time.time()
+    if batches and key:
+        with ThreadPoolExecutor(max_workers=max(1, min(cfg.threads, len(batches)))) as ex:
+            res = list(ex.map(one, range(len(batches))))
+    else:
+        res = [([None] * len(b), 0.0, {}, "no_api_key") for b in batches]
+    wall = time.time() - t_start
+
+    got_all: List[Optional[int]] = []
+    tok = {"prompt_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
+    times: List[float] = []
+    errors: List[str] = []
+    for got, dt, diag, err in res:
+        got_all.extend(got)
+        for k in tok:
+            tok[k] += diag.get(k, 0)
+        if err:
+            errors.append(err)
+        else:
+            times.append(round(dt, 2))
+    scores: List[Optional[int]] = [None] * len(keys)
+    for j, i in enumerate(order):
+        scores[i] = got_all[j]                               # оценка возвращается на место ключа
+    cost = tok["prompt_tokens"] / 1e6 * JUDGE_PRICES[0] + (tok["output_tokens"] + tok["thinking_tokens"]) / 1e6 * JUDGE_PRICES[1]
+    stats = {**tok, "cost_usd": round(cost, 6), "wall_time_sec": round(wall, 1), "batches": len(batches),
+             "failed_batches": len(errors), "errors": sorted(set(errors))[:3], "model": cfg.judge_model,
+             "effort": cfg.judge_effort, "threads": cfg.threads,
+             "batch_sec_median": (sorted(times)[len(times) // 2] if times else None)}
+    return scores, stats
+
+
+def decide(model_score: Optional[int], parse_score: Optional[float],
+           config: Optional[L2_5JudgeConfig] = None) -> Tuple[str, str]:
+    """Корзина ключа и причина. Правило целиком здесь — модель в решении не участвует."""
+    cfg = config or L2_5JudgeConfig()
+    if model_score is None:
+        return "GREY", "нет оценки модели"
+    if parse_score is None:
+        return "GREY", "нет оценки парсинга"
+    if model_score >= cfg.yes_min:
+        if parse_score >= cfg.valid_min_score:
+            return "VALID", "модель «да», оценка парсинга достаточна"
+        return "GREY", "модель «да», но оценка парсинга низкая"
+    if model_score <= cfg.no_max:
+        if parse_score < cfg.trash_max_score:
+            return "TRASH", "модель «нет», оценка парсинга низкая"
+        return "GREY", "модель «нет», но ключ живой по парсингу"
+    return "GREY", "модель сомневается"
+
+
+def _parse_score_of(orig: Any, kw: str, parse_scores: Optional[Dict[str, float]]) -> Optional[float]:
+    """Оценка парсинга ключа: из переданного словаря, иначе из самого ключа (поле f или pre.f)."""
+    if parse_scores is not None and kw in parse_scores:
+        return parse_scores[kw]
+    if isinstance(orig, dict):
+        if isinstance(orig.get("f"), (int, float)):
+            return float(orig["f"])
+        pre = orig.get("pre")
+        if isinstance(pre, dict) and isinstance(pre.get("f"), (int, float)):
+            return float(pre["f"])
+    return None
+
+
+def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
+                         config: Optional[L2_5JudgeConfig] = None, card: Optional[Dict[str, Any]] = None,
+                         parse_scores: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    """Раскладывает result["keywords"] (принятые) на три корзины.
+
+    ВАЛИД остаётся в result["keywords"]; СПОРНЫЕ переходят в result["keywords_grey"] (их разберёт L3);
+    МУСОР — в result["anchors"] (anchor_reason="L2_5_TRASH"). Ставит result["_l2_5_trace"] и result["l2_5_stats"].
+
+    card         — готовая справка о сиде (make_seed_card, запущенная вместе с парсингом). Не передана —
+                   справка делается здесь же, это добавляет несколько секунд.
+    parse_scores — оценки парсинга {ключ: f}; если не переданы, берутся из самих ключей (f или pre.f).
+    Нет ключа OpenAI или ни у одного ключа нет оценки парсинга — фильтр пропускается, результат не меняется.
+    """
+    if not enable_l2_5:
+        return result
+    cfg = config or L2_5JudgeConfig()
+    cfg.openai_key = (cfg.openai_key or os.environ.get("OPENAI_API_KEY", "")).strip()
+    cfg.gemini_key = (cfg.gemini_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+
+    valids = result.get("keywords", [])
+    base = {"build": L25_EN_BUILD, "input_valid": len(valids), "model": cfg.judge_model}
+    if not cfg.openai_key:
+        logger.warning("[L2.5/EN] OPENAI_API_KEY не задан — фильтр пропущен")
+        result["l2_5_stats"] = {**base, "error": "no_api_key"}
+        result["_l2_5_trace"] = []
+        return result
+    if not valids:
+        result["l2_5_stats"] = base
+        result["_l2_5_trace"] = []
+        return result
+
+    kws = [_extract_keyword_string(x) for x in valids]
+    pscores = [_parse_score_of(o, k, parse_scores) for o, k in zip(valids, kws)]
+    if all(p is None for p in pscores):
+        logger.warning("[L2.5/EN] нет оценок парсинга — фильтр пропущен")
+        result["l2_5_stats"] = {**base, "error": "no_parse_scores"}
+        result["_l2_5_trace"] = []
+        return result
+
+    card_inline = card is None
+    if card is None:
+        card = make_seed_card(seed, api_key=cfg.gemini_key, model=cfg.card_model, thinking=cfg.card_thinking)
+    card_text = card.get("text", "") if card.get("ok") else ""
+
+    scores, stats = judge_keys(kws, seed, card_text, cfg)
+
+    result.setdefault("anchors", [])
+    result.setdefault("keywords_grey", [])
+    trace: List[Dict[str, Any]] = []
+    kept: List[Any] = []
+    n = {"VALID": 0, "GREY": 0, "TRASH": 0}
+    for orig, kw, ms, ps in zip(valids, kws, scores, pscores):
+        bucket, reason = decide(ms, ps, cfg)
+        n[bucket] += 1
+        mark = {"label": bucket, "model_score": ms, "parse_score": ps, "reason": reason, "source": cfg.judge_model}
+        if bucket == "VALID":
+            kept.append(orig)
+        elif bucket == "TRASH":
+            result["anchors"].append({"keyword": kw, "anchor_reason": "L2_5_TRASH", "l2_5": mark})
+        else:
+            result["keywords_grey"].append(orig)
+        trace.append({"keyword": kw, **mark})
+
+    result["keywords"] = kept
+    result["_l2_5_trace"] = trace
+    stats.update(base)
+    stats.update({"l2_5_valid": n["VALID"], "l2_5_grey": n["GREY"], "l2_5_trash": n["TRASH"],
+                  "l2_5_no_score": sum(1 for x in scores if x is None),
+                  "card": {"ok": bool(card.get("ok")), "inline": card_inline, "model": card.get("model"),
+                           "sec": card.get("sec"), "cost_usd": card.get("cost_usd", 0.0), "error": card.get("error", "")},
+                  "cost_total_usd": round(stats["cost_usd"] + (card.get("cost_usd", 0.0) or 0.0), 6),
+                  "bounds": {"yes_min": cfg.yes_min, "no_max": cfg.no_max,
+                             "valid_min_score": cfg.valid_min_score, "trash_max_score": cfg.trash_max_score}})
     result["l2_5_stats"] = stats
     return result
