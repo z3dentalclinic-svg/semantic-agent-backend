@@ -17,7 +17,9 @@ SVC_PY=/opt/fgs/venv/bin/python
 # ONLY="terra,sol,sonnet,g36,g37,g38,hydro,dspro,oss20,oss120,qwen"     # запуск шёл 20 минут и был прерван: общая очередь задач сервера
 # третий запуск 21.12.2026: сильные модели OpenAI и Anthropic, короткий запуск (не дольше 7 минут)
 GROUP=""
-ONLY="astra,opus,fable"
+# ONLY="astra,opus,fable"
+# четвёртый запуск 21.12.2026: Gemini 4 на низком уровне размышления
+ONLY="neon:low,argon:low,carbon:low"
 MAXSEC=420                              # после этого времени новые варианты не запускаются
 THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
 # BUDGET="1.00"                         # потолок расхода на запуск, $
