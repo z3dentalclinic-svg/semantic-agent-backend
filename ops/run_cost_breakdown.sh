@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Из чего сложилась цена прогонов владельца: стоимость по операциям кабинета (run_ops.cost) и по платным шагам ответа
+# Из чего сложилась цена прогонов Andrew (кабинет: пользователь 14 — приложение, 0 — ключ владельца): стоимость по операциям кабинета (run_ops.cost) и по платным шагам ответа
 # фильтров (L2.5, L3, geo_exist — модель, пакеты, токены, $), кластеры. Прогоны с 14.12 + более ранние прогоны с тем же
 # сидом (группы G1, G2… — для сравнения). Числа открыто; сиды — только зашифрованными. Регрессионные прогоны (rs/rp/rl/t…,
 # пробы) не берутся. Только чтение.
@@ -50,9 +50,13 @@ def cc_of(row):
             return str(d[k])
     return "?"
 
-rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id = 0 ORDER BY created_at") if not SKIP.match(str(r["id"]))]
+# rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id = 0 ORDER BY created_at") if not SKIP.match(str(r["id"]))]
+# 21.12: created_at — секунды эпохи; прогоны Andrew в приложении — пользователь 14 (его выгрузка 19:49 UTC совпала с прогоном 14)
+USERS = (14, 0)
+rows = [r for r in db.execute("SELECT * FROM runs WHERE user_id IN (14, 0) ORDER BY created_at") if not SKIP.match(str(r["id"]))]
 norm = lambda s: re.sub(r"\s+", " ", s.lower().replace("ё", "е")).strip()
-recent = [r for r in rows if str(r["created_at"]) >= "2026-12-14"]
+# recent = [r for r in rows if str(r["created_at"]) >= "2026-12-14"]
+recent = [r for r in rows if float(r["created_at"] or 0) >= 1797206400]   # с 14.12 00:00 UTC
 seeds = {norm(seed_of(r)) for r in recent if seed_of(r)}
 recent_ids = {str(r['id']) for r in recent}
 pick = [r for r in rows if str(r['id']) in recent_ids or norm(seed_of(r)) in seeds]
@@ -93,8 +97,12 @@ for r in sorted(pick, key=lambda r: (groups[norm(seed_of(r))], str(r["created_at
     tot = 0.0; opl = []
     for o in ops:
         c = float(o["cost"] or 0) if "cost" in o.keys() else 0.0
-        tot += c; opl.append(f"{o['op']}={c:.4f}")
-    print(f"\n{g} | {rid} | {r['created_at']} | {cc_of(r)} | итого run_ops ${tot:.4f} | {' '.join(opl)}")
+        ch = float(o["charged"] or 0) if "charged" in o.keys() else 0.0
+        tot += c; opl.append(f"{o['op']}={c:.4f}/{ch:.4f}")
+    import datetime as _dt
+    _t = _dt.datetime.utcfromtimestamp(float(r['created_at'] or 0)).strftime('%d.%m %H:%M')
+    print(f"\n{g} | {rid} | user {r['user_id']} | {_t} UTC | {cc_of(r)} | {r['mode']} | runs.cost ${float(r['cost'] or 0):.4f} "
+          f"charged ${float(r['charged'] or 0):.4f} | run_ops: {' '.join(opl)}")
     fo = [o for o in ops if o["op"] == "filters"]
     d = load(rid, fo[-1]["file"]) if fo and "file" in fo[-1].keys() else None
     if isinstance(d, dict):
