@@ -44,7 +44,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.2"   # + варианты с уровнем размышления medium / high и запуск вариантов одновременно (--parallel)
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.3"   # + кандидаты новой редакции инструкции (E1–E3) и пачки по 10 ключей
 # L25_CMP_EN_BUILD = "l25_cmp_en_0.4"   # + перемешивание ключей сида перед нарезкой на пачки (G1–G4)
-L25_CMP_EN_BUILD = "l25_cmp_en_0.5"     # + редакция после консилиума: «другой объект или другое действие», «каждый запрос отдельно» (H1–H5)
+# L25_CMP_EN_BUILD = "l25_cmp_en_0.5"   # + редакция после консилиума: «другой объект или другое действие», «каждый запрос отдельно» (H1–H5)
+L25_CMP_EN_BUILD = "l25_cmp_en_0.6"     # + справка о сиде от сильной модели (K), справка о задаче из решений Andrew (M), GPT-6 Luna (Lu)
 
 SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it cost to replace a boiler",
          "can you take ibuprofen", "import car from uk", "what is a heat pump", "epson et 2850 driver download",
@@ -52,6 +53,10 @@ SEEDS = ["rtx 3060 price", "is it worth getting solar panels", "how much does it
          "solicitors london", "mobile tyre fitting near me", "iphone repair"]
 
 M31, M35 = "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"
+LUNA = "gpt-6-luna"                                   # OpenAI, Chat Completions, reasoning_effort (как в filters/l3_filter.py)
+CARD_MODELS = ["gemini-3.8-flash", "gemini-3.6-flash"]  # сильная модель для справки о сиде; вторая — запасная
+PRICES_X = {LUNA: (0.10, 0.50)}                       # $ за 1 млн токенов: вход, выход (размышление — по цене выхода)
+OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 # RUNS = [  # имя, модель, язык инструкции, ответ по схеме                                   (l25_cmp_en_0.1)
 #     ("A", M31, "ru", False), ("B", M31, "en", False), ("C", M35, "ru", False), ("D", M35, "en", False),
 #     ("B2", M31, "en", False), ("D2", M35, "en", False), ("Bs", M31, "en", True), ("Ds", M35, "en", True),
@@ -76,6 +81,13 @@ RUNS = [  # имя, модель, язык инструкции, ответ по
     ("H1", M35, "ru", False, "low"), ("H2", M35, "ru", False, "low"),
     ("H3", M31, "ru", False, "low"), ("H4", M31, "ru", False, "low"),
     ("H5", M35, "ru", False, "medium"),
+    # 0.6 (Andrew 21.12.2026, 00:02): справка о сиде от сильной модели; «всё-таки выгрузим твою память»;
+    # GPT-6 Luna на low и medium — старая инструкция, текущая, текущая со справкой сильной модели
+    ("K1", M35, "ru", False, "low"), ("K2", M35, "ru", False, "low"), ("K3", M31, "ru", False, "low"), ("K4", M31, "ru", False, "low"),
+    ("M1", M35, "ru", False, "low"), ("M2", M35, "ru", False, "low"), ("M3", M31, "ru", False, "low"), ("M4", M31, "ru", False, "low"),
+    ("Lu1", LUNA, "ru", False, "low"), ("Lu2", LUNA, "ru", False, "medium"),
+    ("Lu3", LUNA, "ru", False, "low"), ("Lu4", LUNA, "ru", False, "medium"),
+    ("Lu5", LUNA, "ru", False, "low"), ("Lu6", LUNA, "ru", False, "medium"),
 ]
 # Что у варианта отличается от обычного: редакция инструкции (см. candidates) и размер пачки.
 EXTRA = {
@@ -93,6 +105,20 @@ EXTRA = {
     "H3": {"prompt": "obj+sep", "shuffle": 1},      # 3.1 low, редакция после консилиума, перемешивание №1
     "H4": {"prompt": "obj+sep", "shuffle": 2},      # то же, перемешивание №2
     "H5": {"prompt": "obj+sep", "shuffle": 1},      # 3.5 medium, редакция после консилиума, перемешивание №1
+    "K1": {"prompt": "obj+sep", "shuffle": 1, "card": True},   # 3.5 low, текущая редакция + справка о сиде
+    "K2": {"prompt": "obj+sep", "shuffle": 2, "card": True},
+    "K3": {"prompt": "obj+sep", "shuffle": 1, "card": True},   # 3.1 low, то же
+    "K4": {"prompt": "obj+sep", "shuffle": 2, "card": True},
+    "M1": {"prompt": "mem+obj+sep", "shuffle": 1},  # 3.5 low, текущая редакция + справка о задаче из решений Andrew
+    "M2": {"prompt": "mem+obj+sep", "shuffle": 2},
+    "M3": {"prompt": "mem+obj+sep", "shuffle": 1},  # 3.1 low, то же
+    "M4": {"prompt": "mem+obj+sep", "shuffle": 2},
+    "Lu1": {"shuffle": 1},                          # Luna low, старая инструкция (русская V3.2)
+    "Lu2": {"shuffle": 1},                          # Luna medium, старая инструкция
+    "Lu3": {"prompt": "obj+sep", "shuffle": 1},     # Luna low, текущая редакция
+    "Lu4": {"prompt": "obj+sep", "shuffle": 1},     # Luna medium, текущая редакция
+    "Lu5": {"prompt": "obj+sep", "shuffle": 1, "card": True},  # Luna low, текущая редакция + справка о сиде
+    "Lu6": {"prompt": "obj+sep", "shuffle": 1, "card": True},  # Luna medium, то же
 }
 
 # Кандидаты новой редакции русской инструкции — НА ПРОВЕРКЕ, в фильтр не внесены (в фильтре только утверждённый текст).
@@ -107,14 +133,37 @@ COND_OBJ = ("— называет улицу, район или место, пр
             "— про другой объект или другое действие, чем SEED: слова SEED в нём есть, но человек ищет не это.")
 CARE_SEP = "Не выдумывай запросу оправданий.\nКаждый запрос оценивай отдельно: соседние запросы на вердикт не влияют.\n"
 
+# Справка о сиде (0.6) — НА ПРОВЕРКЕ. Сильная модель один раз на сид пишет три строки; они идут в сообщение
+# с ключами сразу после строки SEED. Инструкция при этом не меняется.
+CARD_SYSTEM = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Проверяющей модели нужна короткая справка о SEED, чтобы она отличала запросы про то же самое от запросов про другое.
+Напиши ровно три строки, без вступлений и пояснений:
+Что ищет человек: <одной фразой — какой объект и какое действие>
+То же самое: <какие добавки оставляют запрос тем же — категориями, через запятую>
+Другое: <какие запросы со словами SEED на самом деле про другой объект или другое действие — категориями, через запятую>
+Пиши категориями, без названий фирм, городов и моделей. Не длиннее 60 слов."""
+CARD_TITLE = "Справка о SEED:"
+
+# Справка о задаче (0.6) — НА ПРОВЕРКЕ: решения Andrew по английской цепочке, собранные в общие правила.
+# Ставится перед инструкцией; сама инструкция не меняется.
+MEMORY_CTX = """Справка о задаче (решения владельца продукта):
+— Нужен как можно более широкий набор реальных запросов по теме SEED. Вопросы и информационные запросы по теме — валид.
+— Гео — весь мир: город, район или страна в запросе — не повод для 0. Если место названо в самом SEED, запрос с другим местом — 0.
+— Близкое действие с тем же объектом — валид (ремонт, замена, обслуживание того же объекта; привезти — то же, что импортировать).
+— Другой объект или другое действие — 0, даже если слова SEED в запросе есть (финансирование вместо аренды; продажа транспорта или оборудования вместо услуги).
+— Если в SEED названа модель, запрос без модели — 0. Если в SEED есть слово о цене, запрос без слова о цене — 0.
+— Фирма вместе с объектом или услугой SEED — валид. Адрес сайта в запросе — валид; запрос-ссылка с http или www — 0."""
+
 
 def candidates(l25) -> dict:
     base = l25.SYSTEM_PROMPT_RU
     assert base.count(COND_OLD) == 1 and base.count(CARE_OLD) == 1
     cond = base.replace(COND_OLD, COND_NEW)
     # return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW)}                       (до 0.5)
-    return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW),
-            "obj+sep": base.replace(COND_OLD, COND_OBJ).replace(CARE_OLD, CARE_SEP)}
+    # return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW),
+    #         "obj+sep": base.replace(COND_OLD, COND_OBJ).replace(CARE_OLD, CARE_SEP)}                    (до 0.6)
+    obj = base.replace(COND_OLD, COND_OBJ).replace(CARE_OLD, CARE_SEP)
+    return {"cond": cond, "cond+care": cond.replace(CARE_OLD, CARE_NEW), "obj+sep": obj,
+            "mem+obj+sep": MEMORY_CTX + "\n\n" + obj}
 
 
 def _load(name: str, relpath: str):
@@ -146,7 +195,8 @@ def select(valid, seed: str, want: set, per_seed: int):
 
 
 def config_for(l25, model: str, lang: str, schema: bool, key: str, thinking: str = "low", name: str = ""):
-    pin, pout = l25.PRICES[model]
+    # pin, pout = l25.PRICES[model]                                                              (до 0.6)
+    pin, pout = PRICES_X[model] if model in PRICES_X else l25.PRICES[model]
     extra = EXTRA.get(name, {})
     if extra:
         cfg = config_for(l25, model, lang, schema, key, thinking)
@@ -160,6 +210,110 @@ def config_for(l25, model: str, lang: str, schema: bool, key: str, thinking: str
         region=l25.REGION_RU if lang == 'ru' else l25.REGION_EN,
         language=l25.LANGUAGE_RU if lang == 'ru' else l25.LANGUAGE_EN,
         max_retries=2, timeout=90)
+
+
+def call_openai(api_key: str, system_prompt: str, user_prompt: str, timeout: int, effort: str, model: str):
+    """Один запрос к OpenAI Chat Completions — та же форма, что в filters/l3_filter.py. Ключ — только в заголовке."""
+    import requests
+    payload = {"model": model, "stream": False, "max_completion_tokens": 8192, "reasoning_effort": effort,
+               "messages": [{"role": "system", "content": system_prompt}, {"role": "user", "content": user_prompt}]}
+    try:
+        r = requests.post(OPENAI_URL, headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
+                          json=payload, timeout=timeout)
+    except requests.exceptions.RequestException as e:
+        raise Exception(f"OpenAI network error: {type(e).__name__}")
+    if r.status_code != 200:
+        try:
+            err = (r.json().get("error") or {})
+            msg = str(err.get("message", ""))[:160]
+            if "sk-" in msg or "key" in msg.lower():
+                msg = "(текст скрыт)"
+            info = f"{err.get('type', '')} {err.get('code', '')}: {msg}"
+        except Exception:
+            info = "no json body"
+        raise Exception(f"OpenAI API error {r.status_code} {info}")
+    try:
+        data = r.json()
+        choice = data["choices"][0]
+        text = (choice["message"].get("content") or "").strip()
+        usage = data.get("usage", {}) or {}
+        think = int((usage.get("completion_tokens_details") or {}).get("reasoning_tokens") or 0)
+        comp = int(usage.get("completion_tokens") or 0)
+    except Exception as e:
+        raise Exception(f"OpenAI answer parse error: {type(e).__name__}")
+    if not text:
+        raise Exception(f"OpenAI empty text (finish_reason={choice.get('finish_reason')})")
+    return text, {"prompt_tokens": int(usage.get("prompt_tokens") or 0), "output_tokens": max(comp - think, 0),
+                  "thinking_tokens": think, "total_tokens": int(usage.get("total_tokens") or 0)}
+
+
+def run_keys(l25, keys, seed: str, cfg, note: str = "", provider: str = "gemini"):
+    """Прогон ключей сида пачками — как l25._run, но со справкой о сиде в сообщении и/или через OpenAI.
+
+    Справка (note) ставится сразу после строки SEED. Возвращает (вердикты по порядку, числа прогона)."""
+    from concurrent.futures import ThreadPoolExecutor
+    system = cfg.system_prompt or l25.SYSTEM_PROMPT
+    batches = [keys[i:i + cfg.batch_size] for i in range(0, len(keys), cfg.batch_size)]
+    anchor = f'SEED: "{seed}"'
+
+    def one(idx):
+        batch = batches[idx]
+        user = l25._build_user_prompt(cfg.region, cfg.language, seed, batch, prompt_lang=cfg.prompt_lang, format_line=True)
+        if note:
+            assert user.count(anchor) == 1
+            user = user.replace(anchor, anchor + "\n" + note)
+        last = ""
+        for attempt in range(cfg.max_retries + 1):
+            try:
+                t0 = time.time()
+                if provider == "openai":
+                    text, diag = call_openai(cfg.api_key, system, user, cfg.timeout, cfg.thinking_level, cfg.model)
+                else:
+                    text, diag = l25._call_gemini(cfg.api_key, system, user, cfg.timeout, cfg.thinking_level, model=cfg.model)
+                return l25._parse_labels(text, len(batch)), time.time() - t0, diag, ""
+            except Exception as e:
+                last = str(e)[:260]
+                if attempt < cfg.max_retries:
+                    time.sleep(2 ** attempt)
+        return [None] * len(batch), 0.0, {}, last
+
+    t_start = time.time()
+    with ThreadPoolExecutor(max_workers=max(1, min(cfg.max_parallel, len(batches)))) as ex:
+        res = list(ex.map(one, range(len(batches))))
+    wall = time.time() - t_start
+    labels, times, errors = [], [], []
+    tok = {"prompt_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
+    for lab, dt, diag, err in res:
+        labels.extend(lab)
+        for k in tok:
+            tok[k] += diag.get(k, 0)
+        if err:
+            errors.append(err)
+        else:
+            times.append(round(dt, 2))
+    cost = tok["prompt_tokens"] / 1e6 * cfg.price_in + (tok["output_tokens"] + tok["thinking_tokens"]) / 1e6 * cfg.price_out
+    return labels, {**tok, "cost_usd": round(cost, 6), "wall_time_sec": round(wall, 1), "batch_times": times,
+                    "batches": len(batches), "failed_batches": len(errors), "errors": sorted(set(errors))[:3]}
+
+
+def make_cards(l25, seeds, key: str):
+    """Справка о сиде от сильной модели — один вызов на сид. Возвращает ({сид: справка}, модель, расход токенов)."""
+    cards, used, tok = {}, None, {"prompt_tokens": 0, "output_tokens": 0, "thinking_tokens": 0}
+    for seed in seeds:
+        user = f'Регион поиска: {l25.REGION_RU}\nЯзык поиска: {l25.LANGUAGE_RU}\nSEED: "{seed}"'
+        for model in ([used] if used else CARD_MODELS):
+            try:
+                text, diag = l25._call_gemini(key, CARD_SYSTEM, user, 90, "medium", model=model)
+            except Exception as e:
+                print(f"справка о сиде: {model} — отказ ({str(e)[:120]})")
+                continue
+            used = model
+            for k in tok:
+                tok[k] += diag.get(k, 0)
+            lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:3]
+            cards[seed] = CARD_TITLE + "\n" + "\n".join(lines)
+            break
+    return cards, used, tok
 
 
 def pct(xs, p):
@@ -178,6 +332,7 @@ def main(argv=None) -> int:
     ap.add_argument('--only', default='', help='имена вариантов через запятую (по умолчанию все)')
     ap.add_argument('--dry', action='store_true', help='без сети: только состав выборки')
     ap.add_argument('--parallel', action='store_true', help='гнать выбранные варианты одновременно (каждый — в свои 4 потока)')
+    ap.add_argument('--workers', type=int, default=0, help='сколько вариантов идут одновременно при --parallel (0 — все сразу)')
     a = ap.parse_args(argv)
 
     l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
@@ -214,14 +369,24 @@ def main(argv=None) -> int:
     print("ключ Gemini: есть")
 
     runs = [r for r in RUNS if not a.only or r[0] in a.only.split(',')]
+    okey = os.environ.get('OPENAI_API_KEY', '').strip()
+    if any(r[1] == LUNA for r in runs):
+        print(f"ключ OpenAI: {'есть' if okey else 'в окружении нет — варианты Luna будут пропущены'}")
+    key_of = lambda model: okey if model == LUNA else key
+    prov_of = lambda model: "openai" if model == LUNA else "gemini"
     # проба: по одному короткому запросу на каждый вид запроса — чтобы не тратить весь прогон на отказ
     probe_seed = SEEDS[0]
     probe_keys = sample.get(probe_seed, [])[:3] or ["rtx 3060 price"]
     ok_shapes = {}
     for model, schema, thinking in sorted({(r[1], r[3], r[4]) for r in runs}):
-        cfg = config_for(l25, model, 'en', schema, key, thinking)
+        # cfg = config_for(l25, model, 'en', schema, key, thinking)                              (до 0.6)
+        cfg = config_for(l25, model, 'en', schema, key_of(model), thinking)
         cfg.max_retries = 0
-        labels, st = l25._run(probe_keys, probe_seed, cfg)
+        if model == LUNA:
+            labels, st = (run_keys(l25, probe_keys, probe_seed, cfg, provider="openai") if okey
+                          else ([None], {'failed_batches': 1, 'batch_times': [], 'errors': ['нет ключа OpenAI']}))
+        else:
+            labels, st = l25._run(probe_keys, probe_seed, cfg)
         good = st['failed_batches'] == 0 and all(x is not None for x in labels)
         if not good and schema and getattr(l25, 'SCHEMA_BOUNDS', None):
             l25.SCHEMA_BOUNDS = False                      # схема без границ длины массива
@@ -231,7 +396,13 @@ def main(argv=None) -> int:
         ok_shapes[(model, schema, thinking)] = good
         print(f"проба {model}{' схема' if schema else ''} {thinking}: {'ок' if good else 'отказ'} | {st['batch_times']} с | ошибки: {st['errors']}")
 
-    saved = {'build': L25_CMP_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'sample': sample, 'runs': {}}
+    cards = {}
+    if any(EXTRA.get(r[0], {}).get("card") for r in runs):
+        cards, card_model, ctok = make_cards(l25, list(sample), key)
+        print(f"справка о сиде: модель {card_model}, готово {len(cards)} из {len(sample)}, токены {ctok}")
+        for seed in sample:
+            print(f"#C {slug_of(seed)} {cards.get(seed, '(нет)').replace(chr(10), ' ¦ ')}")
+    saved = {'build': L25_CMP_EN_BUILD, 'filter': l25.L25_EN_BUILD, 'sample': sample, 'runs': {}, 'cards': cards}
 
     def do_run(run):
         """Один вариант на всей выборке. Возвращает (строки для экрана, запись для закрытого файла)."""
@@ -246,14 +417,26 @@ def main(argv=None) -> int:
         for seed, keys in sample.items():
             # labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))   (до 0.4)
             shuf = EXTRA.get(name, {}).get("shuffle")
-            if shuf:
-                order = shuffled_order(keys, seed, shuf)
-                got, st = l25._run([keys[i] for i in order], seed, config_for(l25, model, lang, schema, key, thinking, name))
-                labels = [None] * len(keys)
-                for j, i in enumerate(order):
-                    labels[i] = got[j]                       # вердикт возвращается на место ключа в алфавитном порядке
+            note = cards.get(seed, "") if EXTRA.get(name, {}).get("card") else ""
+            cfg = config_for(l25, model, lang, schema, key_of(model), thinking, name)
+            order = shuffled_order(keys, seed, shuf) if shuf else list(range(len(keys)))
+            send = [keys[i] for i in order]
+            if note or model == LUNA:                        # 0.6: справка о сиде в сообщении и/или OpenAI
+                got, st = run_keys(l25, send, seed, cfg, note=note, provider=prov_of(model))
             else:
-                labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))
+                got, st = l25._run(send, seed, cfg)
+            labels = [None] * len(keys)
+            for j, i in enumerate(order):
+                labels[i] = got[j]                           # вердикт возвращается на место ключа в алфавитном порядке
+            # до 0.6:
+            # if shuf:
+            #     order = shuffled_order(keys, seed, shuf)
+            #     got, st = l25._run([keys[i] for i in order], seed, config_for(l25, model, lang, schema, key, thinking, name))
+            #     labels = [None] * len(keys)
+            #     for j, i in enumerate(order):
+            #         labels[i] = got[j]
+            # else:
+            #     labels, st = l25._run(keys, seed, config_for(l25, model, lang, schema, key, thinking, name))
             line = ''.join('e' if x is None else str(x) for x in labels)
             per_seed[seed] = line
             slug = slug_of(seed)
@@ -281,7 +464,7 @@ def main(argv=None) -> int:
     if a.parallel and len(runs) > 1:
         from concurrent.futures import ThreadPoolExecutor
         print(f"варианты идут одновременно: {', '.join(r[0] for r in runs)}")
-        with ThreadPoolExecutor(max_workers=len(runs)) as ex:
+        with ThreadPoolExecutor(max_workers=(a.workers or len(runs))) as ex:
             done = list(ex.map(do_run, runs))
     else:
         done = [do_run(r) for r in runs]

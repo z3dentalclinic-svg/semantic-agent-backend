@@ -3,7 +3,7 @@
 # инструкции против английского перевода, ответ строкой против ответа по схеме (parser/l25_cmp_en.py).
 # ПЛАТНЫЕ вызовы Gemini (выборка ~750 принятых ключей на вариант). Ничего не удаляет и не меняет: читает готовые
 # результаты цепочки из /opt/fgs/prefilter_en/out, сервис fgs-backend не трогает и не перезапускает.
-# Ключ Gemini процесс получает из настроек сервиса (EnvironmentFile); на экран он не выводится.
+# Ключи Gemini и OpenAI процесс получает из настроек сервиса (EnvironmentFile); на экран они не выводятся.
 # На экран — только числа, отпечатки и строки вердиктов (ключи не печатаются).
 # Запуск: Actions → «Server task» → ветка en-prefilter → ops/l25_en_cmp.sh
 set -uo pipefail
@@ -18,8 +18,11 @@ SVC_PY=/opt/fgs/venv/bin/python
 # PARALLEL=0
 # ONLY="G1,G2,G3"                       # пятая проверка 20.12.2026: перемешивание на 3.5 (два разных) и на 3.1
 # ONLY="G4"                             # шестая проверка 20.12.2026: 3.1 со вторым перемешиванием
-ONLY="H1,H2,H3,H4,H5"                   # имена вариантов через запятую (A…G4, H1,H2,H3,H4,H5); пусто — все
+# ONLY="H1,H2,H3,H4,H5"                 # седьмая проверка 20.12.2026: редакция после консилиума
+# восьмая проверка 21.12.2026: справка о сиде (K), справка о задаче (M), GPT-6 Luna low/medium на трёх инструкциях (Lu)
+ONLY="K1,K2,K3,K4,M1,M2,M3,M4,Lu1,Lu2,Lu3,Lu4,Lu5,Lu6"   # имена вариантов через запятую; пусто — все
 PARALLEL=1                              # 1 — выбранные варианты идут одновременно
+WORKERS=5                               # сколько вариантов одновременно (0 — все сразу)
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
@@ -37,10 +40,16 @@ for F in /opt/fgs/.env /opt/fgs/server.env; do
 done
 echo "ключ Gemini в настройках сервиса: $HAS"
 [ "$HAS" = "есть" ] || { echo "останов"; exit 1; }
+HASO=нет
+for F in /opt/fgs/.env /opt/fgs/server.env; do
+  if [ -r "$F" ] && grep -qE '^OPENAI_API_KEY=' "$F"; then HASO=есть; fi
+done
+echo "ключ OpenAI в настройках сервиса: $HASO (нужен только вариантам Luna; на экран не выводится)"
 
 ARGS="--out-base $BASE/out --want ops/l25_en_want.json --per-seed 25 --save $BASE/out/l25cmp"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
 [ "$PARALLEL" = "1" ] && ARGS="$ARGS --parallel"
+[ "${WORKERS:-0}" != "0" ] && ARGS="$ARGS --workers $WORKERS"
 # shellcheck disable=SC2086
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
