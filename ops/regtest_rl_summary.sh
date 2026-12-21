@@ -3,7 +3,7 @@
 # судьба ключей с меткой С5. Числа — открыто; ключи с меткой С5 и их причины — зашифрованы.
 # Запуск: Actions → Server task → ops/regtest_reason.sh (на VPS от root). Только чтение.
 set -euo pipefail
-TAG="rl3"
+TAG="rl12"
 D=/var/data/regtest
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
