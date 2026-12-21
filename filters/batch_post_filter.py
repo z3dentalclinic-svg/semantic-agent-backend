@@ -961,6 +961,28 @@ class BatchPostFilter:
 
         return own_geo
 
+    # П19 (21.12): общее название района, которого нет среди городов общей гео-базы
+    def _p19_generic_not_city(self, item: str, item_normalized: str) -> bool:
+        """П19: item — общее название района (районы с ним в 3+ городах или 2+ странах), и ни item, ни его
+        начальная форма не город от 1000 жителей в общей гео-базе. Такое название попадает в базу городов
+        батч-фильтра только из старой базы (geonamescache), где лежат и районы городов (PPLX): «старый город» —
+        русское имя района Ciutat Vella в Барселоне (ES), «сохо» — Сохо в Лондоне (а в Астане это ЖК). Резать
+        такое название как чужой город нельзя. Настоящий город-тёзка («центральный» — посёлок в RU) режется,
+        как раньше (П4). Без общей гео-базы (GEOBASE_OFF=1) правило не работает. Откат: P19_OFF=1."""
+        if os.environ.get("P19_OFF", "").strip() == "1" or _gd_districts is None:
+            return False
+        best = getattr(self, "_gb_best", None)
+        if not best:
+            return False
+        try:
+            names = {n for n in (item, item_normalized, (item or '').replace('ё', 'е'),
+                                 (item_normalized or '').replace('ё', 'е')) if n}
+            if any(n in best for n in names):
+                return False
+            return any(_gd_districts.is_generic(n) for n in names)
+        except Exception:  # noqa: BLE001
+            return False
+
     # def filter_batch(self, keywords: List[str], seed: str, country: str,
     #                  language: str = 'ru') -> Dict:   # до П9 19.12
     # П4 (20.12): общее название района рядом со словом «район/округ/микрорайон»
@@ -1731,6 +1753,11 @@ class BatchPostFilter:
                 is_real_city = self._is_real_city_not_brand(item, found_country)
                 
                 if is_real_city:
+                    # П19 (21.12, Andrew: «решить проблему со старым городом»): общее название района без города
+                    # в общей гео-базе — не чужой город. Не режем, решает L3 (метка С5: VALID не выше GREY), как в П4.
+                    if self._p19_generic_not_city(item, item_normalized):
+                        _p['c5_intl'] = True
+                        continue
                     reason = f"Слово '{item}' — это город в {found_country.upper()}, а мы парсим {country.upper()}"
                     self._geo_hit_cache.add(item)  # следующие ключи батча сразу увидят этот город
                     _p['search'] = time.perf_counter() - _t2
