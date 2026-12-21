@@ -22,7 +22,8 @@ import argparse
 import importlib.util
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-L25_RUN_EN_BUILD = "l25_run_en_0.1"
+# L25_RUN_EN_BUILD = "l25_run_en_0.1"
+L25_RUN_EN_BUILD = "l25_run_en_0.2"    # + --fixed-cards: готовые справки со стенда вместо вызова сильной модели (контрольный прогон)
 
 
 def _load(name, rel):
@@ -47,6 +48,7 @@ def main(argv=None) -> int:
     ap.add_argument('--scores', required=True, help='файл оценок парсинга по отпечаткам ключей')
     ap.add_argument('--save', default=None)
     ap.add_argument('--dry', action='store_true', help='без сети: только состав')
+    ap.add_argument('--fixed-cards', default=None, help='имя набора готовых справок со стенда (parser/l25_cmp_en.py, FIXED_CARDS)')
     a = ap.parse_args(argv)
 
     l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
@@ -84,7 +86,13 @@ def main(argv=None) -> int:
         return 1
 
     t0 = time.time()
-    cards = l25.make_seed_cards(list(work))               # сразу на все сиды, параллельно
+    if a.fixed_cards:                                     # контрольный прогон: те же справки, что были на стенде
+        stand = _load('l25_cmp_en_for_run', os.path.join('parser', 'l25_cmp_en.py'))
+        fixed = stand.FIXED_CARDS[a.fixed_cards]
+        cards = {seed: {'seed': seed, 'ok': True, 'text': fixed[slug], 'model': f'готовая ({a.fixed_cards})', 'sec': 0.0,
+                        'cost_usd': 0.0, 'error': ''} for seed, (slug, _k, _p) in work.items()}
+    else:
+        cards = l25.make_seed_cards(list(work))           # сразу на все сиды, параллельно
     print(f"справки: {sum(1 for c in cards.values() if c['ok'])} из {len(cards)} за {time.time() - t0:.1f} с "
           f"(по сидам: {[c['sec'] for c in cards.values()]} с), расход ${sum(c['cost_usd'] for c in cards.values()):.4f}")
 
