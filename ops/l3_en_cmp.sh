@@ -27,13 +27,17 @@ GROUP=""
 # восьмой запуск 21.12.2026: вторая редакция правил на остальных моделях (честное сравнение точности на точной инструкции)
 # ONLY="sol:high,astra:medium,terra:medium,luna:none,luna:medium,opus:low,sonnet:high,haiku:high,neon:low,g36:high,fl35:high,hydro:low,g38:medium,dsflash:high"
 # девятый запуск 21.12.2026: повтор лучших на второй редакции правил (насколько результат устойчив)
-ONLY="hydro:low,g38:medium,terra:medium,luna:low,luna:high,opus:low"
+# ONLY="hydro:low,g38:medium,terra:medium,luna:low,luna:high,opus:low"
+# десятый запуск 21.12.2026: реальная скорость на 1 200 ключах (60 пачек одновременно, 64 потока) — три модели
+ONLY="luna:low,terra:medium,hydro:low"
+WANT="ops/l3_en_want_speed.json"        # набор ключей; по умолчанию размеченный датасет ops/l3_en_want.json
 # PROMPT="card,cardq,rules,l25"          # варианты инструкции через запятую; old — старая
 # седьмой запуск 21.12.2026: вторая редакция правил на Luna
 # PROMPT="rules2,rules2nc"
 PROMPT="rules2"
 MAXSEC=420                              # после этого времени новые варианты не запускаются
-THREADS=32                              # потоков на вариант (пачек 28 — все идут одновременно)
+# THREADS=32                            # потоков на вариант (пачек 28 — все идут одновременно)
+THREADS=64
 # BUDGET="1.00"                         # потолок расхода на запуск, $
 # CAP="0.50"                            # потолок ожидаемой цены одного варианта, $
 # BUDGET="4.00"
@@ -42,8 +46,10 @@ THREADS=32                              # потоков на вариант (п
 # CAP="1.20"
 # BUDGET="2.20"
 # CAP="0.60"
-BUDGET="0.60"
-CAP="0.30"
+# BUDGET="0.60"
+# CAP="0.30"
+BUDGET="0.50"
+CAP="0.40"
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
@@ -54,7 +60,7 @@ sudo -u fgs -H git -C "$BASE/src" fetch --quiet --depth 1 origin "$BRANCH" || { 
 sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
 echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=iso -1)"
 
-ARGS="--out-base $BASE/out --want ops/l3_en_want.json --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp --max-seconds ${MAXSEC:-420} --prompt ${PROMPT:-old}"
+ARGS="--out-base $BASE/out --want ${WANT:-ops/l3_en_want.json} --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp --max-seconds ${MAXSEC:-420} --prompt ${PROMPT:-old}"
 [ -n "$GROUP" ] && ARGS="$ARGS --group $GROUP"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
 # shellcheck disable=SC2086
