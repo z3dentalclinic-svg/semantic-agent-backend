@@ -28,7 +28,7 @@ for fn in sorted(os.listdir(os.path.join(R, TAG))):
             for k, s in src.items():
                 if WORD in k.lower():
                     for x in (s or ["?"]): c[x] += 1
-            line += f" | сырьё {RAW}: источники ключей со «{WORD}» {dict(c)}; всего по источникам " + str(dict(collections.Counter(x for s in src.values() for x in (s or ['?'])))))
+            line += f" | сырьё {RAW}: источники ключей со «{WORD}» {dict(c)}; всего по источникам " + str(dict(collections.Counter(x for s in src.values() for x in (s or ['?']))))
         else:
             line += f" | сырьё {RAW}: поля верхнего уровня {list(raw.keys())[:15]}"
     print(line)
