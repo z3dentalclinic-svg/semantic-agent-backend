@@ -196,14 +196,16 @@ def main() -> int:
         check('порядок отправки = порядок стенда', L._shuffled_order(kk, seed) == H.shuffled_order(kk, seed, 1))
     except FileNotFoundError:
         pass
+    # до 0.4 проверялась одна добавленная строка («Не сужай SEED…»); с 0.4 строк две
     new_lines = [x for x in L.CARD_SYSTEM_RU.splitlines() if x not in L.CARD_SYSTEM_RU_V2.splitlines()]
-    check('запрос справки 0.3 = прежний + одна строка «Не сужай SEED…»', new_lines == [L.CARD_NO_NARROW_LINE]
-          and len(L.CARD_SYSTEM_RU.splitlines()) == len(L.CARD_SYSTEM_RU_V2.splitlines()) + 1
-          and L.CARD_SYSTEM_RU.replace(L.CARD_NO_NARROW_LINE + '\n', '') == L.CARD_SYSTEM_RU_V2)
+    check('запрос справки 0.4 = прежний + две строки', new_lines == [L.CARD_NO_NARROW_LINE, L.CARD_QUALIFIER_LINE]
+          and len(L.CARD_SYSTEM_RU.splitlines()) == len(L.CARD_SYSTEM_RU_V2.splitlines()) + 2
+          and L.CARD_SYSTEM_RU.replace(L.CARD_NO_NARROW_LINE + '\n', '').replace(L.CARD_QUALIFIER_LINE + '\n', '') == L.CARD_SYSTEM_RU_V2)
+    check('текст 0.3 сохранён для отката', L.CARD_SYSTEM_RU.replace(L.CARD_QUALIFIER_LINE + '\n', '') == L.CARD_SYSTEM_RU_V3)
     got = {}
     L._call_gemini = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_gemini(api_key, system_prompt, *a, **k))
     L.make_seed_card('seed a')
-    check('справка пишется по запросу 0.3', got.get('sys') == L.CARD_SYSTEM_RU)
+    check('справка пишется по текущему запросу', got.get('sys') == L.CARD_SYSTEM_RU)
     L.make_seed_card('seed a', system_prompt=L.CARD_SYSTEM_RU_V2)
     check('запрос справки можно подменить (для сверок)', got.get('sys') == L.CARD_SYSTEM_RU_V2)
     check('прежняя функция 0.1 на месте', callable(getattr(L, 'apply_l2_5_filter_en_v01', None)))

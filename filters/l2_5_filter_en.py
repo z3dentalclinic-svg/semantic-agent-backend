@@ -33,6 +33,7 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
 ────────────────────────────────────────────────────────────────────────────────────────────────────────
 Версия l25_en_0.2 (21.12.2026) — схема, выбранная Andrew по итогам сверок 20–21.12.2026.
 Версия l25_en_0.3 (21.12.2026) — в запрос справки добавлена строка «Не сужай SEED…» (см. CARD_NO_NARROW_LINE).
+Версия l25_en_0.4 (21.12.2026) — в запрос справки добавлена строка про уточнение SEED (см. CARD_QUALIFIER_LINE).
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -69,7 +70,8 @@ logger = logging.getLogger(__name__)
 
 # L25_EN_BUILD = "l25_en_0.1"    # заготовка для сверки моделей: Gemini, вердикт 1/0
 # L25_EN_BUILD = "l25_en_0.2"    # Luna, один прогон, справка о сиде, оценка парсинга, три корзины
-L25_EN_BUILD = "l25_en_0.3"      # в запрос справки добавлена строка «Не сужай SEED…» (Andrew, 21.12.2026)
+# L25_EN_BUILD = "l25_en_0.3"    # в запрос справки добавлена строка «Не сужай SEED…» (Andrew, 21.12.2026)
+L25_EN_BUILD = "l25_en_0.4"      # в запрос справки добавлена строка про уточнение SEED (Andrew, 21.12.2026: «да считаем не валидом»)
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -481,7 +483,16 @@ CARD_NO_NARROW_LINE = "— Не сужай SEED: если вид или тип �
 _CARD_AFTER = "— Версии и варианты той же модели — то же самое.\n"
 assert CARD_SYSTEM_RU_V2.count(_CARD_AFTER) == 1
 # CARD_SYSTEM_RU = CARD_SYSTEM_RU_V2                    # до 0.3
-CARD_SYSTEM_RU = CARD_SYSTEM_RU_V2.replace(_CARD_AFTER, _CARD_AFTER + CARD_NO_NARROW_LINE + "\n")
+# CARD_SYSTEM_RU = CARD_SYSTEM_RU_V2.replace(_CARD_AFTER, _CARD_AFTER + CARD_NO_NARROW_LINE + "\n")     # 0.3
+CARD_SYSTEM_RU_V3 = CARD_SYSTEM_RU_V2.replace(_CARD_AFTER, _CARD_AFTER + CARD_NO_NARROW_LINE + "\n")    # текст 0.3 (откат)
+
+# 0.4. Строка про уточнение SEED. Причина: ключи без уточняющего слова сида («tyre fitting dublin» при сиде
+# «mobile tyre fitting near me», «car hire dublin» при сиде «car hire no deposit») попадали то в валид, то в спорные —
+# как повезёт со справкой. Решение Andrew 21.12.2026: такие ключи — не валид (как ключи без цены при «rtx 3060 price»).
+CARD_QUALIFIER_LINE = "— Если в SEED есть уточнение (условие, способ, признак), запрос без него — другое."
+_CARD_AFTER2 = "слова SEED в запросе есть, но ищет он не это.\n"
+assert CARD_SYSTEM_RU_V3.count(_CARD_AFTER2) == 1
+CARD_SYSTEM_RU = CARD_SYSTEM_RU_V3.replace(_CARD_AFTER2, _CARD_AFTER2 + CARD_QUALIFIER_LINE + "\n")
 
 
 
