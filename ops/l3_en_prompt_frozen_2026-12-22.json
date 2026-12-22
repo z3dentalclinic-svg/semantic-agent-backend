@@ -3,14 +3,18 @@
  "saved": "2026-12-22",
  "status": "пробная: в фильтр filters/l3_filter_en.py ещё не собрана, текст Andrew окончательно не утверждал",
  "measured": {
-  "dataset": "383 размеченных спорных ключа по 13 сидам (21.12.2026)",
+  "dataset": "383 размеченных спорных ключа по 13 сидам (21.12.2026); справки о сидах прежнего автора (Gemini 3.8 Flash)",
   "accuracy_pct": {
    "gemini-4-hydrogen low": 98.2,
    "claude-opus-5-6 low": 97.7,
    "gpt-6.1-terra medium": 96.6,
    "gpt-6-luna low": 93.7
   },
-  "known_gap": "удаляет ключи без слова-уточнения с тем же намерением: «car hire no credit card» при сиде «car hire no deposit», «emergency tyre fitting near me» при сиде «mobile tyre fitting near me»"
+  "known_gap": "удаляет ключи без слова-уточнения с тем же намерением: «car hire no credit card» при сиде «car hire no deposit», «emergency tyre fitting near me» при сиде «mobile tyre fitting near me»",
+  "accuracy_pct_astra_cards": {
+   "gemini-4-hydrogen low": 96.9,
+   "note": "те же ключи, справки нынешнего автора gpt-6.3-astra (22.12.2026): 4 из 6 новых ошибок — лишние слова в строке уточнений (from, worth)"
+  }
  },
  "system": [
   "Очисти список запросов от брака парсинга.",
