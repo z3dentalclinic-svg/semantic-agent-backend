@@ -49,8 +49,10 @@ _l2 = R0._load('l2_filter_en', os.path.join('filters', 'l2_filter_en.py'))
 # L2_RUN_EN_BUILD = "l2_run_en_0.4"   # буквы решений h (другое слово после предмета) и y (нет уточнителя сида, мусор) — l15_en_0.4
 # L2_RUN_EN_BUILD = "l2_run_en_0.5"   # l15_en_0.6: уточнения сида из справки (--seed-quals), буква d (нет уточнения и близкого условия),
 #                                     строки #Q (--cond-diag); исправлено: ключи с буквами h и y в файле итога писались спорными, а не мусором
-L2_RUN_EN_BUILD = "l2_run_en_0.6"   # l15_en_0.7 + l2_en_0.5: ключ без уточнения и без близкого условия режет L2 (буква d), если хвост не частый;
+# L2_RUN_EN_BUILD = "l2_run_en_0.6"   # l15_en_0.7 + l2_en_0.5: ключ без уточнения и без близкого условия режет L2 (буква d), если хвост не частый;
 #                                     в строках #Q — седьмое поле: что решил L2 по такому ключу (kept_frequent, cut_places_only, cut_not_raised)
+L2_RUN_EN_BUILD = "l2_run_en_0.7"   # l15_en_0.9: L1.5 получает журнал запросов парсера (какой наш запрос вернул какой ключ); строки #G —
+#                                     данные парсинга по условиям, близким к уточнению (фраза — отпечатком)
 
 # буква решения по ключу (для --codes)
 # L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm', '-other_place': 'q', '-other_head': 'h', '-no_qualifier': 'y'}   (до 0.5)
@@ -67,7 +69,8 @@ def salt_of(keys) -> str:
 
 
 # def chain(seed: str, ev: dict, forms, quals, geo, sim=None):                              (до 0.5)
-def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None):
+# def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None):               (до 0.7)
+def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None, query_log=None):
     """Цепочка L0 → L1.5 → L2 по ключам после пре-фильтра. Возвращает (буква решения по ключу, сводка, записи)."""
     t1 = time.time()
     flt = R0.L0FilterEN(seed, forms=forms, geo=geo, qualifiers=quals)
@@ -81,8 +84,10 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None):
     n0 = {'VALID': len(result['keywords']), 'GREY': len(result['keywords_grey']), 'TRASH': len(result['anchors'])}
 
     # result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim)   (до 0.5)
+    # result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim,
+    #                                    seed_qualifiers=seed_quals)                             (до 0.7)
     result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim,
-                                       seed_qualifiers=seed_quals)
+                                       seed_qualifiers=seed_quals, query_log=query_log)
     t3 = time.time()
     st15 = dict(result.get('_l1_5_en_stats') or {})
     sig15 = collections.Counter()
@@ -128,8 +133,15 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None):
             'final': final, 'seconds': {'l0': round(t2 - t1, 1), 'l15': round(t3 - t2, 1), 'l2': round(t4 - t3, 1)}}
     part['l15']['seed_qualifiers'] = st15.get('seed_qualifiers') or []
     part['l15']['condition'] = dict(collections.Counter(z for z, _, _ in cond.values()))
+    part['l15']['condition_same'] = st15.get('condition_same')                 # l15_en_0.9
+    part['l15']['condition_same_unconfirmed'] = st15.get('condition_same_unconfirmed')
+    part['l15']['replacements_count'] = {q: len(v) for q, v in (result.get('seed_qualifier_replacements') or {}).items()}
+    part['l15']['stats'].pop('condition_evidence', None)                       # фразы из ключей в сводку не идут — они в строках #G отпечатками
     # return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec}                       (до 0.5)
-    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond}
+    # return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond}          (до 0.7)
+    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond,
+                        'evidence': (result.get('_l1_5_en_stats') or {}).get('condition_evidence') or [],
+                        'replacements': result.get('seed_qualifier_replacements') or {}}
 
 
 def main(argv=None) -> int:
@@ -166,7 +178,9 @@ def main(argv=None) -> int:
         table = json.load(open(a.seed_quals if os.path.isabs(a.seed_quals) else os.path.join(ROOT, a.seed_quals), encoding='utf-8'))
         seed_quals = (table.get('seeds') or table).get(a.seed) or None
     # code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo)                                (до 0.5)
-    code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo, seed_quals=seed_quals)
+    # code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo, seed_quals=seed_quals)          (до 0.7)
+    qlog = (lambda: ((k, [q for q, _cp in x.get('queries') or []]) for k, x in records.items())) if seed_quals else None
+    code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo, seed_quals=seed_quals, query_log=qlog)
     res0, why15, l2rec, cond = rec['res0'], rec['why15'], rec['l2rec'], rec['cond']
     keys = sorted(ev)
     line = ''.join(code[k] for k in keys)
@@ -210,6 +224,12 @@ def main(argv=None) -> int:
                 h = hashlib.sha256(f"l15q|{a.seed}|{k}".encode('utf-8')).hexdigest()[:12]
                 # print(f"#Q {slug} {h} {cond[k][0]} {cond[k][1]:.3f} {cond[k][2].replace(' ', '_')} {code[k]}")   (до 0.6)
                 print(f"#Q {slug} {h} {cond[k][0]} {cond[k][1]:.3f} {cond[k][2].replace(' ', '_')} {code[k]} {(l2rec.get(k) or {}).get('condition') or '-'}")
+        for e in rec['evidence']:                          # l15_en_0.9: данные парсинга по условию (фраза — отпечатком)
+            hp = hashlib.sha256(f"l15g|{a.seed}|{e['qualifier']}|{e['phrase']}".encode('utf-8')).hexdigest()[:12]
+            print(f"#G {slug} {e['qualifier'].replace(' ', '_')} {hp} share={e['share']} queries={e['queries']} drop={e['drop_queries']} "
+                  f"raw_keys={e['raw_keys']} kw={e['kw']} kn={e['kn']} addition={int(e['addition'])} confirmed={int(e['confirmed'])}")
+        for q, v in rec['replacements'].items():
+            print(f"#N {slug} {q.replace(' ', '_')} " + ' '.join(hashlib.sha256(f'l15n|{a.seed}|{q}|{x}'.encode('utf-8')).hexdigest()[:12] for x in v))
     return 0
 
 

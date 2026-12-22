@@ -431,6 +431,67 @@ def main() -> int:
             or out6['_l1_5_en_stats']['seed_qualifiers'] != ['no deposit'] or out6['_l1_5_en_stats']['condition_far'] != 1:
         bad.append(f"  основная функция с уточнениями: {out6['keywords_grey']} {out6['_l1_5_trace']} {zones6} {out6['_l1_5_en_stats']}")
     l15.COND_DEFER_FAR = defer0
+    # ── l15_en_0.9: пометку «то же условие» подтверждают данные парсинга (что Google ставит на место уточнения) ──
+    seedc = 'car hire no deposit'
+    f9 = l0.L0FilterEN(seedc, geo=GEO, qualifiers=QUAL)
+    flt9 = l15.L15FilterEN(f9, sim, seed_qualifiers=['no deposit'])
+    with9 = ['car hire no deposit dublin', 'car hire no deposit 7 seater', 'car hire no deposit 7 seater cork',
+             'car hire no deposit 7 seater kerry', 'car hire no deposit no credit card']
+    without9 = ['car hire no credit card dublin', 'car hire without a credit card', '7 seater car hire dublin', 'car hire dublin']
+    good_log = lambda: iter([
+        ('car hire no credit card dublin', [f'car hire no deposit q{i}' for i in range(30)] + ['car hire no deposit c', 'car hir e no deposit']),
+        ('car hire dublin', [f'car hire no deposit p{i}' for i in range(5)]),
+        ('7 seater car hire dublin', ['car hire no deposit 7', 'car hire no deposit z']),
+        ('bike hire no credit card', ['car hire no deposit b'])])                       # нет ядра сида — в счёт не идёт
+    weak_log = lambda: iter([
+        ('car hire no credit card dublin', ['car hire no deposit c', 'car hire no deposit n', 'car hir e no deposit', 'car h1re no deposit x']),
+        ('car hire dublin', [f'car hire no deposit p{i}' for i in range(40)])])
+    ev9 = flt9.condition_evidence({'no deposit': {('no', 'credit', 'card'), ('no', 'credit'), ('7', 'seat')}}, with9, without9, good_log)
+    n += 1
+    e1, e2 = ev9[('no deposit', ('no', 'credit', 'card'))], ev9[('no deposit', ('7', 'seat'))]
+    if (e1['queries'], e1['drop_queries'], e1['kw'], e1['kn'], e1['addition'], e1['confirmed']) != (30, 38, 1, 2, False, True) \
+            or (e2['kw'], e2['kn'], e2['addition'], e2['confirmed']) != (3, 1, True, False) or e2['queries'] != 1:
+        bad.append(f"  данные парсинга по условиям: {e1} | {e2}")
+    n += 1
+    if l15.cond_norm('without a credit cards'.split()) != ('no', 'credit', 'card') or l15.cond_norm(['ladies']) != ('lady',) \
+            or l15._cond_find(l15._cond_segments('car hire no deposit no credit card'.split(), ['car', 'hir', 'no', 'deposit']), ('no', 'credit', 'card')) != ['no', 'credit', 'card']:
+        bad.append("  фраза-условие приводится к общему виду неверно")
+
+    def run9(log, confirm=True):
+        res = {'keywords': list(with9), 'keywords_grey': ['car hire no credit card dublin', 'cheap car hire kildare', '7 seater car hire kildare']}
+        l15.COND_CONFIRM = confirm
+        try:
+            out = l15.apply_l1_5_filter_en(res, seedc, geo=GEO, qualifiers=QUAL, sim=sim, seed_qualifiers=['no deposit'], query_log=log)
+        finally:
+            l15.COND_CONFIRM = True
+        z = {d['keyword']: d['diag'].get('condition_zone') for d in out['_l1_5_diag']}
+        return z, out.get('seed_qualifier_replacements'), out['_l1_5_en_stats'], out['keywords_grey']
+    n += 4
+    z, rp, st9, g9 = run9(good_log)                        # Google подтверждает — пометка остаётся, замена названа целиком
+    if z['car hire no credit card dublin'] != 'same' or rp != {'no deposit': ['no credit card']} or st9['condition_same'] != 1 \
+            or st9['condition_same_unconfirmed'] != 0 or z['cheap car hire kildare'] != 'near' or g9 != ['car hire no credit card dublin', 'cheap car hire kildare']:
+        bad.append(f"  условие подтверждено данными парсинга: {z} {rp} {st9}")
+    z, rp, st9, g9 = run9(weak_log)                        # только подсказанные и сломанные запросы — пометка снимается (спорный)
+    if z['car hire no credit card dublin'] != 'near' or rp != {} or st9['condition_same'] != 0 or st9['condition_same_unconfirmed'] != 1 \
+            or g9 != ['car hire no credit card dublin', 'cheap car hire kildare']:
+        bad.append(f"  условие не подтверждено данными парсинга: {z} {rp} {st9}")
+    z, rp, st9, g9 = run9(None)                            # журнала запросов нет — как 0.8: решает одна близость
+    if z['car hire no credit card dublin'] != 'same' or rp is not None or 'condition_same' in st9:
+        bad.append(f"  без журнала запросов поведение изменилось: {z} {rp} {st9}")
+    z, rp, st9, g9 = run9(weak_log, confirm=False)         # откат к 0.8 (COND_CONFIRM = False)
+    if z['car hire no credit card dublin'] != 'same' or rp is not None:
+        bad.append(f"  откат к 0.8: {z} {rp}")
+    # противоположное условие: «men's» близко к «women's» по векторам (0,669), но Google его на это место почти не ставит
+    seedw = "best women's running shoes"
+    resw = {'keywords': ["best women's running shoes ireland"], 'keywords_grey': ['best ladies running shoes', "best men's running shoes"]}
+    logw = lambda: iter([('best ladies running shoes', [f"best women's running shoes q{i}" for i in range(40)]),
+                         ("best men's running shoes", ["best women's running shoes q1"]),
+                         ('best running shoes ireland', [f"best women's running shoes p{i}" for i in range(20)])])
+    outw = l15.apply_l1_5_filter_en(resw, seedw, geo=GEO, qualifiers=QUAL, sim=sim, seed_qualifiers=['women s', 'running'], query_log=logw)
+    zw = {d['keyword']: d['diag'].get('condition_zone') for d in outw['_l1_5_diag']}
+    n += 1
+    if zw != {'best ladies running shoes': 'same', "best men's running shoes": 'near'} or outw.get('seed_qualifier_replacements') != {'women s': ['ladies']}:
+        bad.append(f"  противоположное условие: {zw} {outw.get('seed_qualifier_replacements')} {outw['_l1_5_en_stats'].get('condition_evidence')}")
     # l15_en_0.8: как фильтр работает по умолчанию — пометка far выключена, ключ без условия L1.5 режет сам (решения 0.6)
     n += 1
     res8 = {'keywords': ['car hire no deposit dublin'], 'keywords_grey': ['car hire no credit card dublin', '7 seater car hire kildare', 'cheap car hire kildare']}

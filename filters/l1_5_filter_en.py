@@ -39,6 +39,8 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
                                                                       фильтры не штрафуют ключ за отсутствие слова;
           середина («car hire with debit card», «cheap car hire»)   → GREY, как раньше.
       Уточнения из меток парсера (price, cost) правило не трогает — по ним работает правило версии 0.4.
+      С 0.9 пометку «то же условие» одной близости мало (men's близко к women's): её подтверждают данные парсинга —
+      см. COND_CONFIRM и L15FilterEN.condition_evidence.
       См. T_COND_TRASH, T_COND_SAME и L15FilterEN._condition.
 
 Якоря сида
@@ -73,6 +75,7 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
     result["_l1_5_diag"]    += запись на каждый разобранный ключ (для проверки)
 Если модель векторов недоступна, фильтр ничего не режет (без неё близкие слова не узнать).
 """
+import collections
 import functools
 import gzip
 import json
@@ -99,7 +102,8 @@ logger = logging.getLogger(__name__)
 # L15_EN_BUILD = "l15_en_0.5"   # 20.12.2026: правило «другое слово после предмета» выключено (ценные ключи по шинам)
 # L15_EN_BUILD = "l15_en_0.6"   # 22.12.2026: уточнение сида из справки — ключ без него и без близкого условия шёл в мусор сразу: срезан «emergency tyre fitting near me»
 # L15_EN_BUILD = "l15_en_0.7"   # 22.12.2026: ключ без уточнения и без близкого условия L1.5 только помечал (far); резал его L2, если хвост не частый
-L15_EN_BUILD = "l15_en_0.8"     # 22.12.2026, вечер: пометка far выключена (COND_DEFER_FAR = False) — решения как в 0.6; код 0.7 оставлен под переключателем
+# L15_EN_BUILD = "l15_en_0.8"   # 22.12.2026, вечер: пометка far выключена (COND_DEFER_FAR = False) — решения как в 0.6; код 0.7 оставлен под переключателем
+L15_EN_BUILD = "l15_en_0.9"     # 22.12.2026, ночь: пометку «то же условие» (same) подтверждают данные парсинга — что сам Google ставит на место уточнения
 
 T_OBJECT = 0.60          # близость слова ключа к предмету сида
 T_ACTION = 0.55          # близость слова ключа к действию сида
@@ -192,6 +196,66 @@ COND_NGRAM = 3           # куски ключа: от одного до трё�
 # раза). Выигрыша нет, платные фильтры проверяют лишнее. По плану, одобренному Andrew («окей, давай пробовать»):
 # «если не получилось — пункт 2 откатываю». Включить снова: COND_DEFER_FAR = True.
 COND_DEFER_FAR = False
+# ── l15_en_0.9 (Andrew 22.12.2026: «твою идею и эту можно совместить, доработать»; на связку — «да, давай») ──
+# Пометка «то же условие» (same) до 0.9 ставилась по одной близости векторов, а модель векторов не отличает то же
+# условие от противоположного: «men's» к «women's» 0,67. Теперь условие считается заменой уточнения, только если
+# сходятся три сигнала — все три бесплатные, без моделей и без новых запросов к Google:
+#   1. близость векторов не ниже T_COND_SAME (как раньше);
+#   2. сам Google ставит это условие на место уточнения (идея другого чата): среди наших запросов с ЦЕЛЫМ сидом,
+#      на которые он вернул ключ без уточнения, доля запросов, вернувших ключ с этим условием, не ниже
+#      COND_GOOGLE_MIN. Запрос, где мы сами подсказали условие первой буквой, не считается. Замер 22.12.2026:
+#      no credit card вместо no deposit — 54 %, ladies вместо women's — 41 %, female — 16 %, men's — 2 %;
+#      emergency вместо mobile — 0 запросов из 57 072 (все такие ключи пришли на запросы со сломанным «mobile»);
+#   3. условие стоит ВМЕСТО уточнения, а не РЯДОМ с ним: слово, которое часто встречается в ключах с целым сидом
+#      (7 seater, airport, город), — добавка к сиду, а не замена уточнения.
+# Одного счёта Google мало: «walking» вместо «running» он ставит в 47 % случаев, а это другая обувь (близость 0,50).
+# Ключ, у которого близость высокая, а подтверждения нет, получает пометку near (спорный, как середина).
+# Для подтверждения нужен журнал запросов парсера (query_log в apply_l1_5_filter_en); без него всё как в 0.8.
+# Откат к 0.8: COND_CONFIRM = False.
+COND_CONFIRM = True
+COND_GOOGLE_MIN = 0.03           # доля среди запросов с целым сидом, вернувших ключ без уточнения
+COND_GOOGLE_MIN_QUERIES = 20     # и не меньше стольких разных запросов
+COND_ADD_RATIO = 1.0             # доля среди ключей с целым сидом / доля среди ключей без уточнения: не ниже — «добавка»
+COND_ADD_MIN = 3                 # и не меньше стольких ключей с целым сидом
+_COND_ARTICLES = frozenset(('a', 'an', 'the'))
+_COND_NEG = frozenset(('no', 'not', 'without', 'non', 'never', 'none'))
+
+
+def cond_norm(tokens: Iterable[str]) -> Tuple[str, ...]:
+    """Фраза-условие для сравнения: без артиклей, отрицания сведены к «no», остальные слова — основы.
+    «without a credit card» и «no credit cards» → ('no', 'credit', 'card')."""
+    return tuple('no' if t in _COND_NEG else _cond_stem(t) for t in tokens if t not in _COND_ARTICLES)
+
+
+def _cond_segments(key_tokens: List[str], drop_stems: Iterable[str]) -> List[List[str]]:
+    """Слова ключа без слов сида, кусками между ними: каждое слово сида снимается один раз (второе «no» ключа
+    «car hire no deposit no credit card» остаётся), артикли выбрасываются."""
+    left = collections.Counter(drop_stems)
+    segs: List[List[str]] = []
+    cur: List[str] = []
+    for t in key_tokens:
+        st = _cond_stem(t)
+        if left.get(st, 0) > 0:
+            left[st] -= 1
+            if cur:
+                segs.append(cur)
+                cur = []
+        elif t not in _COND_ARTICLES:
+            cur.append(t)
+    if cur:
+        segs.append(cur)
+    return segs
+
+
+def _cond_find(segs: List[List[str]], phrase: Tuple[str, ...]) -> Optional[List[str]]:
+    """Слова ключа (как написаны), которыми в нём названа фраза-условие; None — фразы нет."""
+    n = len(phrase)
+    for seg in segs:
+        nn = cond_norm(seg)
+        for i in range(len(nn) - n + 1):
+            if nn[i:i + n] == phrase:
+                return seg[i:i + n]
+    return None
 COND_WORD_MIN = 4        # в уточнении из нескольких слов наличие проверяется по словам от 4 букв (как в L2.5: «no deposit» → deposit)
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
@@ -779,6 +843,112 @@ class L15FilterEN:
                     best = (v, c)
         return best
 
+    def condition_evidence(self, phrases_by_q: Dict[str, Set[Tuple[str, ...]]], with_keys: Iterable[str],
+                           without_keys: Iterable[str], query_log: Callable[[], Iterable[Tuple[str, Iterable[str]]]]
+                           ) -> Dict[Tuple[str, Tuple[str, ...]], Dict[str, Any]]:
+        """l15_en_0.9. Данные парсинга по фразам-условиям, которые модель векторов считает близкими к уточнению.
+
+        phrases_by_q — {уточнение как в сиде: {фраза после cond_norm}}; with_keys — ключи с целым сидом (приняты L0);
+        without_keys — спорные ключи сбора; query_log() — пары (ключ прогонов парсера, наши запросы, на которые Google
+        его вернул) по ВСЕМ ключам прогонов. → {(уточнение, фраза): {'queries', 'drop_queries', 'share', 'raw_keys',
+        'kw', 'kn', 'addition', 'confirmed'}}."""
+        f = self.f
+        seed_tokens = _RX_ALNUM.findall(' '.join(f.SW).lower())
+        seed_stems = [_cond_stem(t) for t in seed_tokens]
+        info: Dict[str, Dict[str, Any]] = {}
+        for q in self.card_quals:
+            if phrases_by_q.get(q['phrase']):
+                core = [_cond_stem(t) for i in range(len(f.SW)) if i not in q['idx'] and f.ROLE_AT[i] not in ('func', 'neg', 'qual')
+                        for t in _RX_ALNUM.findall(f.SW[i].lower())]
+                info[q['phrase']] = {'q': q['q'], 'core': core, 'need': collections.Counter(core), 'phr': set(phrases_by_q[q['phrase']]),
+                                     'n_with': 0, 'n_without': 0, 'drop': set()}
+        ev: Dict[Tuple[str, Tuple[str, ...]], Dict[str, Any]] = {
+            (qp, ph): {'kw': 0, 'kn': 0, 'raw_keys': 0, 'q': set()} for qp, d in info.items() for ph in d['phr']}
+        if not info:
+            return {}
+
+        def has_core(have: collections.Counter, d: Dict[str, Any]) -> bool:
+            return all(have.get(st, 0) >= n for st, n in d['need'].items())
+
+        # сигнал 3: рядом с уточнением (ключи с целым сидом) или вместо него (ключи без уточнения) — по чистым ключам сбора
+        for k in with_keys:
+            kt = _RX_ALNUM.findall((k or '').lower())
+            if not kt:
+                continue
+            segs = _cond_segments(kt, seed_stems)
+            for qp, d in info.items():
+                d['n_with'] += 1
+                for ph in d['phr']:
+                    if _cond_find(segs, ph):
+                        ev[(qp, ph)]['kw'] += 1
+        for k in without_keys:
+            kt = _RX_ALNUM.findall((k or '').lower())
+            if not kt:
+                continue
+            have = collections.Counter(_cond_stem(t) for t in kt)
+            for qp, d in info.items():
+                if not has_core(have, d) or not qualifier_missing(k, d['q']):
+                    continue
+                d['n_without'] += 1
+                segs = _cond_segments(kt, d['core'])
+                for ph in d['phr']:
+                    if _cond_find(segs, ph):
+                        ev[(qp, ph)]['kn'] += 1
+
+        # сигнал 2: что Google возвращает на запрос с целым сидом — по всем ключам прогонов парсера
+        seed_cnt = collections.Counter(seed_tokens)
+        qcache: Dict[str, Tuple[bool, Tuple[str, ...]]] = {}
+
+        def query_info(q: str) -> Tuple[bool, Tuple[str, ...]]:
+            r = qcache.get(q)
+            if r is None:
+                left = collections.Counter(seed_cnt)
+                extra = []
+                for t in _RX_ALNUM.findall(q.lower()):
+                    if left.get(t, 0) > 0:
+                        left[t] -= 1
+                    else:
+                        extra.append(t)
+                r = qcache[q] = (sum(left.values()) == 0, tuple(extra))   # сид цел; слова, которые добавили мы
+            return r
+
+        for key, queries in query_log():
+            kt = _RX_ALNUM.findall((key or '').lower())
+            if not kt:
+                continue
+            have = collections.Counter(_cond_stem(t) for t in kt)
+            for qp, d in info.items():
+                if not has_core(have, d) or not qualifier_missing(key, d['q']):
+                    continue
+                segs = _cond_segments(kt, d['core'])
+                found = {}
+                for ph in d['phr']:
+                    w = _cond_find(segs, ph)
+                    if w:
+                        found[ph] = w
+                        ev[(qp, ph)]['raw_keys'] += 1
+                for q in set(queries):
+                    ok, extra = query_info(q)
+                    if not ok:
+                        continue                           # сид в запросе сломан нами — Google отвечал на другой запрос
+                    d['drop'].add(q)
+                    for ph, w in found.items():
+                        if not any(x.startswith(e) for e in extra for x in w):   # условие не подсказано нашей буквой
+                            ev[(qp, ph)]['q'].add(q)
+
+        out: Dict[Tuple[str, Tuple[str, ...]], Dict[str, Any]] = {}
+        for (qp, ph), e in ev.items():
+            d = info[qp]
+            nq, nd = len(e['q']), len(d['drop'])
+            share = nq / nd if nd else 0.0
+            pw = e['kw'] / d['n_with'] if d['n_with'] else 0.0
+            pn = e['kn'] / d['n_without'] if d['n_without'] else 0.0
+            addition = e['kw'] >= COND_ADD_MIN and pw >= COND_ADD_RATIO * pn
+            out[(qp, ph)] = {'queries': nq, 'drop_queries': nd, 'share': round(share, 4), 'raw_keys': e['raw_keys'],
+                             'kw': e['kw'], 'kn': e['kn'], 'addition': addition,
+                             'confirmed': (not addition) and nq >= COND_GOOGLE_MIN_QUERIES and share >= COND_GOOGLE_MIN}
+        return out
+
     def classify(self, key: str) -> dict:
         f, st = self.f, self.st
         a = f.parse(key)
@@ -914,13 +1084,19 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
                          geo: Any = None, qualifiers: Optional[Iterable[str]] = None,
                          sim: Optional[Callable[[str, str], Optional[float]]] = None,
                          l0: Optional[L0FilterEN] = None,
-                         seed_qualifiers: Optional[Iterable[str]] = None) -> Dict[str, Any]:
+                         seed_qualifiers: Optional[Iterable[str]] = None,
+                         query_log: Optional[Callable[[], Iterable[Tuple[str, Iterable[str]]]]] = None) -> Dict[str, Any]:
     """Английский L1.5 для ключей одного сида. Интерфейс — как у русского apply_l1_5_filter_v2.
 
     seed_qualifiers (l15_en_0.6) — уточнения сида из справки о сиде (make_seed_card(...)["qualifiers"]): «no deposit»,
     «mobile». Не переданы — правило 0.6 не работает, фильтр ведёт себя как 0.5. В result["_l1_5_diag"] у ключа,
     где уточнения нет, появляется diag["condition"] и diag["condition_zone"] ('same' — то же условие, 'near' — середина,
     'far' (l15_en_0.7) — условия нет: такой ключ остаётся в GREY, а поднимает или режет его L2 по частоте слов хвоста).
+
+    query_log (l15_en_0.9) — журнал запросов парсера: функция без параметров, отдаёт пары (ключ, наши запросы, на
+    которые Google вернул этот ключ) по всем ключам прогонов. С ним пометка 'same' остаётся только у ключей, чьё условие
+    подтверждают данные парсинга (см. COND_CONFIRM); неподтверждённые получают 'near'. Подтверждённые замены пишутся в
+    result["seed_qualifier_replacements"] = {уточнение: [фразы]} — для строки «Уточнения сида» в L3. Без журнала — как 0.8.
 
     forms, geo, qualifiers — те же, что получил L0 (apply_l0_filter_en); можно передать готовый разбор l0.
     geo.places — {название: [(страна, жители, широта, долгота, вид, регион)]}, вид: P — населённый пункт под основным
@@ -980,6 +1156,52 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
             kept.append(it)
     stats['trash'] = len(trash)
     stats['condition_far'] = sum(1 for r in diag if r['label'] != 'TRASH' and r['diag'].get('condition_zone') == 'far')   # l15_en_0.7
+    if COND_CONFIRM and flt.card_quals and query_log is not None:      # l15_en_0.9: пометку same подтверждают данные парсинга
+        qmap = {q['phrase']: q for q in flt.card_quals}
+        same = [r for r in diag if r['label'] != 'TRASH' and r['diag'].get('condition_zone') == 'same']
+        close: Dict[str, List[Tuple[str, Tuple[str, ...], str, float]]] = {}    # ключ → [(уточнение, фраза, как в ключе, близость)]
+        phrases_by_q: Dict[str, Set[Tuple[str, ...]]] = {}
+        for r in same:
+            a = l0.parse(r['keyword'])
+            lst = close.setdefault(r['keyword'], [])
+            for qp, _v, _c in r['diag'].get('condition') or []:
+                for c in flt._cond_chunks(a, qmap[qp]):
+                    v = flt.sim(c, qp)
+                    if v is not None and v >= T_COND_SAME:
+                        ph = cond_norm(_RX_ALNUM.findall(c.lower()))
+                        if ph:
+                            lst.append((qp, ph, ' '.join(_RX_ALNUM.findall(c.lower())), float(v)))
+                            phrases_by_q.setdefault(qp, set()).add(ph)
+        vkeys = [text(it) for it in (prev_result.get('keywords', []) or [])]
+        evd = flt.condition_evidence(phrases_by_q, vkeys, keys, query_log)
+        surface: Dict[Tuple[str, Tuple[str, ...]], collections.Counter] = {}
+        unconfirmed = 0
+        for r in same:
+            need = [qp for qp, _v, _c in r['diag'].get('condition') or []]
+            notes, good_q = [], set()
+            for qp, ph, sf, v in close.get(r['keyword'], []):
+                e = evd.get((qp, ph)) or {}
+                notes.append((qp, sf, round(v, 3), e.get('share'), e.get('queries'), bool(e.get('confirmed'))))
+                if e.get('confirmed'):
+                    good_q.add(qp)
+                    surface.setdefault((qp, ph), collections.Counter())[sf] += 1
+            r['diag']['condition_confirm'] = notes
+            if not all(qp in good_q for qp in need):
+                r['diag']['condition_zone'] = 'near'
+                unconfirmed += 1
+        repl: Dict[str, List[str]] = {}
+        for (qp, ph), cnt in sorted(surface.items(), key=lambda x: (-sum(x[1].values()), x[0][1])):
+            longer = any(o != ph and qo == qp and len(o) > len(ph) and any(o[i:i + len(ph)] == ph for i in range(len(o) - len(ph) + 1))
+                         for (qo, o) in surface)
+            if longer:
+                continue                                   # «no credit» внутри «no credit card» — называем длинную
+            for sf, _n in cnt.most_common(2):
+                if sf not in repl.setdefault(qp, []):
+                    repl[qp].append(sf)
+        stats['condition_same'] = len(same) - unconfirmed
+        stats['condition_same_unconfirmed'] = unconfirmed
+        stats['condition_evidence'] = [{'qualifier': qp, 'phrase': ' '.join(ph), **e} for (qp, ph), e in sorted(evd.items(), key=lambda x: -x[1]['queries'])]
+        prev_result['seed_qualifier_replacements'] = {qmap[qp]['q']: v[:6] for qp, v in repl.items()}
     prev_result['keywords_grey'] = kept
     prev_result['keywords_grey_count'] = len(kept)
     prev_result['_l1_5_trace'].extend(trash)
