@@ -65,11 +65,17 @@ async def ideas_for(kws, cc="kz"):
                 break
         return out
 res = {}
-for label, kws in (("20 лучших ключей парсера", seeds), ("10 лучших", seeds[:10]), ("5 лучших", seeds[:5])):
-    try:
-        ideas = asyncio.run(ideas_for(kws))
-    except Exception as e:  # noqa: BLE001
-        print(f"   {label}: ошибка {str(e)[:200]}")
+async def all_three():
+    out = {}
+    for label, kws in (("20 лучших ключей парсера", seeds), ("10 лучших", seeds[:10]), ("5 лучших", seeds[:5])):
+        try:
+            out[label] = (kws, await ideas_for(kws))
+        except Exception as e:  # noqa: BLE001
+            out[label] = (kws, e)
+    return out
+for label, (kws, ideas) in asyncio.run(all_three()).items():
+    if isinstance(ideas, Exception):
+        print(f"   {label}: ошибка {str(ideas)[:200]}")
         continue
     pk = {norm(k) for k in valid} | {norm(k) for k in (d.get("_trace") or {}).get("blocked_keywords", {})}
     new = [(t, v) for t, v in ideas if norm(t) not in pk]
