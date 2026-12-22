@@ -1,0 +1,23 @@
+{
+ "note": "Пробные ключи для проверки инструкции L3 EN с правилами (написаны Claude 22.12.2026 по вопросу Andrew: ремонт деталей при сиде про ремонт и замена деталей при сиде про замену). Это не данные парсинга.",
+ "probes": [
+  {"seed": "boiler repair",
+   "keys": [
+    "boiler pcb repair", "boiler circuit board repair cost", "boiler heat exchanger repair", "boiler fan repair near me",
+    "boiler pump repair dublin", "boiler diverter valve repair", "boiler pressure sensor repair", "boiler thermostat repair",
+    "boiler flue repair cost", "boiler expansion vessel repair", "boiler ignition repair", "gas boiler pcb fault repair",
+    "boiler tank repair", "boiler sight glass repair",
+    "boiler repair near me", "emergency boiler repair cork", "boiler repair cost",
+    "boiler pcb for sale", "buy boiler heat exchanger", "boiler spare parts shop", "boiler pump price",
+    "washing machine pcb repair", "boiler repair jobs", "boiler repair course",
+    "new boiler installation cost", "boiler service near me"]},
+  {"seed": "boiler replacement",
+   "keys": [
+    "boiler replacement cost", "boiler replacement near me", "gas boiler replacement dublin", "boiler replacement grants ireland",
+    "oil boiler replacement cost", "how long does a boiler replacement take", "combi boiler replacement quote",
+    "boiler pcb replacement", "boiler pump replacement cost", "boiler heat exchanger replacement", "boiler fan replacement",
+    "boiler diverter valve replacement", "boiler thermostat replacement", "boiler flue replacement cost", "boiler expansion vessel replacement",
+    "boiler replacement parts shop", "boiler replacement jobs", "radiator replacement cost",
+    "boiler repair near me", "buy new boiler online"]}
+ ]
+}
