@@ -1,0 +1,162 @@
+{
+ "note": "Замер 22.12.2026: чем Google заменяет уточнение сида. Фразы написаны вручную (не ключи из прогонов).",
+ "seeds": {
+  "car hire no deposit": {
+   "runs": [
+    "suffix=20261206-164042-car-hire-no-deposit",
+    "prefix=20261207-010942-car-hire-no-deposit",
+    "infix=20261209-002055-car-hire-no-deposit",
+    "missed=20261209-171817-car-hire-no-deposit"
+   ],
+   "qualifiers": {
+    "no deposit": [
+     "no credit card",
+     "credit card",
+     "debit card",
+     "no debit card",
+     "cheapest",
+     "cheap",
+     "under 25",
+     "7 seater",
+     "airport",
+     "excess",
+     "no excess",
+     "insurance",
+     "private",
+     "dublin",
+     "ireland",
+     "cash",
+     "no card",
+     "near me",
+     "automatic",
+     "van",
+     "long term",
+     "one way"
+    ]
+   }
+  },
+  "mobile tyre fitting near me": {
+   "runs": [
+    "suffix=20261206-180908-mobile-tyre-fitting-near-me",
+    "prefix=20261207-021222-mobile-tyre-fitting-near-me",
+    "infix=20261209-022539-mobile-tyre-fitting-near-me",
+    "missed=20261209-225653-mobile-tyre-fitting-near-me"
+   ],
+   "qualifiers": {
+    "mobile": [
+     "emergency",
+     "24 hour",
+     "same day",
+     "today",
+     "sunday",
+     "open now",
+     "cost",
+     "prices",
+     "service",
+     "halfords",
+     "at home",
+     "home",
+     "call out",
+     "roadside",
+     "van",
+     "motorcycle",
+     "cheap",
+     "dublin",
+     "kwik fit",
+     "course",
+     "jobs"
+    ]
+   }
+  },
+  "best women's running shoes": {
+   "optional": [
+    "best"
+   ],
+   "runs": [
+    "suffix=20261206-173341-best-women-s-running-shoes",
+    "prefix=20261207-014114-best-women-s-running-shoes",
+    "infix=20261209-005426-best-women-s-running-shoes",
+    "missed=20261209-192030-best-women-s-running-shoes"
+   ],
+   "qualifiers": {
+    "women s": [
+     "ladies",
+     "female",
+     "woman",
+     "girls",
+     "mens",
+     "men s",
+     "men",
+     "kids",
+     "nike",
+     "hoka",
+     "wide feet",
+     "flat feet",
+     "trail",
+     "marathon",
+     "cheap",
+     "ireland"
+    ],
+    "running": [
+     "walking",
+     "jogging",
+     "trail",
+     "gym",
+     "training",
+     "hiking",
+     "tennis",
+     "golf",
+     "work",
+     "dress",
+     "nike",
+     "wide feet"
+    ]
+   }
+  },
+  "rtx 3060 price": {
+   "runs": [
+    "infix=20261208-233542-rtx-3060-price"
+   ],
+   "qualifiers": {
+    "price": [
+     "cost",
+     "worth",
+     "12gb",
+     "ti",
+     "buy",
+     "specs",
+     "benchmark",
+     "used",
+     "review",
+     "drivers",
+     "laptop"
+    ]
+   }
+  },
+  "how much does it cost to replace a boiler": {
+   "runs": [
+    "suffix=20261206-180443-how-much-does-it-cost-to-replace-a-boile",
+    "prefix=20261207-015716-how-much-does-it-cost-to-replace-a-boile",
+    "infix=20261209-012629-how-much-does-it-cost-to-replace-a-boile"
+   ],
+   "qualifiers": {
+    "cost": [
+     "price",
+     "quote",
+     "charge",
+     "grant",
+     "how long",
+     "how often",
+     "when",
+     "should",
+     "time",
+     "install",
+     "ireland",
+     "gas",
+     "combi",
+     "worth"
+    ]
+   }
+  }
+ }
+}
