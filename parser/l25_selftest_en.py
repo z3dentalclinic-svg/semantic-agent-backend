@@ -304,10 +304,15 @@ def main() -> int:
                                {'keyword': 'car hire no credit card junk', 'diag': {'condition_zone': 'same'}},
                                {'keyword': 'car hire ok kildare', 'diag': {'condition_zone': 'near'}}]}
     r = L.apply_l2_5_filter_en(src7(), 'car hire no deposit', card=cq)
-    check('0.7: то же условие — судья «да» → валид; середина — в спорные; судья «нет» → мусор',
+    # check('0.7: то же условие — судья «да» → валид; середина — в спорные; судья «нет» → мусор',      (первая редакция 0.7)
+    #       ... and [x['keyword'] for x in r['anchors']] == ['car hire no credit card junk'])
+    check('0.7: то же условие — судья «да» → валид; судья «нет» → спорные, не мусор; середина — в спорные',
           [L._extract_keyword_string(x) for x in r['keywords']] == ['car hire no credit card ok', 'car hire no deposit ok']
-          and [L._extract_keyword_string(x) for x in r['keywords_grey']] == ['car hire ok kildare']
-          and [x['keyword'] for x in r['anchors']] == ['car hire no credit card junk'])
+          and sorted(L._extract_keyword_string(x) for x in r['keywords_grey']) == ['car hire no credit card junk', 'car hire ok kildare']
+          and [x['keyword'] for x in r['anchors']] == [])
+    check('0.7: правило раскладки с пометкой', L.decide(0, 0.30, None, None, same_condition=True)[0] == 'GREY'
+          and L.decide(0, 0.30, None, None)[0] == 'TRASH' and L.decide(100, 0.95, None, None, same_condition=True)[0] == 'VALID'
+          and L.decide(100, 0.50, None, None, same_condition=True)[0] == 'GREY' and L.decide(50, 0.95, None, None, same_condition=True)[0] == 'GREY')
     check('0.7: счётчик и след', r['l2_5_stats']['l2_5_same_condition'] == 2 and r['l2_5_stats']['l2_5_no_qualifier'] == 1
           and [t.get('qualifier_same_condition') for t in r['_l2_5_trace']] == [True, None, True, None]
           and [t.get('qualifier_missing') for t in r['_l2_5_trace']] == [None, 'no deposit', None, None])

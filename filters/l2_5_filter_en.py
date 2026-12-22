@@ -46,7 +46,8 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
     Решение Andrew: «car hire no credit card» при сиде «car hire no deposit» — валид, тот же интент. Есть ли в ключе
     условие, близкое к уточнению сида, определяет L1.5 (с версии l15_en_0.6, по модели векторов) и ставит пометку
     «то же условие». Для такого ключа проверка слова-уточнения не делается: корзину определяют оценка судьи и оценка
-    парсинга, как у обычного ключа. Ключи без уточнения и без близкого условия L1.5 теперь отправляет в мусор сам,
+    парсинга, как у обычного ключа — с одним отличием: в мусор такой ключ не уходит («нет» судьи → спорные).
+    Ключи без уточнения и без близкого условия L1.5 теперь отправляет в мусор сам,
     до L2.5 они не доходят.
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
@@ -801,11 +802,17 @@ def judge_keys(keys: List[str], seed: str, card_text: str = "",
     return scores, stats
 
 
+# def decide(model_score: Optional[int], parse_score: Optional[float],
+#            config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None) -> Tuple[str, str]:      (до 0.7)
 def decide(model_score: Optional[int], parse_score: Optional[float],
-           config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None) -> Tuple[str, str]:
+           config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None,
+           same_condition: bool = False) -> Tuple[str, str]:
     """Корзина ключа и причина. Правило целиком здесь — модель в решении не участвует.
 
     missing — уточнение сида, которого нет в ключе (0.5): такой ключ валидом не становится, идёт в спорные.
+    same_condition (0.7) — в ключе то же условие другими словами (пометка L1.5): такой ключ в мусор не уходит.
+        Замер 22.12.2026: одному и тому же ключу «car hire … no credit card» судья в разных прогонах ставит то 100,
+        то 0 (13 нулей из 49), а по решению Andrew это валид — поэтому «нет» судьи отправляет его в спорные, к L3.
     """
     cfg = config or L2_5JudgeConfig()
     if model_score is None:
@@ -820,6 +827,8 @@ def decide(model_score: Optional[int], parse_score: Optional[float],
         return "GREY", "модель «да», но оценка парсинга низкая"
     if model_score <= cfg.no_max:
         if parse_score < cfg.trash_max_score:
+            if same_condition:                                                                   # 0.7
+                return "GREY", "модель «нет», но в ключе то же условие другими словами"
             return "TRASH", "модель «нет», оценка парсинга низкая"
         return "GREY", "модель «нет», но ключ живой по парсингу"
     return "GREY", "модель сомневается"
@@ -915,7 +924,8 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
         if same_cond:
             miss = None
             n_same += 1
-        bucket, reason = decide(ms, ps, cfg, miss)
+        # bucket, reason = decide(ms, ps, cfg, miss)                                             (до 0.7)
+        bucket, reason = decide(ms, ps, cfg, miss, same_condition=same_cond)
         n[bucket] += 1
         mark = {"label": bucket, "model_score": ms, "parse_score": ps, "reason": reason, "source": cfg.judge_model}
         if same_cond:
