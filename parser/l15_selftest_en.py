@@ -397,6 +397,18 @@ def main() -> int:
     if l15.qualifier_missing('car hire without deposits', 'no deposit') or not l15.qualifier_missing('car hire no credit card', 'no deposit') \
             or l15.qualifier_missing('best womens running shoes', 'women s'):
         bad.append("  наличие уточнения в ключе определено неверно")
+    # L1.5 и L2.5 должны одинаково решать, есть ли уточнение в ключе (L2.5 сети не требует: только загрузка файла)
+    n += 1
+    try:
+        l25 = _load('l2_5_filter_en_for_l15_test', os.path.join('filters', 'l2_5_filter_en.py'))
+        pairs = [('car hire without deposits', 'no deposit'), ('car hire no credit card', 'no deposit'), ('best womens running shoes', 'women s'),
+                 ('best ladies runners', 'women s'), ('tyre fitting dublin', 'mobile'), ('mobiles tyre fitters', 'mobile'), ('rtx 3060 pricing', 'price'),
+                 ('best women s running shoe', 'running'), ('best women s runners', 'running'), ('deposit free car hire', 'no deposit')]
+        if not (all(l15.qualifier_missing(k, q) == bool(l25.missing_qualifier(k, [q])) for k, q in pairs)
+                and all(l15._cond_stem(w) == l25._stem(w) for w in 'deposits pricing women running runners fitting cheapest hire price ladies'.split())):
+            bad.append("  L1.5 и L2.5 по-разному решают, есть ли уточнение в ключе")
+    except Exception as e:
+        bad.append(f"  L2.5 не загрузился для сверки: {type(e).__name__}: {e}")
     res6 = {'keywords': ['car hire no deposit dublin'], 'keywords_grey': ['car hire no credit card dublin', '7 seater car hire kildare', 'cheap car hire kildare']}
     out6 = l15.apply_l1_5_filter_en(res6, 'car hire no deposit', geo=GEO, qualifiers=QUAL, sim=sim, seed_qualifiers=['no deposit'])
     zones6 = {d['keyword']: d['diag'].get('condition_zone') for d in out6['_l1_5_diag']}
