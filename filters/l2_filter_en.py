@@ -48,7 +48,9 @@ l2_filter_en.py — английский L2: поднимает спорные �
 Вход и выход — как у русского apply_l2_filter:
     result["keywords"]       += поднятые ключи (VALID)
     result["keywords_grey"]   → остаются спорные
-    result["l2_stats"]        → input_grey, l0_valid_for_knn, l2_valid, l2_trash (всегда 0), l2_grey, reduction_pct
+    result["l2_stats"]        → input_grey, l0_valid_for_knn, l2_valid, l2_trash, l2_grey, reduction_pct; с версии 0.5 —
+                                cond_far (ключей с пометкой L1.5 «условия нет»), cond_far_kept (из них подняты по частым
+                                словам хвоста), cond_far_cut (в мусор: это и есть l2_trash; запись в l2_trace с label TRASH)
     result["l2_trace"]        → запись на каждый спорный ключ: keyword, tail, label, pmi, decision …
     result["l2_config"]       → порог и версия
 Близкое к действию слово берётся из записей L1.5 (result["_l1_5_diag"]); без них такие ключи остаются в GREY.
@@ -77,7 +79,21 @@ logger = logging.getLogger(__name__)
 # L2_EN_BUILD = "l2_en_0.1"   # первая версия (20.12.2026): предмет считался названным, если оба его слова есть где угодно в ключе
 # L2_EN_BUILD = "l2_en_0.2"   # 20.12.2026: предмет должен быть назван подряд; в сиде-вопросе поднимались ключи без слова вопроса
 # L2_EN_BUILD = "l2_en_0.3"   # 20.12.2026: уточнитель сида (price, cost) не проверялся — L0 до версии 0.5 считал его необязательным
-L2_EN_BUILD = "l2_en_0.4"
+# L2_EN_BUILD = "l2_en_0.4"   # 20.12.2026: уточнитель сида из меток парсера обязателен; L2 только поднимал ключи, в мусор не отправлял
+L2_EN_BUILD = "l2_en_0.5"     # 22.12.2026: ключ с пометкой L1.5 «уточнения сида нет и близкого условия нет» — поднять по частым словам хвоста или в мусор
+
+# ── l2_en_0.5 (Andrew 22.12.2026) ──
+# L1.5 (с версии 0.7) ключ без уточнения сида и без близкого к нему условия не режет, а помечает: diag["condition_zone"]
+# = 'far'. Решение по такому ключу здесь:
+#   • слова хвоста частые рядом с полным сидом (ключ поднят правилом частоты, шаг 6) — ключ идёт дальше как принятый:
+#     «emergency tyre fitting near me» при сиде «mobile tyre fitting near me» (Andrew: «разве не релевантен?»). Валидом
+#     его это не делает: в L2.5 ключ без слова-уточнения выше спорных не поднимается;
+#   • в хвосте только места, числа и служебные слова («tyre fitting galway», «car hire dublin») — условию взяться
+#     неоткуда, ключ идёт в мусор;
+#   • ключ не поднят (редкие слова хвоста, нет якоря) — в мусор, как резал его L1.5 0.6.
+# Без пометки (уточнения в справке нет, или L1.5 0.6 и раньше) ничего не меняется: в мусор L2 не отправляет.
+# Откат к 0.4: COND_FAR_CUT = False.
+COND_FAR_CUT = True
 
 PMI_VALID = 2.5          # как в русском L2 (pmi_valid_threshold): log2(df + 1) ≥ 2,5 — слово есть в хвостах пяти принятых ключей
 
@@ -330,22 +346,43 @@ def apply_l2_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional[D
     flt = L2FilterEN(l0, vkeys, diag15, pmi_valid)
     stats['l0_valid_for_knn'] = flt.n_valid
     up, kept, trace = [], [], []
+    cut: List[Any] = []                                    # l2_en_0.5: ключи без уточнения сида и без близкого условия
+    stats.update({'cond_far': 0, 'cond_far_kept': 0, 'cond_far_cut': 0})
     for it, k in zip(grey, gkeys):
         if not k:
             kept.append(it)
             continue
         r = flt.classify(k)
         d = r['debug']
-        rec = {'keyword': k, 'tail': r['tail'], 'label': r['label'], 'pmi': d['pmi'] if d['pmi'] is not None else 0,
+        label, reason, cond = r['label'], r['reason'], ''
+        d15 = diag15.get(k) or {}
+        if COND_FAR_CUT and d15.get('condition_zone') == 'far':   # l2_en_0.5
+            stats['cond_far'] += 1
+            if label == 'VALID' and d['pmi'] is not None:  # поднят правилом частоты: в хвосте есть слова, частые рядом с полным сидом
+                cond = 'kept_frequent'
+                stats['cond_far_kept'] += 1
+            else:
+                cond = 'cut_places_only' if label == 'VALID' else 'cut_not_raised'
+                stats['cond_far_cut'] += 1
+                worst = min(d15.get('condition') or [('', 0.0)], key=lambda x: x[1])
+                why = 'в хвосте только места, числа и служебные слова' if label == 'VALID' else reason
+                label, reason = 'TRASH', f"нет уточнения сида «{worst[0]}» и близкого к нему условия; {why}"
+        # rec = {'keyword': k, 'tail': r['tail'], 'label': r['label'], 'pmi': d['pmi'] if d['pmi'] is not None else 0,   (l2_en_0.4)
+        rec = {'keyword': k, 'tail': r['tail'], 'label': label, 'pmi': d['pmi'] if d['pmi'] is not None else 0,
                'knn_score': 0.0, 'morph_score': 0.0, 'morph_detail': '', 'ref_overlap': [], 'spec_token': '',
-               'l0_pos': [], 'l0_neg': [], 'decision': r['reason'], 'df': d['df'], 'missing': d['missing'],
+               # 'l0_pos': [], 'l0_neg': [], 'decision': r['reason'], 'df': d['df'], 'missing': d['missing'],             (l2_en_0.4)
+               'l0_pos': [], 'l0_neg': [], 'decision': reason, 'df': d['df'], 'missing': d['missing'],
                'action': d['action'], 'decided_by': 'l2_en'}
+        if cond:
+            rec['condition'] = cond
         trace.append(rec)
         if isinstance(it, dict):
             it = dict(it)
-            it['l2'] = {'label': r['label'], 'pmi': rec['pmi'], 'knn_score': 0.0, 'morph_score': 0.0, 'morph_detail': '',
-                        'ref_overlap': [], 'spec_token': '', 'decision': r['reason']}
-        (up if r['label'] == 'VALID' else kept).append(it)
+            # it['l2'] = {'label': r['label'], …, 'decision': r['reason']}                                                (l2_en_0.4)
+            it['l2'] = {'label': label, 'pmi': rec['pmi'], 'knn_score': 0.0, 'morph_score': 0.0, 'morph_detail': '',
+                        'ref_overlap': [], 'spec_token': '', 'decision': reason}
+        # (up if r['label'] == 'VALID' else kept).append(it)                                                             (l2_en_0.4)
+        (up if label == 'VALID' else cut if label == 'TRASH' else kept).append(it)
     seen: Set[str] = set()
     merged = []
     for it in valid + up:                                  # как в русском L2: без повторов, порядок сохраняется
@@ -358,8 +395,11 @@ def apply_l2_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional[D
     prev_result['keywords_grey_count'] = len(kept)
     prev_result['l2_trace'] = list(prev_result.get('l2_trace') or []) + trace
     stats['l2_valid'] = len(up)
+    stats['l2_trash'] = len(cut)                           # l2_en_0.5 (до этого всегда 0)
     stats['l2_grey'] = len(kept)
     stats['reduction_pct'] = round((1 - len(kept) / len(grey)) * 100, 1) if grey else 0
     prev_result.setdefault('_filter_timings', {})['l2_en'] = {'total': round(time.perf_counter() - t0, 3), 'build': L2_EN_BUILD}
-    logger.info(f"[L2/EN] {seed!r}: спорных {len(grey)}, поднято в VALID {len(up)}, осталось в GREY {len(kept)}")
+    # logger.info(f"[L2/EN] {seed!r}: спорных {len(grey)}, поднято в VALID {len(up)}, осталось в GREY {len(kept)}")   (l2_en_0.4)
+    logger.info(f"[L2/EN] {seed!r}: спорных {len(grey)}, поднято в VALID {len(up)}, осталось в GREY {len(kept)}, "
+                f"без уточнения сида в мусор {len(cut)}")
     return prev_result

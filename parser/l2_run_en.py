@@ -47,8 +47,10 @@ _l2 = R0._load('l2_filter_en', os.path.join('filters', 'l2_filter_en.py'))
 # L2_RUN_EN_BUILD = "l2_run_en_0.2"   # буквы решений q (названо другое место) и i (нет слова вопроса сида)
 # L2_RUN_EN_BUILD = "l2_run_en_0.3"   # буква решения u (нет уточнителя сида, l2_en_0.4)
 # L2_RUN_EN_BUILD = "l2_run_en_0.4"   # буквы решений h (другое слово после предмета) и y (нет уточнителя сида, мусор) — l15_en_0.4
-L2_RUN_EN_BUILD = "l2_run_en_0.5"   # l15_en_0.6: уточнения сида из справки (--seed-quals), буква d (нет уточнения и близкого условия),
+# L2_RUN_EN_BUILD = "l2_run_en_0.5"   # l15_en_0.6: уточнения сида из справки (--seed-quals), буква d (нет уточнения и близкого условия),
 #                                     строки #Q (--cond-diag); исправлено: ключи с буквами h и y в файле итога писались спорными, а не мусором
+L2_RUN_EN_BUILD = "l2_run_en_0.6"   # l15_en_0.7 + l2_en_0.5: ключ без уточнения и без близкого условия режет L2 (буква d), если хвост не частый;
+#                                     в строках #Q — седьмое поле: что решил L2 по такому ключу (kept_frequent, cut_places_only, cut_not_raised)
 
 # буква решения по ключу (для --codes)
 # L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm', '-other_place': 'q', '-other_head': 'h', '-no_qualifier': 'y'}   (до 0.5)
@@ -108,13 +110,18 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None):
         if t['label'] == 'VALID':
             code[t['keyword']] = 'U'
             why2['VALID: ' + ('PMI >=' if t['decision'].startswith('PMI') else t['decision'].split(':')[0].split(';')[0])] += 1
+        elif t['label'] == 'TRASH':                        # l2_en_0.5: нет уточнения сида и близкого условия, хвост не частый
+            code[t['keyword']] = 'd'
+            why2['TRASH: нет уточнения сида, ' + t.get('condition', '?')] += 1
         else:
             c = next((c for p, c in L2_GREY_CODE if t['decision'].startswith(p)), '?')
             code[t['keyword']] = c
             why2['GREY: ' + ('PMI <' if t['decision'].startswith('PMI') else t['decision'].split(':')[0].split(' — ')[0])] += 1
 
+    # final = {'VALID': len(result['keywords']), 'GREY': len(result['keywords_grey']),
+    #          'TRASH': n0['TRASH'] + int(st15.get('trash') or 0)}                             (до 0.6: L2 в мусор не отправлял)
     final = {'VALID': len(result['keywords']), 'GREY': len(result['keywords_grey']),
-             'TRASH': n0['TRASH'] + int(st15.get('trash') or 0)}
+             'TRASH': n0['TRASH'] + int(st15.get('trash') or 0) + int((result.get('l2_stats') or {}).get('l2_trash') or 0)}
     assert final['VALID'] + final['GREY'] + final['TRASH'] == len(ev), 'ключи потерялись между фильтрами'
     part = {'after_l0': n0, 'l15': {'stats': st15, 'trash_by_signal': dict(sig15), 'kept_by_anchor': dict(close15)},
             'l2': {'stats': result.get('l2_stats'), 'config': result.get('l2_config'), 'by_reason': dict(why2)},
@@ -185,7 +192,8 @@ def main(argv=None) -> int:
                 f.write(json.dumps({'keyword': k, 'label': label, 'by': by, 'code': c, 'reason': reason, 'l0': r['label'],
                                     'l0_reason': r['reason'], 'pmi': (l2rec.get(k) or {}).get('pmi'),
                                     'df': (l2rec.get(k) or {}).get('df'),
-                                    'cond_zone': (cond.get(k) or (None,))[0], 'cond_sim': (cond.get(k) or (None, None))[1]},
+                                    'cond_zone': (cond.get(k) or (None,))[0], 'cond_sim': (cond.get(k) or (None, None))[1],
+                                    'cond_l2': (l2rec.get(k) or {}).get('condition')},     # l2_run_en_0.6
                                    ensure_ascii=False) + '\n')
         with open(os.path.join(a.out, 'summary.json'), 'w', encoding='utf-8') as f:
             json.dump(summary, f, ensure_ascii=False, indent=1)
@@ -200,7 +208,8 @@ def main(argv=None) -> int:
         for k in keys:
             if k in cond:
                 h = hashlib.sha256(f"l15q|{a.seed}|{k}".encode('utf-8')).hexdigest()[:12]
-                print(f"#Q {slug} {h} {cond[k][0]} {cond[k][1]:.3f} {cond[k][2].replace(' ', '_')} {code[k]}")
+                # print(f"#Q {slug} {h} {cond[k][0]} {cond[k][1]:.3f} {cond[k][2].replace(' ', '_')} {code[k]}")   (до 0.6)
+                print(f"#Q {slug} {h} {cond[k][0]} {cond[k][1]:.3f} {cond[k][2].replace(' ', '_')} {code[k]} {(l2rec.get(k) or {}).get('condition') or '-'}")
     return 0
 
 

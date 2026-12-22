@@ -31,7 +31,10 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
     • уточнение сида из справки — справка о сиде (её пишет сильная модель ещё во время парсинга) называет слова сида,
       которые сужают запрос: «no deposit», «mobile», «women's». Если в ключе такого уточнения нет, фильтр сравнивает
       уточнение с кусками ключа в 1–3 слова по модели векторов:
-          близкого условия нет («7 seater car hire kildare»)        → мусор сразу, без платных моделей;
+          близкого условия нет («7 seater car hire kildare»)        → до 0.6: мусор сразу, без платных моделей;
+                                                                      с 0.7: пометка «условия нет» (far), а режет такой ключ
+                                                                      L2 — если слова его хвоста не частые рядом с полным
+                                                                      сидом (см. COND_DEFER_FAR);
           условие почти то же («car hire no credit card»)           → GREY с пометкой «то же условие» — следующие
                                                                       фильтры не штрафуют ключ за отсутствие слова;
           середина («car hire with debit card», «cheap car hire»)   → GREY, как раньше.
@@ -94,7 +97,8 @@ logger = logging.getLogger(__name__)
 # L15_EN_BUILD = "l15_en_0.3"   # 20.12.2026: ключ без уточнителя сида («rtx 3060 12gb») и ключ с другой услугой после предмета («car finance no deposit») оставались в GREY
 # L15_EN_BUILD = "l15_en_0.4"   # 20.12.2026: правило «другое слово после предмета» резало и «mobile tyre repair near me» — Andrew: «очень ценные ключи, их нельзя в мусор никак»
 # L15_EN_BUILD = "l15_en_0.5"   # 20.12.2026: правило «другое слово после предмета» выключено (ценные ключи по шинам)
-L15_EN_BUILD = "l15_en_0.6"     # 22.12.2026: уточнение сида из справки — ключ без него и без близкого условия идёт в мусор
+# L15_EN_BUILD = "l15_en_0.6"   # 22.12.2026: уточнение сида из справки — ключ без него и без близкого условия шёл в мусор сразу: срезан «emergency tyre fitting near me»
+L15_EN_BUILD = "l15_en_0.7"     # 22.12.2026: ключ без уточнения и без близкого условия L1.5 только помечает (far); режет его L2, если хвост не частый
 
 T_OBJECT = 0.60          # близость слова ключа к предмету сида
 T_ACTION = 0.55          # близость слова ключа к действию сида
@@ -169,6 +173,17 @@ TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой 
 T_COND_TRASH = 0.43      # лучшая близость куска ключа к уточнению ниже — условия нет, ключ в мусор
 T_COND_SAME = 0.60       # не ниже — условие то же: ключ не штрафуется за отсутствие слова-уточнения
 COND_NGRAM = 3           # куски ключа: от одного до трёх слов подряд
+# ── l15_en_0.7 (Andrew 22.12.2026) ──
+# Правило 0.6 срезало «emergency tyre fitting near me» при сиде «mobile tyre fitting near me»: близость «emergency» к
+# «mobile» 0,17, условия «с выездом» модель векторов в нём не видит. Andrew: «а этот ключ разве не релевантен нашему
+# сиду?». Проба справки показала, что и сильная модель такие условия не называет (ни «emergency» при «mobile», ни
+# «no credit card» при «no deposit»). Andrew: «пункт 2 предпочтительней, я боюсь, что модель не угадает» — пункт 2:
+# не резать ключи с частым хвостом, те, что L2 поднимает, потому что их слова часто стоят рядом с полным сидом.
+# Что часто рядом с полным сидом, знает L2 (он считает частоту слов по принятым ключам), поэтому L1.5 такой ключ больше
+# не режет, а ставит пометку diag["condition_zone"] = 'far'; L2 (l2_en_0.5) поднимает его, если слова хвоста частые,
+# иначе отправляет в мусор с той же причиной «нет уточнения сида и близкого условия».
+# Откат к 0.6: COND_DEFER_FAR = False (тогда и L2 пометки не увидит).
+COND_DEFER_FAR = True
 COND_WORD_MIN = 4        # в уточнении из нескольких слов наличие проверяется по словам от 4 букв (как в L2.5: «no deposit» → deposit)
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
@@ -795,9 +810,15 @@ class L15FilterEN:
             if conds:
                 diag['condition'] = conds
                 worst = min(conds, key=lambda x: x[1])
+                # if worst[1] < T_COND_TRASH:                                                      (l15_en_0.6)
+                #     return out('TRASH', f"нет уточнения сида «{worst[0]}» и близкого к нему условия", '-no_condition')
+                # diag['condition_zone'] = 'same' if worst[1] >= T_COND_SAME else 'near'
                 if worst[1] < T_COND_TRASH:
-                    return out('TRASH', f"нет уточнения сида «{worst[0]}» и близкого к нему условия", '-no_condition')
-                diag['condition_zone'] = 'same' if worst[1] >= T_COND_SAME else 'near'
+                    if not COND_DEFER_FAR:
+                        return out('TRASH', f"нет уточнения сида «{worst[0]}» и близкого к нему условия", '-no_condition')
+                    diag['condition_zone'] = 'far'             # l15_en_0.7: решит L2 по частоте слов хвоста
+                else:
+                    diag['condition_zone'] = 'same' if worst[1] >= T_COND_SAME else 'near'
 
         # 1. модель сида
         if f.MODEL_RX and not all(i in cov for i in f.MODEL_RX):
@@ -890,7 +911,8 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
 
     seed_qualifiers (l15_en_0.6) — уточнения сида из справки о сиде (make_seed_card(...)["qualifiers"]): «no deposit»,
     «mobile». Не переданы — правило 0.6 не работает, фильтр ведёт себя как 0.5. В result["_l1_5_diag"] у ключа,
-    где уточнения нет, появляется diag["condition"] и diag["condition_zone"] ('same' — то же условие, 'near' — середина).
+    где уточнения нет, появляется diag["condition"] и diag["condition_zone"] ('same' — то же условие, 'near' — середина,
+    'far' (l15_en_0.7) — условия нет: такой ключ остаётся в GREY, а поднимает или режет его L2 по частоте слов хвоста).
 
     forms, geo, qualifiers — те же, что получил L0 (apply_l0_filter_en); можно передать готовый разбор l0.
     geo.places — {название: [(страна, жители, широта, долгота, вид, регион)]}, вид: P — населённый пункт под основным
@@ -949,6 +971,7 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
         else:
             kept.append(it)
     stats['trash'] = len(trash)
+    stats['condition_far'] = sum(1 for r in diag if r['label'] != 'TRASH' and r['diag'].get('condition_zone') == 'far')   # l15_en_0.7
     prev_result['keywords_grey'] = kept
     prev_result['keywords_grey_count'] = len(kept)
     prev_result['_l1_5_trace'].extend(trash)

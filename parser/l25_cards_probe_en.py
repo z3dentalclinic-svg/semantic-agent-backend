@@ -35,7 +35,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
     # system = l25.CARD_SYSTEM_RU_EQUIV_TEST if a.variant == 'equiv' else None                 (до второй пробной редакции)
-    system = {'equiv': l25.CARD_SYSTEM_RU_EQUIV_TEST, 'equiv2': l25.CARD_SYSTEM_RU_EQUIV2_TEST}.get(a.variant)
+    # system = {'equiv': l25.CARD_SYSTEM_RU_EQUIV_TEST, 'equiv2': l25.CARD_SYSTEM_RU_EQUIV2_TEST}.get(a.variant)   (до 22.12.2026, вечер)
+    # 22.12.2026: пробные строки «Равнозначные» и «Близкие» из фильтра убраны (решение Andrew); код с ними — коммит 22bd4e7
+    if a.variant in ('equiv', 'equiv2') and not hasattr(l25, 'CARD_SYSTEM_RU_EQUIV_TEST'):
+        print("пробные строки справки убраны из фильтра 22.12.2026 — проба не запускается (код с ними: коммит 22bd4e7)")
+        return 1
+    system = {'equiv': getattr(l25, 'CARD_SYSTEM_RU_EQUIV_TEST', None), 'equiv2': getattr(l25, 'CARD_SYSTEM_RU_EQUIV2_TEST', None)}.get(a.variant)
     jobs = []
     for part in a.seeds.split('|'):
         seed, _, n = part.partition('=')

@@ -165,6 +165,50 @@ def main() -> int:
             or [t['label'] for t in out['l2_trace']] != [V, V, G, G] or out['l2_trace'][0]['decided_by'] != 'l2_en' \
             or out['l2_config']['pmi_valid_threshold'] != 2.5 or out['l2_config']['build'] != l2.L2_EN_BUILD:
         bad.append(f"  основная функция: {up} | {out['keywords_grey']} | {st} | {[t['label'] for t in out['l2_trace']]}")
+    # l2_en_0.5: ключ с пометкой L1.5 «уточнения сида нет и близкого условия нет» (far) — поднять по частым словам хвоста или в мусор
+    seedm = 'mobile tyre fitting near me'
+    validm = batch(seedm, ['emergency', 'price'], ['kwik'])
+    FAR = lambda w, v=0.2: {'condition': [('mobile', v, w)], 'condition_zone': 'far'}
+    greym = ['emergency tyre fitting near me', 'tyre fitting dublin', 'kwik tyre fitting near me', 'tyre fitting price cork',
+             'tyre fitting cork', 'kwik tyre fitting cork', 'emergency tyre fitting cork']
+    d15m = [{'keyword': 'emergency tyre fitting near me', 'diag': FAR('emergency', 0.171)},
+            {'keyword': 'tyre fitting dublin', 'diag': FAR('dublin')},
+            {'keyword': 'kwik tyre fitting near me', 'diag': FAR('kwik')},
+            {'keyword': 'tyre fitting price cork', 'diag': FAR('price')},
+            {'keyword': 'emergency tyre fitting cork', 'diag': {'condition': [('mobile', 0.5, 'emergency')], 'condition_zone': 'near'}}]
+    mk = lambda diag: {'keywords': list(validm), 'keywords_grey': list(greym), '_l1_5_diag': [dict(d) for d in diag]}
+    outm = l2.apply_l2_filter_en(mk(d15m), seedm, geo=GEO, qualifiers=QUAL)
+    stm = outm['l2_stats']
+    tr = {t['keyword']: t for t in outm['l2_trace']}
+    n += 1
+    want = {'emergency tyre fitting near me': (V, 'kept_frequent'),      # частое слово хвоста — идёт дальше (Andrew: «разве не релевантен?»)
+            'tyre fitting price cork': (V, 'kept_frequent'),
+            'tyre fitting dublin': ('TRASH', 'cut_places_only'),         # в хвосте только место — условию взяться неоткуда
+            'kwik tyre fitting near me': ('TRASH', 'cut_not_raised'),    # редкое слово хвоста — как резал L1.5 0.6
+            'tyre fitting cork': (V, None),                              # без пометки — как в 0.4: в хвосте только место, поднят
+            'kwik tyre fitting cork': (G, None),                         # без пометки — как в 0.4: редкое слово, спорный
+            'emergency tyre fitting cork': (V, None)}                    # пометка «середина» — L2 не режет и не трогает
+    got = {k: (tr[k]['label'], tr[k].get('condition')) for k in greym}
+    if got != want or (stm['l2_valid'], stm['l2_trash'], stm['l2_grey'], stm['cond_far'], stm['cond_far_kept'], stm['cond_far_cut']) != (4, 2, 1, 4, 2, 2) \
+            or outm['keywords_grey'] != ['kwik tyre fitting cork'] or any(k in outm['keywords'] for k in ('tyre fitting dublin', 'kwik tyre fitting near me')) \
+            or not tr['tyre fitting dublin']['decision'].startswith('нет уточнения сида «mobile» и близкого к нему условия; в хвосте только места') \
+            or not tr['kwik tyre fitting near me']['decision'].startswith('нет уточнения сида «mobile» и близкого к нему условия; PMI'):
+        bad.append(f"  ключи без уточнения сида: {got} | {stm} | {outm['keywords_grey']} | {tr['tyre fitting dublin']['decision']} | {tr['kwik tyre fitting near me']['decision']}")
+    # без записей L1.5 (уточнений в справке нет) — как 0.4: в мусор L2 не отправляет
+    outn = l2.apply_l2_filter_en(mk([]), seedm, geo=GEO, qualifiers=QUAL)
+    n += 1
+    if outn['l2_stats']['l2_trash'] != 0 or outn['l2_stats']['cond_far'] != 0 or sorted(outn['keywords_grey']) != ['kwik tyre fitting cork', 'kwik tyre fitting near me'] \
+            or any(t['label'] == 'TRASH' for t in outn['l2_trace']):
+        bad.append(f"  без пометок L1.5 решение изменилось: {outn['l2_stats']} {outn['keywords_grey']}")
+    # откат к 0.4 (COND_FAR_CUT = False): пометка не учитывается
+    l2.COND_FAR_CUT = False
+    try:
+        outo = l2.apply_l2_filter_en(mk(d15m), seedm, geo=GEO, qualifiers=QUAL)
+    finally:
+        l2.COND_FAR_CUT = True
+    n += 1
+    if outo['l2_stats']['l2_trash'] != 0 or [t['label'] for t in outo['l2_trace']] != [t['label'] for t in outn['l2_trace']] or outo['keywords_grey'] != outn['keywords_grey']:
+        bad.append(f"  откат к 0.4: {outo['l2_stats']} {outo['keywords_grey']}")
     # спорных нет — результат не меняется; пустые ключи остаются на месте
     out2 = l2.apply_l2_filter_en({'keywords': ['iphone repair'], 'keywords_grey': []}, 'iphone repair', geo=GEO, qualifiers=QUAL)
     out3 = l2.apply_l2_filter_en({'keywords': ['iphone repair'], 'keywords_grey': ['']}, 'iphone repair', geo=GEO, qualifiers=QUAL)
