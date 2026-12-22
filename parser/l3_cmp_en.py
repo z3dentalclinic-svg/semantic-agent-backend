@@ -42,7 +42,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # L3_CMP_EN_BUILD = "l3_cmp_en_0.4"    # пробные варианты инструкции (--prompt): справка о сиде, уточнения, правила
 
-L3_CMP_EN_BUILD = "l3_cmp_en_0.5"      # вторая редакция правил (rules2; rules2nc — без справки, только уточнения)
+# L3_CMP_EN_BUILD = "l3_cmp_en_0.5"    # вторая редакция правил (rules2; rules2nc — без справки, только уточнения)
+L3_CMP_EN_BUILD = "l3_cmp_en_0.6"      # rules3: строка про уточнение сида — «…или другого условия, при котором человеку нужно то же, что в сиде»
 
 REGION = "весь мир"          # в английской цепочке гео — весь мир (решение Andrew 14.12.2026)
 LANGUAGE = "английский"
@@ -127,7 +128,18 @@ RULES2_SYSTEM = """Очисти список запросов от брака п
 
 Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
 RULES2NC_SYSTEM = RULES2_SYSTEM.replace(" (в справке это строка «Другое»)", "")
-PROMPT_VARIANTS = ("old", "card", "cardq", "rules", "l25", "rules2", "rules2nc")
+# Третья редакция (0.6, 22.12.2026) — меняется одна строка. Проверка 22.12.2026: с правилом «без уточнения сида или его
+# синонима — удалить» обе модели (Hydrogen low, Terra medium) удалили все 105 ключей без слова-уточнения, включая
+# «emergency tyre fitting near me» (Andrew: «разве не релевантен нашему сиду?»); ключи про «no credit card» при сиде
+# «car hire no deposit» (Andrew: «валид, 100 процентов тот же интент») то же правило удаляло раньше (0 из 4).
+# Текст строки показан Andrew и одобрен для пробы 22.12.2026 («окей, давай пробовать»); формулировка без типа сида
+# (услуга, товар, вопрос) — после его вопроса «а если будет товар или инфо-запрос?».
+_R2_QUAL = "— без уточнения сида или его синонима (уточнения названы"
+_R3_QUAL = "— без уточнения сида, его синонима или другого условия, при котором человеку нужно то же, что в сиде (уточнения названы"
+assert RULES2_SYSTEM.count(_R2_QUAL) == 1
+RULES3_SYSTEM = RULES2_SYSTEM.replace(_R2_QUAL, _R3_QUAL)
+# PROMPT_VARIANTS = ("old", "card", "cardq", "rules", "l25", "rules2", "rules2nc")           (до 0.6)
+PROMPT_VARIANTS = ("old", "card", "cardq", "rules", "l25", "rules2", "rules2nc", "rules3")
 
 
 def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
@@ -140,7 +152,8 @@ def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
     extra = []
     if card.get("lines") and variant != "rules2nc":
         extra += [CARD_HEAD] + list(card["lines"])
-    if variant in ("cardq", "rules", "rules2", "rules2nc") and card.get("qualifiers"):
+    # if variant in ("cardq", "rules", "rules2", "rules2nc") and card.get("qualifiers"):       (до 0.6)
+    if variant in ("cardq", "rules", "rules2", "rules2nc", "rules3") and card.get("qualifiers"):
         extra.append(QUAL_HEAD + ", ".join(card["qualifiers"]))
     anchor = f'Сид: "{seed}"'
     assert user.count(anchor) == 1
@@ -157,6 +170,8 @@ def build_prompts(l3, variant, seed, keys, cards, l25_system=None):
         system = RULES2_SYSTEM
     elif variant == "rules2nc":
         system = RULES2NC_SYSTEM
+    elif variant == "rules3":
+        system = RULES3_SYSTEM
     return system, user
 
 
