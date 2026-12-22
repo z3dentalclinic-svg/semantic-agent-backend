@@ -10,23 +10,25 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
 # первый запуск 22.12.2026: 12 авторов, по 2 справки на 6 пробных сидов, судьи Hydrogen и Luna
-WRITERS="fable:low,opus:low,sonnet:medium,haiku:high,astra:low,sol:medium,terra:medium,luna:medium,neon:low,hydro:low,g38:medium,dspro:high"
-SAMPLES=2
-JUDGES="hydro:low,luna:low"
-PROBE="ops/l3_en_writers_probe.json"
-WANT=""                                 # размеченный датасет (ops/l3_en_want.json) — только для финалистов
-CARDS_IN=""                             # готовые справки прошлого запуска
-BUDGET="2.60"                           # потолок расхода на запуск, $
-MAXSEC=330                              # после этого времени новые вызовы не начинаются
+# WRITERS="fable:low,opus:low,sonnet:medium,haiku:high,astra:low,sol:medium,terra:medium,luna:medium,neon:low,hydro:low,g38:medium,dspro:high"
+# SAMPLES=2; JUDGES="hydro:low,luna:low"; PROBE="ops/l3_en_writers_probe.json"; WANT=""; BUDGET="2.60"
+# второй запуск 22.12.2026, две части:
+#   А — три лучших автора и нынешний: ещё по 2 справки (третья и четвёртая) на те же пробные сиды;
+#   Б — три лучших автора: по одной справке на 13 сидов размеченного датасета, судьи на 409 ключах датасета.
+MAXSEC=200                              # после этого времени новые вызовы части не начинаются
 [ -d "$BASE/src" ] || { echo "нет установки"; exit 1; }
 sudo -u fgs -H git -C "$BASE/src" fetch --quiet --depth 1 origin "$BRANCH" || { echo "не удалось обновить код"; exit 1; }
 sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
 echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=iso -1)"
-ARGS=(--writers "$WRITERS" --samples "$SAMPLES" --judges "$JUDGES" --probe "$PROBE" --budget "$BUDGET" --max-seconds "$MAXSEC" --out-base "$BASE/out")
-[ -n "$WANT" ] && ARGS+=(--want "$WANT")
-[ -n "$CARDS_IN" ] && ARGS+=(--cards-in "$CARDS_IN")
-systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
-  -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
-  -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=540 \
-  "$SVC_PY" -m parser.l3_writers_en "${ARGS[@]}" 2>&1 | grep -vE '^\s*$' || echo "сверка завершилась с ошибкой"
+run_part() {   # название, авторы, справок, первая справка, пробные ключи, датасет, потолок $
+  echo "=== часть $1 ==="
+  local ARGS=(--writers "$2" --samples "$3" --first-sample "$4" --judges "hydro:low,luna:low" --probe "$5" --budget "$7" --max-seconds "$MAXSEC" --out-base "$BASE/out")
+  [ -n "$6" ] && ARGS+=(--want "$6")
+  systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
+    -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
+    -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=300 \
+    "$SVC_PY" -m parser.l3_writers_en "${ARGS[@]}" 2>&1 | grep -vE '^\s*$' || echo "часть $1 завершилась с ошибкой"
+}
+run_part "А" "astra:low,hydro:low,sol:medium,g38:medium" 2 2 "ops/l3_en_writers_probe.json" "" "0.80"
+run_part "Б" "astra:low,hydro:low,sol:medium" 1 0 "" "ops/l3_en_want.json" "1.00"
 echo "сервис: $(systemctl is-active fgs-backend || true)"

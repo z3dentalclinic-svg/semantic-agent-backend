@@ -39,7 +39,7 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-L3_WRITERS_EN_BUILD = "l3_writers_en_0.1"
+L3_WRITERS_EN_BUILD = "l3_writers_en_0.2"      # 0.2: --first-sample (дописать справки к прошлому запуску)
 CARD_PREFIXES = ("что ищет человек:", "то же самое:", "другое:")
 CARD_WORD_LIMIT = 60
 
@@ -130,6 +130,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out-base", default="/opt/fgs/prefilter_en/out")
     ap.add_argument("--writers", required=True, help="авторы справки через запятую: g38:medium,opus:low")
     ap.add_argument("--samples", type=int, default=2, help="сколько справок на сид пишет каждый автор")
+    ap.add_argument("--first-sample", type=int, default=0, help="номер первой справки (2 — дописать третью и четвёртую)")
     ap.add_argument("--judges", default="hydro:low,luna:low", help="судьи (модели L3) через запятую")
     ap.add_argument("--prompt", default="rules2", help="инструкция судьи (вариант из l3_cmp_en)")
     ap.add_argument("--cards-in", default="", help="готовые справки прошлого запуска — не писать заново")
@@ -173,6 +174,7 @@ def main(argv=None) -> int:
             print(slug[s], len(probe.get(s, [])))
         return 0
 
+    sample_ids = list(range(a.first_sample, a.first_sample + a.samples))
     state = {"spent": 0.0, "lock": threading.Lock(), "t0": time.time()}
     out_lock = threading.Lock()
 
@@ -198,7 +200,7 @@ def main(argv=None) -> int:
     def writer_lane(w):
         name, level = w
         tag = f"{name}:{level}"
-        jobs = [(si, s) for si in range(a.samples) for s in seeds]
+        jobs = [(si, s) for si in sample_ids for s in seeds]
 
         def one(job):
             si, s = job
@@ -250,7 +252,7 @@ def main(argv=None) -> int:
         jname, jlevel = j
         m = H.MODELS[jname]
         key = os.environ.get(H.KEY_ENV[m["p"]], "").strip()
-        jobs = [(w, si) for w in writers for si in range(a.samples)]
+        jobs = [(w, si) for w in writers for si in sample_ids]
 
         def one(job):
             (wname, wlevel), si = job
