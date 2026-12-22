@@ -29,8 +29,14 @@ GROUP=""
 # девятый запуск 21.12.2026: повтор лучших на второй редакции правил (насколько результат устойчив)
 # ONLY="hydro:low,g38:medium,terra:medium,luna:low,luna:high,opus:low"
 # десятый запуск 21.12.2026: реальная скорость на 1 200 ключах (60 пачек одновременно, 64 потока) — три модели
-ONLY="luna:low,terra:medium,hydro:low"
-WANT="ops/l3_en_want_speed.json"        # набор ключей; по умолчанию размеченный датасет ops/l3_en_want.json
+# ONLY="luna:low,terra:medium,hydro:low"
+# WANT="ops/l3_en_want_speed.json"      # набор ключей; по умолчанию размеченный датасет ops/l3_en_want.json
+# одиннадцатый запуск 22.12.2026: что L3 решит по ключам без уточнения сида, которые L2 0.5 пропускает дальше по частым словам
+# хвоста (emergency tyre fitting near me и другие, 105 ключей); справки — от Astra, нынешнего автора справки
+ONLY="hydro:low,terra:medium"
+WANT="ops/l3_en_want_far.json"
+CARDS="ops/l3_en_cards_astra.json"      # справки о сидах; по умолчанию ops/l3_en_cards.json
+WANTNAME="far"
 # PROMPT="card,cardq,rules,l25"          # варианты инструкции через запятую; old — старая
 # седьмой запуск 21.12.2026: вторая редакция правил на Luna
 # PROMPT="rules2,rules2nc"
@@ -48,8 +54,10 @@ THREADS=64
 # CAP="0.60"
 # BUDGET="0.60"
 # CAP="0.30"
-BUDGET="0.50"
-CAP="0.40"
+# BUDGET="0.50"
+# CAP="0.40"
+BUDGET="0.07"
+CAP="0.06"
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
@@ -61,6 +69,8 @@ sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
 echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=iso -1)"
 
 ARGS="--out-base $BASE/out --want ${WANT:-ops/l3_en_want.json} --threads $THREADS --budget $BUDGET --cap $CAP --save $BASE/out/l3cmp --max-seconds ${MAXSEC:-420} --prompt ${PROMPT:-old}"
+[ -n "${CARDS:-}" ] && ARGS="$ARGS --cards $CARDS"
+[ -n "${WANTNAME:-}" ] && ARGS="$ARGS --want-name $WANTNAME"
 [ -n "$GROUP" ] && ARGS="$ARGS --group $GROUP"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
 # shellcheck disable=SC2086
