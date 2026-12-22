@@ -35,17 +35,23 @@ GROUP=""
 # хвоста (emergency tyre fitting near me и другие, 105 ключей); справки — от Astra, нынешнего автора справки
 ONLY="hydro:low,terra:medium"
 # WANT="ops/l3_en_want_far.json"
-CARDS="ops/l3_en_cards_astra.json"      # справки о сидах; по умолчанию ops/l3_en_cards.json
+# CARDS="ops/l3_en_cards_astra.json"    # справки о сидах; по умолчанию ops/l3_en_cards.json
 # WANTNAME="far"
 # двенадцатый запуск 22.12.2026: третья редакция правил (rules3 — одна новая строка про уточнение сида) на тех же 105 ключах
 # и на 86 ключах про кредитную карту при сиде «car hire no deposit»
-WANT="ops/l3_en_want_far2.json"
-WANTNAME="far2"
+# WANT="ops/l3_en_want_far2.json"
+# WANTNAME="far2"
+# тринадцатый запуск 22.12.2026 (ночь): РАБОЧАЯ инструкция (rules2, без правок), в строку «Уточнения сида» дописаны замены,
+# подтверждённые данными парсинга (L1.5 0.9); 86 ключей про кредитную карту и 49 ключей без условия при сиде «car hire no deposit»
+WANT="ops/l3_en_want_cc.json"
+WANTNAME="cc"
+CARDS="ops/l3_en_cards_astra_repl.json"
 # PROMPT="card,cardq,rules,l25"          # варианты инструкции через запятую; old — старая
 # седьмой запуск 21.12.2026: вторая редакция правил на Luna
 # PROMPT="rules2,rules2nc"
 # PROMPT="rules2"
-PROMPT="rules3"
+# PROMPT="rules3"
+PROMPT="rules2"
 MAXSEC=420                              # после этого времени новые варианты не запускаются
 # THREADS=32                            # потоков на вариант (пачек 28 — все идут одновременно)
 THREADS=64
