@@ -1475,7 +1475,7 @@ def _qualifier_check_pass(result: dict, seed: str, country: str, language: str, 
     # st = {"build": "q1_0.1", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "cost_usd": 0.0, "errors": 0}
     place_cache: dict = {}
     forms = _qual_seed_forms(seed)
-    st = {"build": "q1_0.2", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "skipped_intent": 0,
+    st = {"build": "q1_0.3", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "skipped_intent": 0,
           "cost_usd": 0.0, "errors": 0}
     for src in ("keywords", "keywords_grey"):
         for item in result.get(src) or []:
@@ -1509,8 +1509,12 @@ def _qualifier_check_pass(result: dict, seed: str, country: str, language: str, 
         # if any(_qual_is_place(m, place_cache) for m in miss):   # q1_0.1 — теперь при разборе ключей выше
         #     st["skipped_place"] += len(keys)
         #     continue
+        # cfg = dataclasses.replace(base, region=(country or "ua").lower(), language=language or "ru",
+        #                           system_prompt=QUAL_PROMPT.format(missing=", ".join(miss)))   # q1_0.2
+        # q1_0.3: до 12 пакетов одновременно — проверка стоит до L3 и не должна удлинять прогон (было ~3 с на 218 ключей)
         cfg = dataclasses.replace(base, region=(country or "ua").lower(), language=language or "ru",
-                                  system_prompt=QUAL_PROMPT.format(missing=", ".join(miss)))
+                                  system_prompt=QUAL_PROMPT.format(missing=", ".join(miss)),
+                                  max_parallel=max(int(getattr(base, "max_parallel", 4) or 4), 12))
         sub = apply_l2_5_filter({"keywords": list(keys), "anchors": []}, seed, True, cfg)
         s2 = sub.get("l2_5_stats") or {}
         st["groups"] += 1
