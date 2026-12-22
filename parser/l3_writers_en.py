@@ -39,7 +39,8 @@ import statistics
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-L3_WRITERS_EN_BUILD = "l3_writers_en_0.2"      # 0.2: --first-sample (дописать справки к прошлому запуску)
+L3_WRITERS_EN_BUILD = "l3_writers_en_0.3"      # 0.3: --judges "" — только справки, без судей
+# L3_WRITERS_EN_BUILD = "l3_writers_en_0.2"      # 0.2: --first-sample (дописать справки к прошлому запуску)
 CARD_PREFIXES = ("что ищет человек:", "то же самое:", "другое:")
 CARD_WORD_LIMIT = 60
 
@@ -285,8 +286,9 @@ def main(argv=None) -> int:
         with ThreadPoolExecutor(max_workers=a.judge_threads) as ex:
             list(ex.map(one, jobs))
 
-    with ThreadPoolExecutor(max_workers=len(judges)) as ex:
-        list(ex.map(judge_lane, judges))
+    if judges:
+        with ThreadPoolExecutor(max_workers=len(judges)) as ex:
+            list(ex.map(judge_lane, judges))
     print(f"итого: {time.time() - state['t0']:.0f} с, расход запуска ${state['spent']:.3f}", flush=True)
     return 0
 
