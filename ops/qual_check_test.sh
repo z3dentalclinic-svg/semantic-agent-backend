@@ -50,7 +50,8 @@ def groups_of(d):
     return g
 def is_place(w):
     try:
-        return any(r.get("fclass") in ("P", "A", "T") for r in GB.lookup([w]).get(w, []))
+        return any(r.get("fclass") == "A" or (r.get("fclass") == "P" and (r.get("pop") or 0) >= 1000)
+                   for r in GB.lookup([w]).get(w, []))
     except Exception:  # noqa: BLE001
         return False
 sets = []
