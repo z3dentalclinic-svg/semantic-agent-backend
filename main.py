@@ -1400,6 +1400,38 @@ def _qual_is_place(word: str, cache: dict) -> bool:
     return ok
 
 
+# q1_0.2 (2026-12-22, по проверке на 193 прогонах rl3): судится только уточнение предмета — слово сида,
+# которое зависит от главного: прилагательное («английского») или существительное не в именительном падеже
+# («цветов», «пылесосов»). Отдельное слово в именительном («цена», «аэропорт») — намерение или другое, его
+# отсутствие не значит «запрос про другое». В q1_0.1 при сиде «установка кондиционера цена» проверка срезала
+# 376 из 2 112 ключей без «цены», в том числе «установка кондиционера сплит системы».
+def _qual_seed_forms(seed: str) -> list:
+    """[(слово сида, начальная форма, зависимое ли)] — зависимое: ADJF/PRTF или NOUN не в nomn."""
+    try:
+        from utils.normalizer import _MORPH as _qm
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for t in re.findall(r"[а-яё]+", (seed or "").lower()):
+        if len(t) < 3:
+            continue
+        p = _qm.parse(t)[0]
+        tag = str(p.tag)
+        dep = ("ADJF" in tag or "PRTF" in tag) or ("NOUN" in tag and "nomn" not in tag)
+        out.append((t.replace("ё", "е"), (p.normal_form or t).replace("ё", "е"), dep))
+    return out
+
+
+def _qual_is_dependent(word: str, forms: list) -> bool:
+    """Недостающая лемма L1.5 (бывает искажена: «цветок» при «цветов» → «цвет») — зависимое слово сида?
+    Совпадение по начальной форме, слову или первым 4 буквам. Не нашли — не судим (False)."""
+    w = (word or "").replace("ё", "е")
+    for t, nf, dep in forms:
+        if nf == w or t == w or (len(w) >= 4 and t[:4] == w[:4]):
+            return dep
+    return False
+
+
 def _qualifier_check_pass(result: dict, seed: str, country: str, language: str, tracer=None,
                           base_config=None) -> dict:
     """Q1: возвращает карту срезанных {kw: {blocked_by, reason}} (пустую, если резать нечего).
@@ -1426,6 +1458,25 @@ def _qualifier_check_pass(result: dict, seed: str, country: str, language: str, 
     if not reasons:
         return {}
     groups: dict = {}
+    # for src in ("keywords", "keywords_grey"):                                    # q1_0.1
+    #     for item in result.get(src) or []:
+    #         k = _kw(item)
+    #         rs = reasons.get(_norm(k))
+    #         if not rs:
+    #             continue
+    #         miss = tuple(sorted({m.split(":", 1)[1] for m in rs.split(":", 1)[1].split(",")
+    #                              if m.startswith("no_proof:") and m.split(":", 1)[1]}))
+    #         if miss and k not in groups.setdefault(miss, []):
+    #             groups[miss].append(k)
+    # if not groups:
+    #     return {}
+    # base = base_config or _build_l2_5_config()
+    # place_cache: dict = {}
+    # st = {"build": "q1_0.1", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "cost_usd": 0.0, "errors": 0}
+    place_cache: dict = {}
+    forms = _qual_seed_forms(seed)
+    st = {"build": "q1_0.2", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "skipped_intent": 0,
+          "cost_usd": 0.0, "errors": 0}
     for src in ("keywords", "keywords_grey"):
         for item in result.get(src) or []:
             k = _kw(item)
@@ -1434,21 +1485,30 @@ def _qualifier_check_pass(result: dict, seed: str, country: str, language: str, 
                 continue
             miss = tuple(sorted({m.split(":", 1)[1] for m in rs.split(":", 1)[1].split(",")
                                  if m.startswith("no_proof:") and m.split(":", 1)[1]}))
-            if miss and k not in groups.setdefault(miss, []):
-                groups[miss].append(k)
+            if not miss:
+                continue
+            if any(_qual_is_place(m, place_cache) for m in miss):      # место — дело гео-правил
+                st["skipped_place"] += 1
+                continue
+            dep = tuple(m for m in miss if _qual_is_dependent(m, forms))
+            if not dep:                                                   # нет уточнения предмета («цена»)
+                st["skipped_intent"] += 1
+                continue
+            if k not in groups.setdefault(dep, []):
+                groups[dep].append(k)
     if not groups:
+        if st["skipped_place"] or st["skipped_intent"]:
+            result["_l2_5_qualifier_stats"] = st
         return {}
     base = base_config or _build_l2_5_config()
-    place_cache: dict = {}
-    st = {"build": "q1_0.1", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "cost_usd": 0.0, "errors": 0}
     cut_all: dict = {}
     cut_anchors = []
     trace = []
     _t0 = time.time()
     for miss, keys in groups.items():
-        if any(_qual_is_place(m, place_cache) for m in miss):
-            st["skipped_place"] += len(keys)
-            continue
+        # if any(_qual_is_place(m, place_cache) for m in miss):   # q1_0.1 — теперь при разборе ключей выше
+        #     st["skipped_place"] += len(keys)
+        #     continue
         cfg = dataclasses.replace(base, region=(country or "ua").lower(), language=language or "ru",
                                   system_prompt=QUAL_PROMPT.format(missing=", ".join(miss)))
         sub = apply_l2_5_filter({"keywords": list(keys), "anchors": []}, seed, True, cfg)
