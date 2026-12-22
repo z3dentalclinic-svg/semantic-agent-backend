@@ -5,8 +5,8 @@
 set -uo pipefail
 RID="r_b1a04c0a6375221d2e"
 echo "служба: $(systemctl show fgs-backend -p ActiveEnterTimestamp -p NRestarts | tr '\n' ' ')"
-cd /opt/fgs/app
-sudo -u fgs env $(grep -v '^#' /opt/fgs/.env | xargs) /opt/fgs/venv/bin/python - "$RID" <<'PY'
+W=$(mktemp -d /tmp/kzp-XXXXXX); chmod 755 "$W"; trap 'rm -rf "$W"' EXIT
+cat > "$W/p.py" <<'PY'
 import asyncio, datetime, gzip, json, logging, os, sqlite3, sys, time, urllib.request
 sys.path.insert(0, "/opt/fgs/app"); logging.disable(logging.WARNING)
 RID = sys.argv[1]
@@ -59,3 +59,6 @@ async def go():
         print(f"   {label}: идей {len(r.get('ideas') or [])}, страниц {st.get('pages')}, гео {st.get('geo')}, язык {st.get('language')}, ошибка {r.get('error')}")
 asyncio.run(go())
 PY
+chown -R fgs:fgs "$W"
+systemd-run --wait --pipe --quiet --collect -p User=fgs -p Group=fgs -p EnvironmentFile=/opt/fgs/.env \
+  -p MemoryMax=2G -p WorkingDirectory=/opt/fgs/app /opt/fgs/venv/bin/python -u "$W/p.py" "$RID" 2>&1 | tail -200
