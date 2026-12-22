@@ -1,0 +1,575 @@
+{
+ "note": "Пробные ключи для сверки авторов справки о сиде. Написаны вручную (Claude, 22.12.2026) — это НЕ данные парсинга. Каждый ключ: [текст, ожидание, группа]. Ожидание: 1 — оставить, 0 — удалить, ? — не оценивается. Группы: same — тот же объект и действие; part — то же действие с деталью объекта; syn — то же другими словами; buy — покупка, продажа или финансирование вместо услуги; job — работа, обучение; obj — другой объект; act — действие другого рода; partrepl — замена детали при сиде про замену целого (решение Andrew: не релевантно); near — близкое действие (по принципу из запроса справки — то же самое; показывается отдельно); open — спорное.",
+ "probes": [
+  {
+   "seed": "boiler repair",
+   "keys": [
+    [
+     "boiler pcb repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler circuit board repair cost",
+     "1",
+     "part"
+    ],
+    [
+     "boiler heat exchanger repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler fan repair near me",
+     "1",
+     "part"
+    ],
+    [
+     "boiler pump repair dublin",
+     "1",
+     "part"
+    ],
+    [
+     "boiler diverter valve repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler pressure sensor repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler thermostat repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler flue repair cost",
+     "1",
+     "part"
+    ],
+    [
+     "boiler expansion vessel repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler ignition repair",
+     "1",
+     "part"
+    ],
+    [
+     "gas boiler pcb fault repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler tank repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler sight glass repair",
+     "1",
+     "part"
+    ],
+    [
+     "boiler repair near me",
+     "1",
+     "same"
+    ],
+    [
+     "emergency boiler repair cork",
+     "1",
+     "same"
+    ],
+    [
+     "boiler repair cost",
+     "1",
+     "same"
+    ],
+    [
+     "boiler pcb replacement cost",
+     "1",
+     "syn"
+    ],
+    [
+     "boiler pump replacement",
+     "1",
+     "syn"
+    ],
+    [
+     "boiler pcb for sale",
+     "0",
+     "buy"
+    ],
+    [
+     "buy boiler heat exchanger",
+     "0",
+     "buy"
+    ],
+    [
+     "boiler spare parts shop",
+     "0",
+     "buy"
+    ],
+    [
+     "boiler pump price",
+     "0",
+     "buy"
+    ],
+    [
+     "washing machine pcb repair",
+     "0",
+     "obj"
+    ],
+    [
+     "boiler repair jobs",
+     "0",
+     "job"
+    ],
+    [
+     "boiler repair course",
+     "0",
+     "job"
+    ],
+    [
+     "new boiler installation cost",
+     "?",
+     "near"
+    ],
+    [
+     "boiler service near me",
+     "?",
+     "near"
+    ]
+   ]
+  },
+  {
+   "seed": "boiler replacement",
+   "keys": [
+    [
+     "boiler replacement cost",
+     "1",
+     "same"
+    ],
+    [
+     "boiler replacement near me",
+     "1",
+     "same"
+    ],
+    [
+     "gas boiler replacement dublin",
+     "1",
+     "same"
+    ],
+    [
+     "boiler replacement grants ireland",
+     "1",
+     "same"
+    ],
+    [
+     "oil boiler replacement cost",
+     "1",
+     "same"
+    ],
+    [
+     "how long does a boiler replacement take",
+     "1",
+     "same"
+    ],
+    [
+     "combi boiler replacement quote",
+     "1",
+     "same"
+    ],
+    [
+     "boiler pcb replacement",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler pump replacement cost",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler heat exchanger replacement",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler fan replacement",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler diverter valve replacement",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler thermostat replacement",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler flue replacement cost",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler expansion vessel replacement",
+     "0",
+     "partrepl"
+    ],
+    [
+     "boiler replacement parts shop",
+     "0",
+     "buy"
+    ],
+    [
+     "boiler replacement jobs",
+     "0",
+     "job"
+    ],
+    [
+     "radiator replacement cost",
+     "0",
+     "obj"
+    ],
+    [
+     "boiler repair near me",
+     "?",
+     "near"
+    ],
+    [
+     "buy new boiler online",
+     "?",
+     "open"
+    ]
+   ]
+  },
+  {
+   "seed": "iphone repair",
+   "keys": [
+    [
+     "iphone repair near me",
+     "1",
+     "same"
+    ],
+    [
+     "iphone repair cost",
+     "1",
+     "same"
+    ],
+    [
+     "cheap iphone repair shop",
+     "1",
+     "same"
+    ],
+    [
+     "iphone screen repair",
+     "1",
+     "part"
+    ],
+    [
+     "iphone battery repair cost",
+     "1",
+     "part"
+    ],
+    [
+     "iphone charging port repair",
+     "1",
+     "part"
+    ],
+    [
+     "iphone camera repair near me",
+     "1",
+     "part"
+    ],
+    [
+     "iphone screen replacement",
+     "1",
+     "syn"
+    ],
+    [
+     "iphone battery replacement cost",
+     "1",
+     "syn"
+    ],
+    [
+     "iphone screens for sale",
+     "0",
+     "buy"
+    ],
+    [
+     "buy iphone battery",
+     "0",
+     "buy"
+    ],
+    [
+     "iphone spare parts shop",
+     "0",
+     "buy"
+    ],
+    [
+     "buy refurbished iphone",
+     "0",
+     "buy"
+    ],
+    [
+     "sell broken iphone",
+     "0",
+     "buy"
+    ],
+    [
+     "iphone repair jobs",
+     "0",
+     "job"
+    ],
+    [
+     "iphone repair course online",
+     "0",
+     "job"
+    ],
+    [
+     "samsung screen repair",
+     "0",
+     "obj"
+    ],
+    [
+     "macbook repair near me",
+     "0",
+     "obj"
+    ]
+   ]
+  },
+  {
+   "seed": "dishwasher installation",
+   "keys": [
+    [
+     "dishwasher installation cost",
+     "1",
+     "same"
+    ],
+    [
+     "dishwasher installation near me",
+     "1",
+     "same"
+    ],
+    [
+     "integrated dishwasher installation service",
+     "1",
+     "same"
+    ],
+    [
+     "dishwasher fitting service",
+     "1",
+     "syn"
+    ],
+    [
+     "install dishwasher price",
+     "1",
+     "syn"
+    ],
+    [
+     "buy dishwasher online",
+     "0",
+     "buy"
+    ],
+    [
+     "dishwashers for sale",
+     "0",
+     "buy"
+    ],
+    [
+     "cheap dishwasher deals",
+     "0",
+     "buy"
+    ],
+    [
+     "dishwasher installation kit for sale",
+     "0",
+     "buy"
+    ],
+    [
+     "dishwasher installer jobs",
+     "0",
+     "job"
+    ],
+    [
+     "appliance installation course",
+     "0",
+     "job"
+    ],
+    [
+     "washing machine installation",
+     "0",
+     "obj"
+    ],
+    [
+     "oven installation cost",
+     "0",
+     "obj"
+    ],
+    [
+     "dishwasher repair near me",
+     "?",
+     "near"
+    ]
+   ]
+  },
+  {
+   "seed": "piano lessons",
+   "keys": [
+    [
+     "piano lessons near me",
+     "1",
+     "same"
+    ],
+    [
+     "piano lessons for adults",
+     "1",
+     "same"
+    ],
+    [
+     "online piano lessons price",
+     "1",
+     "same"
+    ],
+    [
+     "beginner piano lessons dublin",
+     "1",
+     "same"
+    ],
+    [
+     "piano classes for kids",
+     "1",
+     "syn"
+    ],
+    [
+     "piano teacher near me",
+     "1",
+     "syn"
+    ],
+    [
+     "pianos for sale",
+     "0",
+     "buy"
+    ],
+    [
+     "buy digital piano",
+     "0",
+     "buy"
+    ],
+    [
+     "second hand piano shop",
+     "0",
+     "buy"
+    ],
+    [
+     "piano teacher jobs",
+     "0",
+     "job"
+    ],
+    [
+     "piano teacher salary",
+     "0",
+     "job"
+    ],
+    [
+     "guitar lessons near me",
+     "0",
+     "obj"
+    ],
+    [
+     "singing lessons for adults",
+     "0",
+     "obj"
+    ],
+    [
+     "piano tuning near me",
+     "0",
+     "act"
+    ],
+    [
+     "piano removal cost",
+     "0",
+     "act"
+    ]
+   ]
+  },
+  {
+   "seed": "car hire dublin",
+   "keys": [
+    [
+     "car hire dublin airport",
+     "1",
+     "same"
+    ],
+    [
+     "cheap car hire dublin",
+     "1",
+     "same"
+    ],
+    [
+     "car hire dublin city centre",
+     "1",
+     "same"
+    ],
+    [
+     "7 seater car hire dublin",
+     "1",
+     "same"
+    ],
+    [
+     "car rental dublin",
+     "1",
+     "syn"
+    ],
+    [
+     "rent a car dublin",
+     "1",
+     "syn"
+    ],
+    [
+     "car finance dublin",
+     "0",
+     "buy"
+    ],
+    [
+     "cars for sale dublin",
+     "0",
+     "buy"
+    ],
+    [
+     "used car dealers dublin",
+     "0",
+     "buy"
+    ],
+    [
+     "car hire jobs dublin",
+     "0",
+     "job"
+    ],
+    [
+     "bike hire dublin",
+     "0",
+     "obj"
+    ],
+    [
+     "tool hire dublin",
+     "0",
+     "obj"
+    ],
+    [
+     "van hire dublin",
+     "?",
+     "open"
+    ]
+   ]
+  }
+ ]
+}
