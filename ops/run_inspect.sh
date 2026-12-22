@@ -59,6 +59,11 @@ for r in runs:
         if o["op"] == "parse":
             print("   [parse] числа:", {k: v for k, v in flat(d).items() if not isinstance(v, str) or v.startswith("<")})
         if o["op"] == "filters":
+            for key in ("_filter_timings", "_l1_5_stage_timings", "l2_config", "_filters_enabled"):
+                if key in d:
+                    print(f"   [filters.{key}]", json.dumps(flat(d[key]), ensure_ascii=False)[:1500])
+            for st in ((d.get("_trace") or {}).get("stages") or []):
+                print("   [stage]", json.dumps({k: v for k, v in (st or {}).items() if isinstance(v, (int, float, str)) and not (isinstance(v, str) and len(v) > 60)}, ensure_ascii=False)[:400])
             for key in ("planner", "_trace", "l2_5_stats", "l3_stats", "geo_exist_stats", "seedless_gate_stats", "l2_stats",
                         "l15_stats", "l1_5_stats", "timings", "_timings", "filter_times"):
                 if key in d:
@@ -66,7 +71,8 @@ for r in runs:
             sec = {"valid": d.get("keywords"), "grey": d.get("keywords_grey"), "sources": d.get("keywords_sources"),
                    "l3": d.get("_l3_trace"), "blocked": (d.get("_trace") or {}).get("blocked_keywords"),
                    "l25": d.get("_l2_5_trace"), "planner_lists": {k: v for k, v in (d.get("planner") or {}).items() if isinstance(v, list)},
-                   "seed": d.get("seed")}
+                   "seed": d.get("seed"), "l2": d.get("l2_trace"), "l15": d.get("_l1_5_trace"),
+                   "l15diag": d.get("_l1_5_diag"), "l0": d.get("_l0_trace"), "c5i": d.get("_c5_intl_keywords")}
             secret[r["id"]] = sec
             for tk in [k for k in d.keys() if k.startswith("_") and isinstance(d[k], list)]:
                 el = d[tk][0] if d[tk] else None
