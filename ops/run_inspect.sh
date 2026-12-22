@@ -19,7 +19,8 @@ S3rv62rhge0/RcJewVtxs6zNWcD5O8Sjc5ygge+Adek/AgMBAAE=
 PEM_EOF
 cat > "$W/p.py" <<'PY_EOF'
 import datetime, gzip, json, os, sqlite3, subprocess, sys, tempfile
-PUB = sys.argv[1]; RUNS = "/var/data/runs/0"
+# PUB = sys.argv[1]; RUNS = "/var/data/runs/0"
+PUB = sys.argv[1]; RUNS = "/var/data/runs/14"   # файлы прогонов лежат по пользователю: runs/<user>/<run>/
 db = sqlite3.connect("file:/var/data/cabinet.sqlite?mode=ro", uri=True, timeout=30); db.row_factory = sqlite3.Row
 print("run_ops:", [r[1] for r in db.execute("PRAGMA table_info(run_ops)")])
 f = lambda t: datetime.datetime.fromtimestamp(float(t or 0), datetime.timezone.utc).strftime("%d.%m %H:%M:%S")
