@@ -22,10 +22,15 @@ cat > "$W/p.py" <<'PY_EOF'
 import ast, collections, gzip, json, logging, os, sqlite3, subprocess, sys, tempfile, time, urllib.request
 sys.path.insert(0, "/opt/fgs/app"); logging.disable(logging.WARNING)
 PUB = sys.argv[1]
+GK = os.environ.get("GEMINI_API_KEY", "")
 src = open("/opt/fgs/app/main.py", encoding="utf-8").read()
 ns = {}
 for node in ast.parse(src).body:
     if isinstance(node, ast.Assign) and any(getattr(t, "id", "") in ("QUAL_PROMPT", "QUAL_REASON") for t in node.targets):
+        exec(compile(ast.Module([node], []), "main.py", "exec"), ns)
+    # q1_0.2: сама функция и помощники — из выложенного main.py
+    if isinstance(node, ast.FunctionDef) and node.name in ("_qual_is_place", "_qual_seed_forms", "_qual_is_dependent",
+                                                           "_qualifier_check_pass"):
         exec(compile(ast.Module([node], []), "main.py", "exec"), ns)
 assert "QUAL_PROMPT" in ns, "в выложенном main.py нет QUAL_PROMPT"
 from filters.l2_5_filter import apply_l2_5_filter, L2_5Config
@@ -83,6 +88,20 @@ for r in db.execute("SELECT id FROM runs WHERE user_id = 0 AND id LIKE 'rl3-%' O
             if miss:
                 groups[miss].append(k)
     cc = ((dd.get("_trace") or {}).get("country") or r["id"].split("-")[1])[:2]
+    # q1_0.2: прогоняется выложенная функция целиком (разбор слов сида, места, намерения)
+    import logging as _lg, re as _re, time as _tm
+    ns.update({"os": os, "time": _tm, "re": _re, "logger": _lg.getLogger("q1v"), "apply_l2_5_filter": apply_l2_5_filter,
+               "_build_l2_5_config": lambda: L2_5Config(api_key=GK)})
+    allk = [k for ks in groups.values() for k in ks]
+    fake = {"keywords": [], "keywords_grey": list(dict.fromkeys(allk)), "anchors": [], "_l1_5_diag": dd.get("_l1_5_diag") or []}
+    cutmap = ns["_qualifier_check_pass"](fake, dd.get("seed"), cc, "ru", None, None)
+    qs = fake.get("_l2_5_qualifier_stats") or {}
+    cost += float(qs.get("cost_usd") or 0)
+    tot["всего"] += len(set(allk)); tot["проверено"] += int(qs.get("input") or 0); tot["срезано"] += len(cutmap)
+    tot["место — не проверялось"] += int(qs.get("skipped_place") or 0); tot["намерение — не проверялось"] += int(qs.get("skipped_intent") or 0)
+    tot["ошибок модели"] += int(qs.get("errors") or 0)
+    e = per_seed[dd.get("seed")]; e[0] += len(set(allk)); e[1] += len(cutmap); e[2].extend(list(cutmap)[:30])
+    continue
     for miss, ks in groups.items():
         tot["всего"] += len(ks)
         if any(is_place(m) for m in miss):
