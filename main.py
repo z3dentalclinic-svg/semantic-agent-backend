@@ -1355,6 +1355,145 @@ def _seedless_intent_pass(result: dict, seed: str, country: str, language: str) 
     return {kw: {"blocked_by": "l2_5_filter", "reason": SEEDLESS_REASON} for kw in cut}
 
 
+# ── Q1 (2026-12-22, Andrew «да»): проверка смысла для ключей без уточнения сида ─────────────────
+# Дыра: L1.5 делит сид на главные слова и уточнения («школа английского»: главное «школа», уточнение
+# «английский»). Ключ с главными словами, но без уточнения он не режет, а отдаёт дальше спорным
+# («main_axes_proven_other_missing»), и спорный идёт сразу в L3. L3 убирает только брак парсинга: «школа 00»,
+# «школа в майнкрафте» для него настоящие запросы, и он их оставляет (прогон Andrew 22.12, KZ: 59 таких VALID).
+# Просто резать ключи без уточнения нельзя: «букет доставка минск» при сиде «доставка цветов минск»,
+# «установка кондиционеров в квартиру» при «установка кондиционера цена» — нормальные ключи.
+# Поэтому — проверка смысла моделью L2.5 (Gemini Flash-Lite), в промпте названо недостающее слово:
+# 0 — без него запрос про другое (режем), 1 — всё равно про то же (ключ идёт дальше, как раньше: VALID — в L2.5,
+# GREY — в L3). Слово-место (район из districts.json, регион или населённый пункт от 1000 в общей гео-базе)
+# не проверяется — это дело гео-правил. Проба 22.12 (ops/qual_check_test.sh): шум KZ — срезано 48 из 59,
+# у «букет…» и «установка кондиционеров в квартиру» — 0; срезаны «установка кондиционера в авто»,
+# «доставка подарков рига». Сбой вызова модели ключи не режет. Откат: QUAL_CHECK_OFF=1.
+QUAL_REASON = "без уточнения сида «{missing}» запрос про другое (L2.5, проверка уточнения)"
+QUAL_PROMPT = """Проверь список запросов. Дан SEED. Во всех запросах нет слова «{missing}» из SEED. Для каждого запроса вынеси вердикт: 1 или 0.
+
+Ставь 1, если запрос всё равно про то же, что ищут по SEED: слово «{missing}» подразумевается, заменено синонимом, переводом или разновидностью, или его отсутствие не меняет предмет поиска.
+Ставь 0, если без слова «{missing}» запрос про другое: другой предмет, другая услуга, другая тема.
+
+Не выдумывай запросу оправданий.
+Верни только строку из 1 и 0 через запятую, по числу запросов, без пояснений."""
+
+
+def _qual_is_place(word: str, cache: dict) -> bool:
+    """Слово — место: район из districts.json или регион / населённый пункт от 1000 в общей гео-базе."""
+    if word in cache:
+        return cache[word]
+    ok = False
+    try:
+        from geo import districts as _gdq
+        ok = bool(_gdq.countries(word))
+    except Exception:  # noqa: BLE001
+        pass
+    if not ok:
+        try:
+            from geo import geobase as _gbq
+            if _gbq.enabled():
+                ok = any(r.get("fclass") == "A" or (r.get("fclass") == "P" and (r.get("pop") or 0) >= 1000)
+                         for r in _gbq.lookup([word]).get(word, []))
+        except Exception:  # noqa: BLE001
+            pass
+    cache[word] = ok
+    return ok
+
+
+def _qualifier_check_pass(result: dict, seed: str, country: str, language: str, tracer=None,
+                          base_config=None) -> dict:
+    """Q1: возвращает карту срезанных {kw: {blocked_by, reason}} (пустую, если резать нечего).
+    Срезанные убираются из result["keywords"] / result["keywords_grey"] и уходят в anchors;
+    статистика — в result["_l2_5_qualifier_stats"] (цена потом прибавляется к l2_5_stats)."""
+    if os.environ.get("QUAL_CHECK_OFF", "").strip() == "1":
+        return {}
+    import dataclasses
+    _norm = lambda x: " ".join((x or "").lower().replace("ё", "е").split())
+
+    def _kw(item):
+        if isinstance(item, str):
+            return item
+        if isinstance(item, dict):
+            return item.get("keyword") or item.get("query") or ""
+        return ""
+
+    reasons = {}
+    for r in result.get("_l1_5_diag") or []:
+        if isinstance(r, dict):
+            rs = str(r.get("reason") or "")
+            if rs.startswith("main_axes_proven_other_missing:"):
+                reasons[_norm(r.get("keyword"))] = rs
+    if not reasons:
+        return {}
+    groups: dict = {}
+    for src in ("keywords", "keywords_grey"):
+        for item in result.get(src) or []:
+            k = _kw(item)
+            rs = reasons.get(_norm(k))
+            if not rs:
+                continue
+            miss = tuple(sorted({m.split(":", 1)[1] for m in rs.split(":", 1)[1].split(",")
+                                 if m.startswith("no_proof:") and m.split(":", 1)[1]}))
+            if miss and k not in groups.setdefault(miss, []):
+                groups[miss].append(k)
+    if not groups:
+        return {}
+    base = base_config or _build_l2_5_config()
+    place_cache: dict = {}
+    st = {"build": "q1_0.1", "groups": 0, "input": 0, "cut": 0, "skipped_place": 0, "cost_usd": 0.0, "errors": 0}
+    cut_all: dict = {}
+    cut_anchors = []
+    trace = []
+    _t0 = time.time()
+    for miss, keys in groups.items():
+        if any(_qual_is_place(m, place_cache) for m in miss):
+            st["skipped_place"] += len(keys)
+            continue
+        cfg = dataclasses.replace(base, region=(country or "ua").lower(), language=language or "ru",
+                                  system_prompt=QUAL_PROMPT.format(missing=", ".join(miss)))
+        sub = apply_l2_5_filter({"keywords": list(keys), "anchors": []}, seed, True, cfg)
+        s2 = sub.get("l2_5_stats") or {}
+        st["groups"] += 1
+        st["input"] += len(keys)
+        try:
+            st["cost_usd"] += float(s2.get("cost_usd") or 0)
+            st["errors"] += int(s2.get("l2_5_error") or 0)
+        except (TypeError, ValueError):
+            pass
+        why = QUAL_REASON.format(missing=", ".join(miss))
+        for t in sub.get("_l2_5_trace") or []:
+            trace.append({"keyword": t.get("keyword"), "binary": t.get("binary"), "missing": list(miss)})
+            if t.get("binary") == 0:
+                cut_all[t["keyword"]] = why
+        for a in sub.get("anchors") or []:
+            if isinstance(a, dict) and a.get("anchor_reason") == "L2_5_TRASH":
+                a["anchor_reason"] = "L2_5_QUALIFIER_TRASH"
+                cut_anchors.append(a)
+    st["cost_usd"] = round(st["cost_usd"], 6)
+    st["cut"] = len(cut_all)
+    st["wall"] = round(time.time() - _t0, 2)
+    result["_l2_5_qualifier_stats"] = st
+    result["_l2_5_qualifier_trace"] = trace
+    logger.info(f"[L2.5 qualifier] groups={st['groups']} input={st['input']} cut={st['cut']} "
+                f"skipped_place={st['skipped_place']} wall={st['wall']}s cost=${st['cost_usd']}")
+    if not cut_all:
+        return {}
+    cut_norm = {_norm(k) for k in cut_all}
+    if tracer is not None:
+        tracer.before_filter("l2_5_qualifier", list(result.get("keywords") or []) + list(result.get("keywords_grey") or []))
+    result["keywords"] = [k for k in result.get("keywords") or [] if _norm(_kw(k)) not in cut_norm]
+    result["keywords_grey"] = [k for k in result.get("keywords_grey") or [] if _norm(_kw(k)) not in cut_norm]
+    result.setdefault("anchors", []).extend(cut_anchors)
+    if "keywords_grey_count" in result:
+        result["keywords_grey_count"] = len(result["keywords_grey"])
+    for ck in ("count", "total_count", "total_unique_keywords"):
+        if ck in result:
+            result[ck] = len(result["keywords"])
+    if tracer is not None:
+        tracer.after_filter("l2_5_qualifier", list(result["keywords"]) + list(result["keywords_grey"]), reasons=cut_all)
+    return {kw: {"blocked_by": "l2_5_filter", "reason": why} for kw, why in cut_all.items()}
+
+
 def apply_filters_traced(result: dict, seed: str, country: str, 
                           method: str, language: str = "ru", deduplicate: bool = False,
                           enabled_filters: str = "pre,geo,bpf", l2_config = None, l2_5_config = None, l3_config = None,
@@ -1639,6 +1778,16 @@ def apply_filters_traced(result: dict, seed: str, country: str,
             l2_trace=l2_trace,
         )
     
+    # Q1 (2026-12-22, Andrew «да»): ключи «главные слова сида есть, уточнения нет» — проверка смысла до L3
+    _qual_blocked_map = {}
+    if run_l25 and (result.get("keywords") or result.get("keywords_grey")):
+        try:
+            _t0 = time.time()
+            _qual_blocked_map = _qualifier_check_pass(result, seed, country, language, parser.tracer, l2_5_config)
+            _timings["l2_5_qualifier"] = round(time.time() - _t0, 4)
+        except Exception as e:  # noqa: BLE001 — сбой проверки ключи не режет
+            logger.error(f"[L2.5 qualifier] error: {e}")
+
     # L2.5 GEMINI FLASH-LITE — ЧИСТКА ВАЛИДОВ (между L2 и L3, по result["keywords"], НЕ по grey)
     _l2_5_stage_data = None
     _l2_5_blocked_map = None
@@ -1876,6 +2025,20 @@ def apply_filters_traced(result: dict, seed: str, country: str,
                 stages.append(_l2_5_stage_data)
         if _l2_5_blocked_map:
             result["_trace"].setdefault("blocked_keywords", {}).update(_l2_5_blocked_map)
+
+    # Q1: срезанные проверкой уточнения — в таблицу заблокированных (как срезы L2.5); цена — в общий l2_5_stats
+    if _qual_blocked_map and isinstance(result.get("_trace"), dict):
+        result["_trace"].setdefault("blocked_keywords", {}).update(_qual_blocked_map)
+    _qst = result.pop("_l2_5_qualifier_stats", None)
+    if isinstance(_qst, dict) and _qst:
+        _b25 = result.get("l2_5_stats")
+        if not isinstance(_b25, dict):
+            _b25 = result["l2_5_stats"] = {}
+        try:
+            _b25["cost_usd"] = round(float(_b25.get("cost_usd") or 0) + float(_qst.get("cost_usd") or 0), 6)
+        except (TypeError, ValueError):
+            pass
+        _b25["qualifier"] = _qst
 
     # sag_0.1: срезанные шагом «действие сида» — в таблицу заблокированных
     if _seedless_gate_blocked_map and isinstance(result.get("_trace"), dict):
