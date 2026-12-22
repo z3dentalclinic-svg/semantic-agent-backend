@@ -26,6 +26,18 @@ l1_5_filter_en.py — английский L1.5: разбирает ключи, 
       существительное: «car finance no deposit» при сиде «car hire no deposit» → мусор (см. HEAD_STEM_MIN).
       В 0.5 это правило ВЫКЛЮЧЕНО (OTHER_HEAD_TRASH): оно же резало «mobile tyre repair near me» — ценные ключи.
 
+В 0.6 добавлено одно правило (Andrew 22.12.2026: «мы будем заведомо слать в L3 мусор и одни и те же ключи проверять
+дважды — это нехорошо»; «no credit card при сиде car hire no deposit — валид, 100 процентов тот же интент»):
+    • уточнение сида из справки — справка о сиде (её пишет сильная модель ещё во время парсинга) называет слова сида,
+      которые сужают запрос: «no deposit», «mobile», «women's». Если в ключе такого уточнения нет, фильтр сравнивает
+      уточнение с кусками ключа в 1–3 слова по модели векторов:
+          близкого условия нет («7 seater car hire kildare»)        → мусор сразу, без платных моделей;
+          условие почти то же («car hire no credit card»)           → GREY с пометкой «то же условие» — следующие
+                                                                      фильтры не штрафуют ключ за отсутствие слова;
+          середина («car hire with debit card», «cheap car hire»)   → GREY, как раньше.
+      Уточнения из меток парсера (price, cost) правило не трогает — по ним работает правило версии 0.4.
+      См. T_COND_TRASH, T_COND_SAME и L15FilterEN._condition.
+
 Якоря сида
     предмет   — главное существительное: iphone (iphone repair), car (car hire no deposit), boiler.
                 Составной предмет: heat pump, solar panels — определяющее слово (heat, solar) обязательно;
@@ -81,7 +93,8 @@ logger = logging.getLogger(__name__)
 # L15_EN_BUILD = "l15_en_0.2"   # 20.12.2026: ключ без слова действия шёл в мусор, даже когда весь остальной сид на месте («bringing a car from uk to ireland»)
 # L15_EN_BUILD = "l15_en_0.3"   # 20.12.2026: ключ без уточнителя сида («rtx 3060 12gb») и ключ с другой услугой после предмета («car finance no deposit») оставались в GREY
 # L15_EN_BUILD = "l15_en_0.4"   # 20.12.2026: правило «другое слово после предмета» резало и «mobile tyre repair near me» — Andrew: «очень ценные ключи, их нельзя в мусор никак»
-L15_EN_BUILD = "l15_en_0.5"
+# L15_EN_BUILD = "l15_en_0.5"   # 20.12.2026: правило «другое слово после предмета» выключено (ценные ключи по шинам)
+L15_EN_BUILD = "l15_en_0.6"     # 22.12.2026: уточнение сида из справки — ключ без него и без близкого условия идёт в мусор
 
 T_OBJECT = 0.60          # близость слова ключа к предмету сида
 T_ACTION = 0.55          # близость слова ключа к действию сида
@@ -136,6 +149,20 @@ HEAD_STEM_MIN = 4
 # Правило 1 версии 0.4 (нет уточнителя сида → мусор) действует. Откат к 0.4: OTHER_HEAD_TRASH = True.
 OTHER_HEAD_TRASH = False
 TYPO_ZIPF_MAX = 3.0      # обычное слово (phone) опечаткой в слове сида (iphone) не считаем
+# ── l15_en_0.6 (Andrew 22.12.2026) ──
+# Уточнение сида из справки. Справка о сиде (filters/l2_5_filter_en.make_seed_card) называет слова сида, которые сужают
+# запрос: условие, способ, признак («no deposit», «mobile», «women's»). До 0.6 ключи без такого слова L1.5 не трогал
+# (предмет и действие на месте), L2 поднимал их в VALID по частоте слов, и разбирали их уже платные фильтры: на трёх
+# сидах — 2 307 ключей. Теперь уточнение сравнивается с кусками ключа по модели векторов (замер 22.12.2026, MiniLM):
+#   «no deposit» — no credit card 0,71, without a credit 0,65; cheap 0,49; debit card 0,43; rental 0,42; места до 0,36;
+#   «women's»    — ladies 0,79, female 0,72, woman 0,67, men's 0,67 (противоположное тоже близко!), girls 0,61;
+#   «mobile»     — у 124 ключей без него ничего выше 0,42 (van).
+# Модель видит, есть ли в ключе условие того же рода, но не отличает то же условие от противоположного (women's —
+# men's), поэтому валидом она ключ не делает — только снимает штраф за отсутствие слова; решает судья L2.5.
+T_COND_TRASH = 0.45      # лучшая близость куска ключа к уточнению ниже — условия нет, ключ в мусор
+T_COND_SAME = 0.60       # не ниже — условие то же: ключ не штрафуется за отсутствие слова-уточнения
+COND_NGRAM = 3           # куски ключа: от одного до трёх слов подряд
+COND_WORD_MIN = 4        # в уточнении из нескольких слов наличие проверяется по словам от 4 букв (как в L2.5: «no deposit» → deposit)
 
 QUESTION_START = frozenset("what how why when where which who can could is are do does did should will would was were "
                            "has have may must".split())   # закрытый класс: вопросительные слова и вспомогательные глаголы
@@ -274,6 +301,46 @@ def is_typo(tok: str, word: str) -> bool:
     return _dl(tok, word, 2) <= (2 if len(word) >= 9 else 1)
 
 
+# ── l15_en_0.6: уточнение сида из справки ────────────────────────────────────────────────────────────
+_RX_ALNUM = re.compile(r"[a-z0-9]+")
+
+
+def _cond_stem(word: str) -> str:
+    """Грубая основа слова — та же, что в filters/l2_5_filter_en._stem (deposit / deposits, price / prices / pricing)."""
+    w = word
+    if len(w) > 4:
+        if w.endswith("ies") and len(w) > 5:
+            w = w[:-3] + "y"
+        else:
+            for suf in ("ings", "ing", "ers", "est", "ed", "es", "er", "s"):
+                if w.endswith(suf) and len(w) - len(suf) >= 3:
+                    w = w[:-len(suf)]
+                    break
+    if len(w) > 3 and w.endswith("e"):
+        w = w[:-1]
+    return w
+
+
+def qualifier_missing(key: str, qualifier: str) -> bool:
+    """Нет ли уточнения в ключе. Считает так же, как filters/l2_5_filter_en.missing_qualifier: по основам слов,
+    в уточнении из нескольких слов — по словам от 4 букв («no deposit» → deposit)."""
+    have = {_cond_stem(t) for t in _RX_ALNUM.findall(key.lower())}
+    toks = _RX_ALNUM.findall(qualifier.lower())
+    need = [t for t in toks if len(t) >= COND_WORD_MIN] or toks
+    return not all(_cond_stem(t) in have for t in need)
+
+
+def qualifier_surface(seed: str, qualifier: str) -> str:
+    """Уточнение так, как оно написано в сиде: «women s» → «women's» (для модели векторов важен обычный вид слова)."""
+    low = seed.lower()
+    spans = [(m.group(0), m.start(), m.end()) for m in _RX_ALNUM.finditer(low)]
+    q = _RX_ALNUM.findall(qualifier.lower())
+    for i in range(len(spans) - len(q) + 1):
+        if q and [t for t, _, _ in spans[i:i + len(q)]] == q:
+            return low[spans[i][1]:spans[i + len(q) - 1][2]]
+    return ' '.join(q)
+
+
 # ── близость слов: модель векторов сервиса ──────────────────────────────────────────────────────────
 class MiniLMSimilarity:
     """Близость двух текстов по MiniLM — той же модели, что сервис использует в L2 (filters/shared_model.py)."""
@@ -360,11 +427,14 @@ def seed_structure(f: L0FilterEN) -> dict:
 class L15FilterEN:
     """Решение по ключам «сид не найден» одного сида. l0 — разбор сида и ключей из L0 (L0FilterEN)."""
 
-    def __init__(self, l0: L0FilterEN, sim: Callable[[str, str], Optional[float]]):
+    # def __init__(self, l0: L0FilterEN, sim: Callable[[str, str], Optional[float]]):          (до 0.6)
+    def __init__(self, l0: L0FilterEN, sim: Callable[[str, str], Optional[float]],
+                 seed_qualifiers: Optional[Iterable[str]] = None):
         self.f = l0
         self.sim = sim
         self.st = seed_structure(l0)
         f = l0
+        self.card_quals: List[Dict[str, Any]] = self._card_qualifiers(seed_qualifiers)   # l15_en_0.6
         self.geo_idx = [i for i in range(len(f.SW)) if f.ROLE_AT[i] == 'geo']
         self.countries = getattr(f.geo, 'countries', None) if f.geo else None   # {название: {страна: население}}
         self.home: Set[str] = set()                        # страна места из сида
@@ -594,15 +664,72 @@ class L15FilterEN:
                 return w
         return None
 
+    # ── уточнение сида из справки (l15_en_0.6) ──────────────────────────────────────────────────────
+    def _card_qualifiers(self, seed_qualifiers: Optional[Iterable[str]]) -> List[Dict[str, Any]]:
+        """Уточнения из справки о сиде, по которым работает правило 0.6: {'q' — как в справке, 'phrase' — как в сиде,
+        'idx' — номера слов сида}. Не берутся: уточнение не из слов сида; только из служебных слов и отрицаний (from);
+        только из уточнителей меток парсера (price, cost — по ним работает правило 0.4). У сида-вопроса (is it worth …)
+        правило не работает совсем: там сужает само слово вопроса, его проверяет L2."""
+        f = self.f
+        if not seed_qualifiers or self.st['question']:
+            return []
+        seed_text = ' '.join(f.SW)
+        out: List[Dict[str, Any]] = []
+        for q in seed_qualifiers:
+            toks = _RX_ALNUM.findall((q or '').lower())
+            if not toks:
+                continue
+            idx = [i for i in range(len(f.SW)) if (lambda t: t and all(x in toks for x in t))(_RX_ALNUM.findall(f.SW[i]))]
+            if not idx or sorted(x for i in idx for x in _RX_ALNUM.findall(f.SW[i])) != sorted(toks):
+                continue                                   # уточнение должно целиком состоять из слов сида
+            roles = {f.ROLE_AT[i] for i in idx}
+            if roles <= {'func', 'neg'} or roles <= {'qual'} or roles & {'geo', 'model', 'num', 'mprefix'}:
+                continue
+            phrase = qualifier_surface(seed_text, q)
+            if phrase not in [c['phrase'] for c in out]:
+                out.append({'q': ' '.join(toks), 'phrase': phrase, 'idx': set(idx)})
+        return out
+
+    def _cond_chunks(self, a: dict, q: Dict[str, Any]) -> List[str]:
+        """Куски ключа в 1–3 слова подряд, которые сравниваются с уточнением. Слова остального сида (car, hire)
+        выбрасываются; в куске должно быть хотя бы одно знаменательное слово (не служебное, от трёх букв, не число)."""
+        T, P = a['T'], a['P']
+        rest = [(T[i], P[i]) for i in range(len(T)) if not (a['seed_of'][i] - q['idx'])]
+        content = [bool(re.search(r'[a-z]', p)) and len(p) >= MIN_WORD_LEN and p not in FUNCTION_WORDS
+                   and _strip_pos(p) not in FUNCTION_WORDS for _, p in rest]
+        out: List[str] = []
+        for n in range(1, COND_NGRAM + 1):
+            for i in range(0, len(rest) - n + 1):
+                if any(content[i:i + n]):
+                    out.append(' '.join(t for t, _ in rest[i:i + n]))
+        return out
+
+    def _condition(self, a: dict, key: str) -> List[Tuple[str, float, Optional[str]]]:
+        """По каждому уточнению справки, которого нет в ключе: (уточнение, лучшая близость куска ключа к нему, кусок)."""
+        res: List[Tuple[str, float, Optional[str]]] = []
+        for q in self.card_quals:
+            if not qualifier_missing(key, q['q']):
+                continue
+            v, c = self._closest(self._cond_chunks(a, q), [q['phrase']])
+            res.append((q['phrase'], round(v, 3), c))
+        return res
+
     def texts_for(self, key: str) -> List[str]:
         """Тексты, чья близость может понадобиться для ключа (для расчёта векторов заранее)."""
-        return self._candidates(self.f.parse(key), key)[0]
+        # return self._candidates(self.f.parse(key), key)[0]                                    (до 0.6)
+        a = self.f.parse(key)
+        out = list(self._candidates(a, key)[0])
+        for q in self.card_quals:                          # l15_en_0.6: куски ключа для сравнения с уточнением сида
+            if qualifier_missing(key, q['q']):
+                out += self._cond_chunks(a, q)
+        return out
 
     def targets(self) -> List[str]:
         f, st = self.f, self.st
         out = [f.SW[i] for i in (st['object'], st['action']) if i is not None]
         if st['object'] is not None:
             out += [f"{f.SW[m]} {f.SW[st['object']]}" for m in st['obj_mod']]
+        out += [q['phrase'] for q in self.card_quals]      # l15_en_0.6
         return out
 
     def _candidates(self, a: dict, key: str) -> Tuple[List[str], Set[str]]:
@@ -654,6 +781,16 @@ class L15FilterEN:
             if not all(any(is_synonym(w, _strip_pos(f.SW[i])) for w in single) for i in qmiss):
                 return out('TRASH', f"нет уточнителя сида: «{f.SW[qmiss[0]]}»", '-no_qualifier')
             diag['qualifier'] = 'synonym'
+
+        # 0б. (l15_en_0.6) уточнение сида из справки: в ключе его нет — есть ли условие того же рода
+        if self.card_quals:
+            conds = self._condition(a, key)
+            if conds:
+                diag['condition'] = conds
+                worst = min(conds, key=lambda x: x[1])
+                if worst[1] < T_COND_TRASH:
+                    return out('TRASH', f"нет уточнения сида «{worst[0]}» и близкого к нему условия", '-no_condition')
+                diag['condition_zone'] = 'same' if worst[1] >= T_COND_SAME else 'near'
 
         # 1. модель сида
         if f.MODEL_RX and not all(i in cov for i in f.MODEL_RX):
@@ -740,8 +877,13 @@ class L15FilterEN:
 def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional[Dict[str, Set[str]]] = None,
                          geo: Any = None, qualifiers: Optional[Iterable[str]] = None,
                          sim: Optional[Callable[[str, str], Optional[float]]] = None,
-                         l0: Optional[L0FilterEN] = None) -> Dict[str, Any]:
+                         l0: Optional[L0FilterEN] = None,
+                         seed_qualifiers: Optional[Iterable[str]] = None) -> Dict[str, Any]:
     """Английский L1.5 для ключей одного сида. Интерфейс — как у русского apply_l1_5_filter_v2.
+
+    seed_qualifiers (l15_en_0.6) — уточнения сида из справки о сиде (make_seed_card(...)["qualifiers"]): «no deposit»,
+    «mobile». Не переданы — правило 0.6 не работает, фильтр ведёт себя как 0.5. В result["_l1_5_diag"] у ключа,
+    где уточнения нет, появляется diag["condition"] и diag["condition_zone"] ('same' — то же условие, 'near' — середина).
 
     forms, geo, qualifiers — те же, что получил L0 (apply_l0_filter_en); можно передать готовый разбор l0.
     geo.places — {название: [(страна, жители, широта, долгота, вид, регион)]}, вид: P — населённый пункт под основным
@@ -772,7 +914,9 @@ def apply_l1_5_filter_en(prev_result: Dict[str, Any], seed: str, forms: Optional
             stats['skipped'] = 'no_similarity_model'
             logger.warning("[L1.5/EN] модель векторов недоступна — фильтр пропущен")
             return prev_result
-    flt = L15FilterEN(l0, sim)
+    # flt = L15FilterEN(l0, sim)                                                              (до 0.6)
+    flt = L15FilterEN(l0, sim, seed_qualifiers=seed_qualifiers)
+    stats['seed_qualifiers'] = [q['phrase'] for q in flt.card_quals]
     if hasattr(sim, 'warm'):
         need = list(flt.targets())
         for k in keys:

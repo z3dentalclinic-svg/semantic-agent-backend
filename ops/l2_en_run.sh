@@ -9,7 +9,11 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python      # интерпретатор сервиса: в нём есть библиотека векторов; используем только на чтение
 NEED_MB=2000
-ONLY=""                                 # какие сиды гнать: список через «|» (например "iphone repair|solicitors london"); пусто — все 13
+# ONLY=""                               # какие сиды гнать (до 22.12.2026: все 13)
+ONLY="car hire no deposit|mobile tyre fitting near me|best women's running shoes"   # 22.12.2026: L1.5 0.6 — сиды, где у справки есть уточнения
+QUALS="ops/l15_en_seed_quals.json"      # уточнения сидов из справок (правило L1.5 0.6); пусто — без них, как раньше
+OUTTAG="l2q"                            # итог пишется в out/l2q-<сид>-<места>: прежние итоги out/l2-… не перезаписываются (по ним идут сверки L2.5 и L3)
+: "${ONLY_NOTE:=}"                      # какие сиды гнать: список через «|» (например "iphone repair|solicitors london"); пусто — все 13
 GEOS="mixed"                             # источник мест: mixed — места из geonamescache (как в выверенном L0), страны мест из общей гео-базы
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
@@ -57,10 +61,11 @@ run_seed() {   # сид | прогоны через пробел
   for G in $GEOS; do
     AVAIL=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
     if [ "$AVAIL" -lt "$NEED_MB" ]; then echo "== $SLUG: мало свободной памяти (${AVAIL} МБ) — останов"; exit 1; fi
-    OUT="$BASE/out/l2-$SLUG-$G"
+    # OUT="$BASE/out/l2-$SLUG-$G"                                                            (до 22.12.2026)
+    OUT="$BASE/out/${OUTTAG:-l2}-$SLUG-$G"
     echo "== $SLUG | места: $G =="
     # shellcheck disable=SC2086
-    sudo -u fgs -H env $ENVV EN_EXTRA_SITE="$SITE" PYTHONDONTWRITEBYTECODE=1 bash -c "exec nice -n 19 ionice -c3 timeout 1500 '$SVC_PY' -m parser.l2_run_en --seed \"$SEED\" $ARGS --geo $G --out '$OUT' --codes" 2>&1 \
+    sudo -u fgs -H env $ENVV EN_EXTRA_SITE="$SITE" PYTHONDONTWRITEBYTECODE=1 bash -c "exec nice -n 19 ionice -c3 timeout 1500 '$SVC_PY' -m parser.l2_run_en --seed \"$SEED\" $ARGS --geo $G --out '$OUT' --codes ${QUALS:+--seed-quals $QUALS --cond-diag}" 2>&1 \
       | grep -vE 'Warning|warn|Fetching|%\||^\s*$' || { echo "$SLUG ($G): прогон завершился с ошибкой"; exit 1; }
   done
 }

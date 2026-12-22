@@ -1,0 +1,21 @@
+{
+ "note": "Уточнения сидов из справок о сиде (автор GPT-6.3 Astra, три набора 22.12.2026). Для прогона цепочки на готовых данных; в работе их отдаёт make_seed_card.",
+ "seeds": {
+  "car hire no deposit": [
+   "no deposit"
+  ],
+  "mobile tyre fitting near me": [
+   "mobile"
+  ],
+  "best women's running shoes": [
+   "women s",
+   "running"
+  ],
+  "rtx 3060 price": [
+   "price"
+  ],
+  "how much does it cost to replace a boiler": [
+   "cost"
+  ]
+ }
+}

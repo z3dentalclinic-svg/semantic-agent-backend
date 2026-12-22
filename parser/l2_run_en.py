@@ -46,10 +46,15 @@ _l2 = R0._load('l2_filter_en', os.path.join('filters', 'l2_filter_en.py'))
 # L2_RUN_EN_BUILD = "l2_run_en_0.1"
 # L2_RUN_EN_BUILD = "l2_run_en_0.2"   # буквы решений q (названо другое место) и i (нет слова вопроса сида)
 # L2_RUN_EN_BUILD = "l2_run_en_0.3"   # буква решения u (нет уточнителя сида, l2_en_0.4)
-L2_RUN_EN_BUILD = "l2_run_en_0.4"   # буквы решений h (другое слово после предмета) и y (нет уточнителя сида, мусор) — l15_en_0.4
+# L2_RUN_EN_BUILD = "l2_run_en_0.4"   # буквы решений h (другое слово после предмета) и y (нет уточнителя сида, мусор) — l15_en_0.4
+L2_RUN_EN_BUILD = "l2_run_en_0.5"   # l15_en_0.6: уточнения сида из справки (--seed-quals), буква d (нет уточнения и близкого условия),
+#                                     строки #Q (--cond-diag); исправлено: ключи с буквами h и y в файле итога писались спорными, а не мусором
 
 # буква решения по ключу (для --codes)
-L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm', '-other_place': 'q', '-other_head': 'h', '-no_qualifier': 'y'}
+# L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm', '-other_place': 'q', '-other_head': 'h', '-no_qualifier': 'y'}   (до 0.5)
+L15_CODE = {'-no_object': 'o', '-no_action': 'a', '-foreign_geo': 'g', '-no_model': 'm', '-other_place': 'q', '-other_head': 'h', '-no_qualifier': 'y',
+            '-no_condition': 'd'}
+TRASH_CODES = 'Xoagmqxhyd'          # буквы решений «мусор»: X — L0, остальные — L1.5
 L2_GREY_CODE = (('сид найден', 'f'), ('нет места сида', 'p'), ('предмет сида', 'b'), ('нет действия сида', 'c'),
                 ('нет отрицания сида', 'n'), ('нет слова вопроса сида', 'i'), ('нет уточнителя сида', 'u'), ('слово другого языка', 't'), ('буква без опоры', 't'), ('обрыв', 't'),
                 ('слово вместо действия сида редкое', 'k'), ('PMI', 'r'))
@@ -59,7 +64,8 @@ def salt_of(keys) -> str:
     return hashlib.sha256(("l15|" + "\n".join(sorted(keys))).encode("utf-8")).hexdigest()
 
 
-def chain(seed: str, ev: dict, forms, quals, geo, sim=None):
+# def chain(seed: str, ev: dict, forms, quals, geo, sim=None):                              (до 0.5)
+def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None):
     """Цепочка L0 → L1.5 → L2 по ключам после пре-фильтра. Возвращает (буква решения по ключу, сводка, записи)."""
     t1 = time.time()
     flt = R0.L0FilterEN(seed, forms=forms, geo=geo, qualifiers=quals)
@@ -72,7 +78,9 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None):
               'anchors': [f"[L0] {k}" for k in ev if res0[k]['label'] == 'TRASH']}
     n0 = {'VALID': len(result['keywords']), 'GREY': len(result['keywords_grey']), 'TRASH': len(result['anchors'])}
 
-    result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim)
+    # result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim)   (до 0.5)
+    result = _l15.apply_l1_5_filter_en(result, seed, forms=forms, geo=geo, qualifiers=quals, l0=flt, sim=sim,
+                                       seed_qualifiers=seed_quals)
     t3 = time.time()
     st15 = dict(result.get('_l1_5_en_stats') or {})
     sig15 = collections.Counter()
@@ -82,6 +90,12 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None):
         sig15[s] += 1
         code[t['keyword']] = L15_CODE.get(s, 'x')
         why15[t['keyword']] = t.get('reason', '')
+    cond = {}                                              # l15_en_0.6: ключ → (зона, худшая близость, уточнение)
+    for d in result.get('_l1_5_diag', []):
+        c = (d.get('diag') or {}).get('condition')
+        if c:
+            w = min(c, key=lambda x: x[1])
+            cond[d['keyword']] = ((d.get('diag') or {}).get('condition_zone') or 'trash', w[1], w[0])
     close15 = collections.Counter((d.get('diag') or {}).get('action', '-') + '/' + (d.get('diag') or {}).get('object', '-')
                                   for d in result.get('_l1_5_diag', []) if d.get('label') != 'TRASH')
 
@@ -105,7 +119,10 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None):
     part = {'after_l0': n0, 'l15': {'stats': st15, 'trash_by_signal': dict(sig15), 'kept_by_anchor': dict(close15)},
             'l2': {'stats': result.get('l2_stats'), 'config': result.get('l2_config'), 'by_reason': dict(why2)},
             'final': final, 'seconds': {'l0': round(t2 - t1, 1), 'l15': round(t3 - t2, 1), 'l2': round(t4 - t3, 1)}}
-    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec}
+    part['l15']['seed_qualifiers'] = st15.get('seed_qualifiers') or []
+    part['l15']['condition'] = dict(collections.Counter(z for z, _, _ in cond.values()))
+    # return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec}                       (до 0.5)
+    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond}
 
 
 def main(argv=None) -> int:
@@ -115,6 +132,8 @@ def main(argv=None) -> int:
     ap.add_argument('--geo', default='mixed')
     ap.add_argument('--out', default=None)
     ap.add_argument('--codes', action='store_true')
+    ap.add_argument('--seed-quals', default=None, help='файл {сид: [уточнения из справки о сиде]} — для правила l15_en_0.6')
+    ap.add_argument('--cond-diag', action='store_true', help='напечатать по ключам без уточнения: отпечаток, зону и близость (#Q)')
     a = ap.parse_args(argv)
 
     t0 = time.time()
@@ -135,8 +154,13 @@ def main(argv=None) -> int:
     t1 = time.time()
 
     geo, geo_info = R0.make_geo(a.geo, list(ev))
-    code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo)
-    res0, why15, l2rec = rec['res0'], rec['why15'], rec['l2rec']
+    seed_quals = None
+    if a.seed_quals:
+        table = json.load(open(a.seed_quals if os.path.isabs(a.seed_quals) else os.path.join(ROOT, a.seed_quals), encoding='utf-8'))
+        seed_quals = (table.get('seeds') or table).get(a.seed) or None
+    # code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo)                                (до 0.5)
+    code, part, rec = chain(a.seed, ev, F.FORMS, quals, geo, seed_quals=seed_quals)
+    res0, why15, l2rec, cond = rec['res0'], rec['why15'], rec['l2rec'], rec['cond']
     keys = sorted(ev)
     line = ''.join(code[k] for k in keys)
     summary = {
@@ -154,12 +178,15 @@ def main(argv=None) -> int:
         with gzip.open(os.path.join(a.out, 'result.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
             for k in keys:
                 c, r = code[k], res0[k]
-                label = 'VALID' if c in 'VU' else ('TRASH' if c in 'Xoagmqx' else 'GREY')
+                # label = 'VALID' if c in 'VU' else ('TRASH' if c in 'Xoagmqx' else 'GREY')    (до 0.5: h и y писались спорными)
+                label = 'VALID' if c in 'VU' else ('TRASH' if c in TRASH_CODES else 'GREY')
                 by = 'l0' if c in 'VX' or k not in l2rec and k not in why15 else ('l15' if k in why15 else 'l2')
                 reason = why15.get(k) or (l2rec[k]['decision'] if k in l2rec else r['reason'])
                 f.write(json.dumps({'keyword': k, 'label': label, 'by': by, 'code': c, 'reason': reason, 'l0': r['label'],
                                     'l0_reason': r['reason'], 'pmi': (l2rec.get(k) or {}).get('pmi'),
-                                    'df': (l2rec.get(k) or {}).get('df')}, ensure_ascii=False) + '\n')
+                                    'df': (l2rec.get(k) or {}).get('df'),
+                                    'cond_zone': (cond.get(k) or (None,))[0], 'cond_sim': (cond.get(k) or (None, None))[1]},
+                                   ensure_ascii=False) + '\n')
         with open(os.path.join(a.out, 'summary.json'), 'w', encoding='utf-8') as f:
             json.dump(summary, f, ensure_ascii=False, indent=1)
     print(json.dumps(summary, ensure_ascii=False, indent=None if a.codes else 1))
@@ -168,6 +195,12 @@ def main(argv=None) -> int:
         print(f"#K {slug} {len(keys)} {summary['salt16']}")
         for i in range(0, len(line), 240):
             print(f"#L {slug} {line[i:i + 240]}")
+    if a.cond_diag:                                        # l15_en_0.6: отпечаток ключа, зона, близость — без текста ключа
+        slug = ''.join(ch if ch.isalnum() else '-' for ch in a.seed.lower())[:40]
+        for k in keys:
+            if k in cond:
+                h = hashlib.sha256(f"l15q|{a.seed}|{k}".encode('utf-8')).hexdigest()[:12]
+                print(f"#Q {slug} {h} {cond[k][0]} {cond[k][1]:.3f} {cond[k][2].replace(' ', '_')} {code[k]}")
     return 0
 
 
