@@ -375,6 +375,8 @@ def main() -> int:
             if r['label'] != lab or (sig and sig not in r['signals']):
                 bad.append(f"  сид «{seed}»: «{k}» → {r['label']} {r['signals']} ({r['reason']}); ждали {lab} {sig}")
     # l15_en_0.6: уточнение сида из справки
+    defer0 = l15.COND_DEFER_FAR                         # l15_en_0.8: по умолчанию выключено; ожидания ниже — для включённой пометки far (0.7)
+    l15.COND_DEFER_FAR = True
     for seed, quals, rows in COND_CASES:
         keys = [k for k, _, _, _ in rows]
         f6 = l0.L0FilterEN(seed, geo=GEO, keys_for_forms=keys, qualifiers=QUAL)
@@ -428,6 +430,16 @@ def main() -> int:
             or zones6 != {'car hire no credit card dublin': 'same', '7 seater car hire kildare': 'far', 'cheap car hire kildare': 'near'} \
             or out6['_l1_5_en_stats']['seed_qualifiers'] != ['no deposit'] or out6['_l1_5_en_stats']['condition_far'] != 1:
         bad.append(f"  основная функция с уточнениями: {out6['keywords_grey']} {out6['_l1_5_trace']} {zones6} {out6['_l1_5_en_stats']}")
+    l15.COND_DEFER_FAR = defer0
+    # l15_en_0.8: как фильтр работает по умолчанию — пометка far выключена, ключ без условия L1.5 режет сам (решения 0.6)
+    n += 1
+    res8 = {'keywords': ['car hire no deposit dublin'], 'keywords_grey': ['car hire no credit card dublin', '7 seater car hire kildare', 'cheap car hire kildare']}
+    out8 = l15.apply_l1_5_filter_en(res8, 'car hire no deposit', geo=GEO, qualifiers=QUAL, sim=sim, seed_qualifiers=['no deposit'])
+    zones8 = {d['keyword']: d['diag'].get('condition_zone') for d in out8['_l1_5_diag']}
+    if l15.COND_DEFER_FAR is not False or out8['keywords_grey'] != ['car hire no credit card dublin', 'cheap car hire kildare'] \
+            or [t['signals'] for t in out8['_l1_5_trace']] != [['-no_condition']] or out8['_l1_5_en_stats']['condition_far'] != 0 \
+            or zones8 != {'car hire no credit card dublin': 'same', '7 seater car hire kildare': None, 'cheap car hire kildare': 'near'}:
+        bad.append(f"  по умолчанию (0.8, как 0.6): {l15.COND_DEFER_FAR} {out8['keywords_grey']} {out8['_l1_5_trace']} {zones8} {out8['_l1_5_en_stats']}")
 
     # основная функция: вид результата, как у русского apply_l1_5_filter_v2
     res = {'keywords': ['iphone repair dublin'], 'keywords_grey': ['fix iphone port', 'ps5 repair waterford', 'iphone repair q']}
