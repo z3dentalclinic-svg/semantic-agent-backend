@@ -65,9 +65,15 @@ def main() -> int:
     check('у другого сида другой порядок', L._shuffled_order(keys, 'other seed') != o1)
 
     # ── подмена сети ────────────────────────────────────────────────────────────────────────────────
-    seen = {'openai': 0, 'gemini': 0, 'users': [], 'systems': set(), 'fail_batch_with': None, 'card_fail': False, 'qual': 'нет'}
+    # seen = {'openai': 0, 'gemini': 0, 'users': [], 'systems': set(), 'fail_batch_with': None, 'card_fail': False, 'qual': 'нет'}   (до 0.6)
+    # 'gemini' — счётчик справок (имя осталось с тех пор, когда справку писал Gemini); 'card_calls' — кому ушёл запрос справки
+    seen = {'openai': 0, 'gemini': 0, 'users': [], 'systems': set(), 'fail_batch_with': None, 'card_fail': False, 'qual': 'нет',
+            'card_calls': []}
 
     def fake_openai(api_key, system_prompt, user_prompt, timeout, effort, model):
+        if system_prompt != L.SYSTEM_PROMPT_JUDGE_RU:          # 0.6: справку пишет модель OpenAI — это запрос справки, не судьи
+            seen['card_calls'].append(('openai', model, effort, api_key))
+            return fake_gemini(api_key, system_prompt, user_prompt, timeout, effort, model=model)
         seen['openai'] += 1
         seen['users'].append(user_prompt)
         seen['systems'].add(system_prompt)
@@ -87,7 +93,12 @@ def main() -> int:
         return 'Что ищет человек: услугу.\nТо же самое: город, цена.\nДругое: вакансии.\nУточнения: ' + seen['qual'], \
             {'prompt_tokens': 300, 'output_tokens': 60, 'thinking_tokens': 700}
 
-    L._call_openai, L._call_gemini = fake_openai, fake_gemini
+    def fake_gemini_call(api_key, system_prompt, user_prompt, timeout, thinking_level, model='x', schema_n=None):
+        seen['card_calls'].append(('gemini', model, thinking_level, api_key))
+        return fake_gemini(api_key, system_prompt, user_prompt, timeout, thinking_level, model=model, schema_n=schema_n)
+
+    # L._call_openai, L._call_gemini = fake_openai, fake_gemini                                 (до 0.6)
+    L._call_openai, L._call_gemini = fake_openai, fake_gemini_call
     L.time.sleep = lambda s: None                               # повторы без ожидания
     os.environ['OPENAI_API_KEY'], os.environ['GEMINI_API_KEY'] = 'test-openai', 'test-gemini'
     seed = 'seed words'
@@ -177,13 +188,45 @@ def main() -> int:
     cards = L.make_seed_cards(['seed a', 'seed b', 'seed a', 'seed c'])
     check('справки сразу на все поиски, без повторов', list(cards) == ['seed a', 'seed b', 'seed c'] and seen['gemini'] == 3
           and all(c['ok'] and c['text'].startswith('Справка о SEED:\n') and c['text'].count('\n') == 3 for c in cards.values()))
-    check('расход справки посчитан', abs(cards['seed a']['cost_usd'] - (300 / 1e6 * 0.75 + 760 / 1e6 * 3.75)) < 1e-9)
+    # check('расход справки посчитан', abs(cards['seed a']['cost_usd'] - (300 / 1e6 * 0.75 + 760 / 1e6 * 3.75)) < 1e-9)   (до 0.6)
+    check('расход справки посчитан по ценам Astra', abs(cards['seed a']['cost_usd'] - (300 / 1e6 * 8.00 + 760 / 1e6 * 40.00)) < 1e-9)
     seen['card_fail'] = True
     c = L.make_seed_card('seed a')
     seen['card_fail'] = False
     check('сбой справки не бросает исключение', c['ok'] is False and c['text'] == '' and c['error'])
+    # os.environ['GEMINI_API_KEY'] = ''                                                           (до 0.6)
+    # check('нет ключа Gemini: справки нет', L.make_seed_card('seed a')['error'] == 'no_api_key')
+    # os.environ['GEMINI_API_KEY'] = 'test-gemini'
+    # 0.6: автор справки — GPT-6.3 Astra, ключ OpenAI
+    check('автор справки — GPT-6.3 Astra, уровень low', L.CARD_MODEL == 'gpt-6.3-astra' and L.CARD_THINKING == 'low'
+          and L.L2_5JudgeConfig().card_model == 'gpt-6.3-astra' and L.L2_5JudgeConfig().card_thinking == 'low')
+    seen['card_calls'].clear()
+    c = L.make_seed_card('seed a')
+    check('запрос справки уходит в OpenAI: модель, уровень и ключ OpenAI',
+          c['ok'] and c['model'] == 'gpt-6.3-astra' and seen['card_calls'] == [('openai', 'gpt-6.3-astra', 'low', 'test-openai')])
     os.environ['GEMINI_API_KEY'] = ''
-    check('нет ключа Gemini: справки нет', L.make_seed_card('seed a')['error'] == 'no_api_key')
+    check('ключ Gemini для справки больше не нужен', L.make_seed_card('seed a')['ok'] is True)
+    os.environ['GEMINI_API_KEY'] = 'test-gemini'
+    os.environ['OPENAI_API_KEY'] = ''
+    check('нет ключа OpenAI: справки нет', L.make_seed_card('seed a')['error'] == 'no_api_key')
+    os.environ['OPENAI_API_KEY'] = 'test-openai'
+    seen['card_calls'].clear()
+    r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'seed words ok live', 'f': 0.95}]}, seed)
+    check('фильтр без готовой справки берёт для неё ключ OpenAI',
+          seen['card_calls'] == [('openai', 'gpt-6.3-astra', 'low', 'test-openai')] and len(r['keywords']) == 1)
+    # откат: прежний автор Gemini 3.8 Flash по-прежнему доступен
+    seen['card_calls'].clear()
+    c = L.make_seed_card('seed a', model='gemini-3.8-flash', thinking='medium')
+    check('прежний автор (Gemini) доступен: свой вызов, свой ключ, свои цены',
+          c['ok'] and seen['card_calls'] == [('gemini', 'gemini-3.8-flash', 'medium', 'test-gemini')]
+          and abs(c['cost_usd'] - (300 / 1e6 * 0.75 + 760 / 1e6 * 3.75)) < 1e-9)
+    seen['card_calls'].clear()
+    r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'seed words ok live', 'f': 0.95}]}, seed,
+                               config=L.L2_5JudgeConfig(card_model='gemini-3.8-flash', card_thinking='medium'))
+    check('фильтр с автором Gemini берёт ключ Gemini', seen['card_calls'] == [('gemini', 'gemini-3.8-flash', 'medium', 'test-gemini')])
+    os.environ['GEMINI_API_KEY'] = ''
+    check('автор Gemini без ключа Gemini: справки нет',
+          L.make_seed_card('seed a', model='gemini-3.8-flash', thinking='medium')['error'] == 'no_api_key')
     os.environ['GEMINI_API_KEY'] = 'test-gemini'
     check('пустой список сидов', L.make_seed_cards([]) == {})
 
@@ -255,7 +298,8 @@ def main() -> int:
     check('справка без списка уточнений (старая) — проверки нет', len(r['keywords']) == 1)
     seen['qual'] = 'нет'
     got = {}
-    L._call_gemini = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_gemini(api_key, system_prompt, *a, **k))
+    # L._call_gemini = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_gemini(api_key, system_prompt, *a, **k))   (до 0.6)
+    L._call_openai = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_openai(api_key, system_prompt, *a, **k))
     L.make_seed_card('seed a')
     check('справка пишется по текущему запросу', got.get('sys') == L.CARD_SYSTEM_RU)
     L.make_seed_card('seed a', system_prompt=L.CARD_SYSTEM_RU_V2)

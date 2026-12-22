@@ -39,6 +39,9 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
     SEED являются уточнениями («car hire no deposit» → no deposit). Судья этой строки не видит. Код смотрит,
     есть ли слово-уточнение в ключе (в любой форме); если нет — ключ не может стать валидом и идёт в спорные.
     В мусор из-за уточнения ничего не уходит.
+Версия l25_en_0.6 (22.12.2026) — справку о сиде пишет GPT-6.3 Astra (уровень low) вместо Gemini 3.8 Flash.
+    Решение Andrew по итогам сверки 12 моделей-авторов (parser/l3_writers_en.py): у Astra граница «то же самое /
+    другое» вышла без ошибок во всех справках, у прежнего автора — в одной из четырёх. Запрос справки не менялся.
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -60,7 +63,8 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
            всё остальное, включая ключ без оценки, → СПОРНЫЕ (keywords_grey, к L3)
 
 Границы подобраны на размеченной выборке 745 ключей и двух сидах целиком (3 055 ключей) и считаются
-предварительными. Ключи: env OPENAI_API_KEY (судья) и GEMINI_API_KEY (справка); в журнал не попадают.
+предварительными. Ключи: env OPENAI_API_KEY (судья и, с 0.6, справка); в журнал не попадают.
+GEMINI_API_KEY нужен, только если автором справки снова назначена модель Gemini (откат к 0.5).
 """
 
 import os
@@ -77,7 +81,8 @@ logger = logging.getLogger(__name__)
 # L25_EN_BUILD = "l25_en_0.2"    # Luna, один прогон, справка о сиде, оценка парсинга, три корзины
 # L25_EN_BUILD = "l25_en_0.3"    # в запрос справки добавлена строка «Не сужай SEED…» (Andrew, 21.12.2026)
 # L25_EN_BUILD = "l25_en_0.4"    # в запрос справки добавлена строка про уточнение SEED (Andrew, 21.12.2026: «да считаем не валидом»)
-L25_EN_BUILD = "l25_en_0.5"      # уточнения сида проверяет код: сильная модель называет слова-уточнения, ключ без них — в спорные
+# L25_EN_BUILD = "l25_en_0.5"    # уточнения сида проверяет код: сильная модель называет слова-уточнения, ключ без них — в спорные
+L25_EN_BUILD = "l25_en_0.6"      # справку о сиде пишет GPT-6.3 Astra (Andrew, 22.12.2026, по итогам сверки авторов)
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -432,9 +437,16 @@ JUDGE_THREADS = 32                                   # замер 21.12.2026: 3 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 
 # Сильная модель — пишет справку о сиде, один вызов на сид.
-CARD_MODEL = "gemini-3.8-flash"
-CARD_THINKING = "medium"
-CARD_PRICES: Tuple[float, float] = (0.75, 3.75)      # до 31.12.2026; с 01.01.2027 — 1.50 / 7.50
+# CARD_MODEL = "gemini-3.8-flash"                                                              (до 0.6)
+# CARD_THINKING = "medium"                                                                     (до 0.6)
+# CARD_PRICES: Tuple[float, float] = (0.75, 3.75)      # до 31.12.2026; с 01.01.2027 — 1.50 / 7.50   (до 0.6)
+CARD_MODEL = "gpt-6.3-astra"         # 0.6: автор справки (Andrew, 22.12.2026). Замер: 63 справки, 3,5–6,7 с, 0,83 цента
+CARD_THINKING = "low"                # уровень размышления автора (reasoning_effort у OpenAI, thinkingLevel у Gemini)
+CARD_PRICES_BY_MODEL: Dict[str, Tuple[float, float]] = {      # $ за 1 млн токенов: вход, выход
+    "gpt-6.3-astra": (8.00, 40.00),
+    "gemini-3.8-flash": (0.75, 3.75),                         # до 31.12.2026; с 01.01.2027 — 1.50 / 7.50
+}
+CARD_PRICES: Tuple[float, float] = CARD_PRICES_BY_MODEL[CARD_MODEL]
 CARD_TITLE = "Справка о SEED:"
 CARD_TIMEOUT = 60
 
@@ -610,7 +622,9 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
     "qualifiers" (слова-уточнения SEED, 0.5), "qualifiers_dropped" (названное моделью, но не из слов SEED)}.
     Строка «Уточнения: …» в "text" не входит: судья её не видит, по ней работает код.
     """
-    key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
+    # key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()                             (до 0.6)
+    is_gemini = model.startswith("gemini")               # 0.6: автор справки — модель OpenAI; Gemini оставлен для отката
+    key = (api_key or os.environ.get("GEMINI_API_KEY" if is_gemini else "OPENAI_API_KEY", "")).strip()
     card: Dict[str, Any] = {"seed": seed, "ok": False, "text": "", "model": model, "sec": 0.0, "prompt_tokens": 0,
                             "output_tokens": 0, "thinking_tokens": 0, "cost_usd": 0.0, "error": "",
                             "qualifiers": [], "qualifiers_dropped": []}
@@ -621,7 +635,11 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
     t0 = time.time()
     try:
         # text, diag = _call_gemini(key, CARD_SYSTEM_RU, user, timeout, thinking, model=model)     (до 0.3)
-        text, diag = _call_gemini(key, system_prompt or CARD_SYSTEM_RU, user, timeout, thinking, model=model)
+        # text, diag = _call_gemini(key, system_prompt or CARD_SYSTEM_RU, user, timeout, thinking, model=model)   (до 0.6)
+        if is_gemini:
+            text, diag = _call_gemini(key, system_prompt or CARD_SYSTEM_RU, user, timeout, thinking, model=model)
+        else:
+            text, diag = _call_openai(key, system_prompt or CARD_SYSTEM_RU, user, timeout, thinking, model)
     except Exception as e:
         card["sec"] = round(time.time() - t0, 1)
         card["error"] = str(e)[:200]
@@ -634,8 +652,11 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
     for k in ("prompt_tokens", "output_tokens", "thinking_tokens"):
         card[k] = diag.get(k, 0)
     card["sec"] = round(time.time() - t0, 1)
-    card["cost_usd"] = round(card["prompt_tokens"] / 1e6 * CARD_PRICES[0]
-                             + (card["output_tokens"] + card["thinking_tokens"]) / 1e6 * CARD_PRICES[1], 6)
+    # card["cost_usd"] = round(card["prompt_tokens"] / 1e6 * CARD_PRICES[0]
+    #                          + (card["output_tokens"] + card["thinking_tokens"]) / 1e6 * CARD_PRICES[1], 6)   (до 0.6)
+    prices = CARD_PRICES_BY_MODEL.get(model, CARD_PRICES)
+    card["cost_usd"] = round(card["prompt_tokens"] / 1e6 * prices[0]
+                             + (card["output_tokens"] + card["thinking_tokens"]) / 1e6 * prices[1], 6)
     if len(lines) < 3:
         card["error"] = "short_answer"
         return card
@@ -850,7 +871,9 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
 
     card_inline = card is None
     if card is None:
-        card = make_seed_card(seed, api_key=cfg.gemini_key, model=cfg.card_model, thinking=cfg.card_thinking)
+        # card = make_seed_card(seed, api_key=cfg.gemini_key, model=cfg.card_model, thinking=cfg.card_thinking)   (до 0.6)
+        card_key = cfg.gemini_key if cfg.card_model.startswith("gemini") else cfg.openai_key
+        card = make_seed_card(seed, api_key=card_key, model=cfg.card_model, thinking=cfg.card_thinking)
     card_text = card.get("text", "") if card.get("ok") else ""
     qualifiers = list(card.get("qualifiers") or []) if (cfg.check_qualifiers and card.get("ok")) else []
 

@@ -90,8 +90,9 @@ def write_card(H, l25, name: str, level: str, seed: str, retries: int = 1) -> di
     for attempt in range(retries + 1):
         t0 = time.time()
         try:
-            if m["id"] == l25.CARD_MODEL and level == l25.CARD_THINKING:
-                # нынешний автор — тем же вызовом, что в фильтре (make_seed_card)
+            # if m["id"] == l25.CARD_MODEL and level == l25.CARD_THINKING:        (до фильтра 0.6: автором был Gemini 3.8 Flash)
+            if m["p"] == "gemini" and m["id"] == "gemini-3.8-flash" and level == "medium":
+                # прежний автор (до фильтра 0.6) — тем же вызовом, каким его делал фильтр
                 text, d = l25._call_gemini(key, l25.CARD_SYSTEM_RU, user, H.TIMEOUT, level, model=m["id"])
                 u = {"in": int(d.get("prompt_tokens") or 0), "think": int(d.get("thinking_tokens") or 0),
                      "out": int(d.get("output_tokens") or 0) + int(d.get("thinking_tokens") or 0)}
