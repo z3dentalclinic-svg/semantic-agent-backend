@@ -28,7 +28,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # L25_RUN_EN_BUILD = "l25_run_en_0.4"  # + --card-variant: пробная редакция запроса справки (только для сверки); --only-scored: выборка
 
-L25_RUN_EN_BUILD = "l25_run_en_0.5"    # печать слов-уточнений сида (#Q) и счётчиков по ним
+# L25_RUN_EN_BUILD = "l25_run_en_0.5"    # печать слов-уточнений сида (#Q) и счётчиков по ним
+L25_RUN_EN_BUILD = "l25_run_en_0.6"   # фильтр 0.7: --l2-tag (папка итогов цепочки) и пометки L1.5 «то же условие» из файла итогов
 
 # Пробные редакции запроса справки. ТОЛЬКО ДЛЯ СВЕРКИ: в фильтр текст попадает после утверждения Andrew.
 # Ключ — имя; значение — чем заменить строку про уточнение SEED (CARD_QUALIFIER_LINE) в запросе фильтра.
@@ -64,6 +65,7 @@ def main(argv=None) -> int:
     ap.add_argument('--judge-seeds', default=None, help='короткие имена сидов через «|», на которых запускать судью; пусто — на всех')
     ap.add_argument('--card-variant', default=None, help='пробная редакция запроса справки (CARD_VARIANTS) — только для сверки')
     ap.add_argument('--only-scored', action='store_true', help='брать только ключи, у которых есть оценка парсинга в файле (выборка)')
+    ap.add_argument('--l2-tag', default='l2', help='начало имени папки итогов цепочки: l2 (прежние) или l2q (цепочка с L1.5 0.6)')
     ap.add_argument('--fixed-cards', default=None, help='имя набора готовых справок со стенда (parser/l25_cmp_en.py, FIXED_CARDS)')
     a = ap.parse_args(argv)
 
@@ -75,26 +77,34 @@ def main(argv=None) -> int:
           f"судья {l25.JUDGE_MODEL} ({l25.JUDGE_EFFORT}), потоков {l25.JUDGE_THREADS}; справка {l25.CARD_MODEL}")
 
     work = {}
+    SAME = {}
     for slug, seed in seeds.items():
         assert slug_of(seed) == slug, (slug, seed)
-        p = os.path.join(a.out_base, f"l2-{slug}-mixed", 'result.jsonl.gz')
+        # p = os.path.join(a.out_base, f"l2-{slug}-mixed", 'result.jsonl.gz')                  (до 0.6)
+        p = os.path.join(a.out_base, f"{a.l2_tag}-{slug}-mixed", 'result.jsonl.gz')
         if not os.path.exists(p):
             print(f"#K {slug} нет файла результатов — сид пропущен")
             continue
         valid = set()
+        same = set()                                      # фильтр 0.7: ключи с пометкой L1.5 «то же условие»
         with gzip.open(p, 'rt', encoding='utf-8') as f:
             for line in f:
                 r = json.loads(line)
                 if r.get('label') == 'VALID':
                     valid.add(r['keyword'])
+                    if r.get('cond_zone') == 'same':
+                        same.add(r['keyword'])
         keys = sorted(valid)
         table = fs['scores'][slug]
         ps = {k: table[fhash(seed, k)] for k in keys if fhash(seed, k) in table}
         if a.only_scored:
             keys = [k for k in keys if k in ps]
         salt = hashlib.sha256("\n".join(keys).encode('utf-8')).hexdigest()[:16]
-        print(f"#K {slug} принятых {len(keys)} | с оценкой парсинга {len(ps)} | {salt}")
+        # print(f"#K {slug} принятых {len(keys)} | с оценкой парсинга {len(ps)} | {salt}")       (до 0.6)
+        # work[seed] = (slug, keys, ps)
+        print(f"#K {slug} принятых {len(keys)} | с оценкой парсинга {len(ps)} | с пометкой «то же условие» {len(same)} | {salt}")
         work[seed] = (slug, keys, ps)
+        SAME[seed] = same
     if a.dry or not work:
         return 0
 
@@ -141,7 +151,8 @@ def main(argv=None) -> int:
         card = cards[seed]
         print(f"#C {slug} {(card['text'] or '(нет: ' + card['error'] + ')').replace(chr(10), ' ¦ ')}")
         print(f"#Q {slug} уточнения: {card.get('qualifiers') or 'нет'} | отброшено: {card.get('qualifiers_dropped') or 'нет'}")
-        res = l25.apply_l2_5_filter_en({'keywords': list(keys)}, seed, card=card, parse_scores=ps)
+        # res = l25.apply_l2_5_filter_en({'keywords': list(keys)}, seed, card=card, parse_scores=ps)   (до 0.6)
+        res = l25.apply_l2_5_filter_en({'keywords': list(keys)}, seed, card=card, parse_scores=ps, condition_same=SAME.get(seed) or set())
         st = res['l2_5_stats']
         by = {t['keyword']: t for t in res['_l2_5_trace']}
         letters = ''.join({'VALID': 'V', 'GREY': 'G', 'TRASH': 'T'}[by[k]['label']] for k in keys)
@@ -150,7 +161,7 @@ def main(argv=None) -> int:
         ms = ['e' if by[k]['model_score'] is None else by[k]['model_score'] for k in keys]
         for i in range(0, len(ms), 60):
             print(f"#M {slug} {','.join(str(x) for x in ms[i:i + 60])}")
-        short = {k: st.get(k) for k in ('input_valid', 'l2_5_valid', 'l2_5_grey', 'l2_5_trash', 'l2_5_no_score', 'qualifiers', 'l2_5_no_qualifier', 'l2_5_held_by_qualifier', 'batches',
+        short = {k: st.get(k) for k in ('input_valid', 'l2_5_valid', 'l2_5_grey', 'l2_5_trash', 'l2_5_no_score', 'qualifiers', 'l2_5_no_qualifier', 'l2_5_held_by_qualifier', 'l2_5_same_condition', 'batches',
                                         'failed_batches', 'errors', 'wall_time_sec', 'batch_sec_median', 'prompt_tokens',
                                         'output_tokens', 'thinking_tokens', 'cost_usd', 'cost_total_usd', 'threads', 'card')}
         print(f"#S {slug} {json.dumps(short, ensure_ascii=False)}")

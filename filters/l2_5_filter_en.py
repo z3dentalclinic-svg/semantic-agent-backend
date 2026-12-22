@@ -42,6 +42,12 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
 Версия l25_en_0.6 (22.12.2026) — справку о сиде пишет GPT-6.3 Astra (уровень low) вместо Gemini 3.8 Flash.
     Решение Andrew по итогам сверки 12 моделей-авторов (parser/l3_writers_en.py): у Astra граница «то же самое /
     другое» вышла без ошибок во всех справках, у прежнего автора — в одной из четырёх. Запрос справки не менялся.
+Версия l25_en_0.7 (22.12.2026) — ключ с тем же условием другими словами не штрафуется за отсутствие слова-уточнения.
+    Решение Andrew: «car hire no credit card» при сиде «car hire no deposit» — валид, тот же интент. Есть ли в ключе
+    условие, близкое к уточнению сида, определяет L1.5 (с версии l15_en_0.6, по модели векторов) и ставит пометку
+    «то же условие». Для такого ключа проверка слова-уточнения не делается: корзину определяют оценка судьи и оценка
+    парсинга, как у обычного ключа. Ключи без уточнения и без близкого условия L1.5 теперь отправляет в мусор сам,
+    до L2.5 они не доходят.
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -82,7 +88,8 @@ logger = logging.getLogger(__name__)
 # L25_EN_BUILD = "l25_en_0.3"    # в запрос справки добавлена строка «Не сужай SEED…» (Andrew, 21.12.2026)
 # L25_EN_BUILD = "l25_en_0.4"    # в запрос справки добавлена строка про уточнение SEED (Andrew, 21.12.2026: «да считаем не валидом»)
 # L25_EN_BUILD = "l25_en_0.5"    # уточнения сида проверяет код: сильная модель называет слова-уточнения, ключ без них — в спорные
-L25_EN_BUILD = "l25_en_0.6"      # справку о сиде пишет GPT-6.3 Astra (Andrew, 22.12.2026, по итогам сверки авторов)
+# L25_EN_BUILD = "l25_en_0.6"    # справку о сиде пишет GPT-6.3 Astra (Andrew, 22.12.2026, по итогам сверки авторов)
+L25_EN_BUILD = "l25_en_0.7"      # ключ с тем же условием другими словами (пометка L1.5) не штрафуется за отсутствие слова-уточнения
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -611,6 +618,7 @@ class L2_5JudgeConfig:
     region: str = REGION_RU
     language: str = LANGUAGE_RU
     check_qualifiers: bool = True        # 0.5: ключ без слова-уточнения сида не может стать валидом (False — как в 0.3)
+    accept_same_condition: bool = True   # 0.7: пометка L1.5 «то же условие» снимает этот запрет (False — как в 0.6)
 
 
 def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_MODEL,
@@ -830,9 +838,13 @@ def _parse_score_of(orig: Any, kw: str, parse_scores: Optional[Dict[str, float]]
     return None
 
 
+# def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
+#                          config: Optional[L2_5JudgeConfig] = None, card: Optional[Dict[str, Any]] = None,
+#                          parse_scores: Optional[Dict[str, float]] = None) -> Dict[str, Any]:           (до 0.7)
 def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
                          config: Optional[L2_5JudgeConfig] = None, card: Optional[Dict[str, Any]] = None,
-                         parse_scores: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+                         parse_scores: Optional[Dict[str, float]] = None,
+                         condition_same: Optional[Any] = None) -> Dict[str, Any]:
     """Раскладывает result["keywords"] (принятые) на три корзины.
 
     ВАЛИД остаётся в result["keywords"]; СПОРНЫЕ переходят в result["keywords_grey"] (их разберёт L3);
@@ -841,6 +853,8 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     card         — готовая справка о сиде (make_seed_card, запущенная вместе с парсингом). Не передана —
                    справка делается здесь же, это добавляет несколько секунд.
     parse_scores — оценки парсинга {ключ: f}; если не переданы, берутся из самих ключей (f или pre.f).
+    condition_same (0.7) — ключи, у которых L1.5 нашёл то же условие другими словами («no credit card» при сиде с
+                   «no deposit»). Не переданы — берутся из result["_l1_5_diag"] (пометка condition_zone == "same").
     Нет ключа OpenAI или ни у одного ключа нет оценки парсинга — фильтр пропускается, результат не меняется.
     """
     if not enable_l2_5:
@@ -877,6 +891,15 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     card_text = card.get("text", "") if card.get("ok") else ""
     qualifiers = list(card.get("qualifiers") or []) if (cfg.check_qualifiers and card.get("ok")) else []
 
+    # 0.7: ключи с пометкой L1.5 «то же условие» — им отсутствие слова-уточнения не засчитывается
+    same: set = set()
+    if cfg.accept_same_condition:
+        if condition_same is not None:
+            same = {" ".join(str(k).strip().lower().split()) for k in condition_same}
+        else:
+            same = {d.get("keyword") for d in (result.get("_l1_5_diag") or [])
+                    if isinstance(d, dict) and (d.get("diag") or {}).get("condition_zone") == "same"}
+
     scores, stats = judge_keys(kws, seed, card_text, cfg)
 
     result.setdefault("anchors", [])
@@ -884,13 +907,19 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     trace: List[Dict[str, Any]] = []
     kept: List[Any] = []
     n = {"VALID": 0, "GREY": 0, "TRASH": 0}
-    n_miss = n_held = 0
+    n_miss = n_held = n_same = 0
     for orig, kw, ms, ps in zip(valids, kws, scores, pscores):
         # bucket, reason = decide(ms, ps, cfg)                                                   (до 0.5)
         miss = missing_qualifier(kw, qualifiers)
+        same_cond = bool(miss) and " ".join(kw.strip().lower().split()) in same                  # 0.7
+        if same_cond:
+            miss = None
+            n_same += 1
         bucket, reason = decide(ms, ps, cfg, miss)
         n[bucket] += 1
         mark = {"label": bucket, "model_score": ms, "parse_score": ps, "reason": reason, "source": cfg.judge_model}
+        if same_cond:
+            mark["qualifier_same_condition"] = True
         if miss:
             mark["qualifier_missing"] = miss
             n_miss += 1
@@ -910,6 +939,7 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     stats.update({"l2_5_valid": n["VALID"], "l2_5_grey": n["GREY"], "l2_5_trash": n["TRASH"],
                   "l2_5_no_score": sum(1 for x in scores if x is None),
                   "qualifiers": qualifiers, "l2_5_no_qualifier": n_miss, "l2_5_held_by_qualifier": n_held,
+                  "l2_5_same_condition": n_same,
                   "card": {"ok": bool(card.get("ok")), "inline": card_inline, "model": card.get("model"),
                            "sec": card.get("sec"), "cost_usd": card.get("cost_usd", 0.0), "error": card.get("error", "")},
                   "cost_total_usd": round(stats["cost_usd"] + (card.get("cost_usd", 0.0) or 0.0), 6),

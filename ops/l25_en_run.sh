@@ -34,6 +34,8 @@ CARD_VARIANT=""
 # JUDGE_SEEDS="none"
 # восьмой прогон 21.12.2026 (фильтр 0.5): два сида целиком, по одной справке, как в работе
 # девятый прогон 22.12.2026 (фильтр 0.6): то же, автор справки — GPT-6.3 Astra вместо Gemini 3.8 Flash (настройки те же)
+# десятый прогон 22.12.2026 (фильтр 0.7, L1.5 0.6): ключи берутся из итогов новой цепочки out/l2q-… (уточнения сида из справки)
+L2TAG="l2q"                           # l2 — прежние итоги цепочки, l2q — цепочка с L1.5 0.6
 SCORES="ops/l25_en_fscores.json"
 ONLY_SCORED=0
 CARD_SAMPLES=0
@@ -66,7 +68,7 @@ echo "--- прогон"
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=900 \
-  "$SVC_PY" -m parser.l25_run_en --out-base "$BASE/out" --scores "${SCORES:-ops/l25_en_fscores.json}" --save "$BASE/out/l25cmp" ${FIXED:+--fixed-cards "$FIXED"} \
+  "$SVC_PY" -m parser.l25_run_en --out-base "$BASE/out" --scores "${SCORES:-ops/l25_en_fscores.json}" --l2-tag "${L2TAG:-l2}" --save "$BASE/out/l25cmp" ${FIXED:+--fixed-cards "$FIXED"} \
   $( [ "${CARD_SAMPLES:-0}" != "0" ] && echo "--card-samples $CARD_SAMPLES" ) ${JUDGE_SEEDS:+--judge-seeds "$JUDGE_SEEDS"} ${CARD_VARIANT:+--card-variant "$CARD_VARIANT"} \
   $( [ "${ONLY_SCORED:-0}" = "1" ] && echo "--only-scored" ) 2>&1 \
   | grep -vE '^\s*$' || echo "прогон завершился с ошибкой"

@@ -80,6 +80,60 @@ def sim(a, b):
     return SIM.get((a, b))
 
 
+# ── l15_en_0.6: уточнение сида из справки. Близость (кусок ключа, уточнение) — замер на сервере 22.12.2026 ──
+SIM.update({
+    ('no credit', 'no deposit'): 0.706, ('no credit card', 'no deposit'): 0.637, ('credit card', 'no deposit'): 0.380,
+    ('without a credit', 'no deposit'): 0.646, ('with debit card', 'no deposit'): 0.454, ('debit card', 'no deposit'): 0.434,
+    ('cheap', 'no deposit'): 0.494, ('kildare', 'no deposit'): 0.276, ('7 seater', 'no deposit'): 0.171, ('rental', 'no deposit'): 0.423,
+    ('ladies', "women's"): 0.787, ('for men', "women's"): 0.564, ("men's", "women's"): 0.669, ('nike', "women's"): 0.382,
+    ('athletic', 'running'): 0.549, ('walking', 'running'): 0.504, ('jogging', 'running'): 0.838,
+    ('van', 'mobile'): 0.418, ('galway', 'mobile'): 0.276, ('emergency', 'mobile'): 0.171,
+})
+# сид → уточнения из справки о сиде → (ключ, ожидаемый вердикт, ожидаемый сигнал или '', ожидаемая зона или None)
+COND_CASES = [
+    ('car hire no deposit', ['no deposit'], [
+        ('car hire no credit card dublin', G, '', 'same'),              # то же условие другими словами (Andrew 22.12.2026: валид)
+        ('can you hire a car without a credit card', G, '', 'same'),
+        ('car hire with debit card dublin', G, '', 'near'),             # середина — как раньше, спорный
+        ('cheap car hire kildare', G, '', 'near'),
+        ('7 seater car hire kildare', T, '-no_condition', None),        # условия нет — мусор сразу
+        ('car hire dublin', T, '-no_condition', None),
+        ('car rental kildare', T, '-no_condition', None),               # rental — синоним hire, а не условие (0,423 < 0,43)
+        ('car hire without deposit dublin', G, '', None),               # слово-уточнение на месте — правило не при чём
+        ('car rental no deposit atlanta', G, '', None),
+        ('n2 car sales dublin phone number', T, '-no_condition', None), # мусор был и раньше (нет действия); теперь первым срабатывает правило уточнения
+    ]),
+    ('mobile tyre fitting near me', ['mobile'], [
+        ('tyre fitting galway', T, '-no_condition', None),
+        ('emergency tyre fitting near me', T, '-no_condition', None),
+        ('van tyre fitting near me', T, '-no_condition', None),         # 0,418 < 0,43
+        ('mobile tyre repair near me', G, '', None),                    # ценные ключи по шинам: уточнение на месте
+        ('mobile tyres galway', G, '', None),
+    ]),
+    ("best women's running shoes", ['women s', 'running'], [
+        ('best ladies running shoes', G, '', 'same'),
+        ('best running shoes for men ireland', G, '', 'near'),          # противоположное — в спорные, решит модель
+        ('best running shoes nike', T, '-no_condition', None),
+        ("best women's walking shoes", G, '', 'near'),                  # нет «running»: walking 0,504 — середина
+        ("best women's jogging shoes", G, '', 'same'),
+        ("best women's shoes ireland", T, '-no_condition', None),       # нет «running» и ничего близкого
+    ]),
+    ('rtx 3060 price', ['price'], [                                     # уточнитель из меток парсера — работает прежнее правило 0.4
+        ('rtx 3060 12gb', T, '-no_qualifier', None),
+        ('rtx 3060 cost', G, '', None),
+    ]),
+    ('import car from uk', ['from'], [                                  # служебное слово уточнением не считается
+        ('import car uk to ireland', G, '', None),
+    ]),
+    ('is it worth getting solar panels', ['worth'], [                   # сид-вопрос: правило не работает
+        ('getting solar panels cost', G, '', None),
+    ]),
+    ('iphone repair', ['emergency'], [                                  # слово не из сида уточнением не считается
+        ('fix iphone port', G, '', None),
+    ]),
+]
+
+
 # сид → (действие, предмет, определение предмета, определение обязательно, сид-вопрос)
 STRUCT = [
     ("best women's running shoes", None, 'shoes', ['running'], False, False),
@@ -320,6 +374,37 @@ def main() -> int:
             n += 1
             if r['label'] != lab or (sig and sig not in r['signals']):
                 bad.append(f"  сид «{seed}»: «{k}» → {r['label']} {r['signals']} ({r['reason']}); ждали {lab} {sig}")
+    # l15_en_0.6: уточнение сида из справки
+    for seed, quals, rows in COND_CASES:
+        keys = [k for k, _, _, _ in rows]
+        f6 = l0.L0FilterEN(seed, geo=GEO, keys_for_forms=keys, qualifiers=QUAL)
+        new6 = l15.L15FilterEN(f6, sim, seed_qualifiers=quals)
+        old6 = l15.L15FilterEN(f6, sim)                    # без уточнений — как 0.5
+        for k, lab, sig, zone in rows:
+            r = new6.classify(k)
+            n += 1
+            if r['label'] != lab or (sig and sig not in r['signals']) or (not sig and '-no_condition' in r['signals']) \
+                    or r['diag'].get('condition_zone') != zone:
+                bad.append(f"  уточнение сида «{seed}» {quals}: «{k}» → {r['label']} {r['signals']} зона {r['diag'].get('condition_zone')} "
+                           f"{r['diag'].get('condition')} ({r['reason']}); ждали {lab} {sig} {zone}")
+            n += 1
+            ro = old6.classify(k)
+            if '-no_condition' in ro['signals'] or 'condition' in ro['diag']:
+                bad.append(f"  без уточнений правило 0.6 сработало: «{k}» → {ro['signals']} {ro['diag']}")
+    n += 3
+    if l15.qualifier_surface("best women's running shoes", 'women s') != "women's" or l15.qualifier_surface('car hire no deposit', 'no deposit') != 'no deposit':
+        bad.append("  уточнение не восстановлено в том виде, как оно написано в сиде")
+    if l15.qualifier_missing('car hire without deposits', 'no deposit') or not l15.qualifier_missing('car hire no credit card', 'no deposit') \
+            or l15.qualifier_missing('best womens running shoes', 'women s'):
+        bad.append("  наличие уточнения в ключе определено неверно")
+    res6 = {'keywords': ['car hire no deposit dublin'], 'keywords_grey': ['car hire no credit card dublin', '7 seater car hire kildare', 'cheap car hire kildare']}
+    out6 = l15.apply_l1_5_filter_en(res6, 'car hire no deposit', geo=GEO, qualifiers=QUAL, sim=sim, seed_qualifiers=['no deposit'])
+    zones6 = {d['keyword']: d['diag'].get('condition_zone') for d in out6['_l1_5_diag']}
+    if out6['keywords_grey'] != ['car hire no credit card dublin', 'cheap car hire kildare'] or [t['signals'] for t in out6['_l1_5_trace']] != [['-no_condition']] \
+            or zones6 != {'car hire no credit card dublin': 'same', '7 seater car hire kildare': None, 'cheap car hire kildare': 'near'} \
+            or out6['_l1_5_en_stats']['seed_qualifiers'] != ['no deposit']:
+        bad.append(f"  основная функция с уточнениями: {out6['keywords_grey']} {out6['_l1_5_trace']} {zones6} {out6['_l1_5_en_stats']}")
+
     # основная функция: вид результата, как у русского apply_l1_5_filter_v2
     res = {'keywords': ['iphone repair dublin'], 'keywords_grey': ['fix iphone port', 'ps5 repair waterford', 'iphone repair q']}
     out = l15.apply_l1_5_filter_en(res, 'iphone repair', geo=GEO, qualifiers=QUAL, sim=sim)

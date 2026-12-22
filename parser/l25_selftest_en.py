@@ -296,6 +296,45 @@ def main() -> int:
     r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'car hire ok dublin', 'f': 0.9}]}, 'car hire no deposit',
                                card={'ok': True, 'text': 'Справка о SEED:\nа\nб\nв', 'cost_usd': 0.0})
     check('справка без списка уточнений (старая) — проверки нет', len(r['keywords']) == 1)
+    # ── 0.7: то же условие другими словами (пометка L1.5) ────────────────────────────────────────────
+    def src7():
+        return {'keywords': [{'keyword': 'car hire no credit card ok', 'f': 0.9}, {'keyword': 'car hire ok kildare', 'f': 0.9},
+                             {'keyword': 'car hire no credit card junk', 'f': 0.3}, {'keyword': 'car hire no deposit ok', 'f': 0.9}],
+                '_l1_5_diag': [{'keyword': 'car hire no credit card ok', 'diag': {'condition_zone': 'same'}},
+                               {'keyword': 'car hire no credit card junk', 'diag': {'condition_zone': 'same'}},
+                               {'keyword': 'car hire ok kildare', 'diag': {'condition_zone': 'near'}}]}
+    r = L.apply_l2_5_filter_en(src7(), 'car hire no deposit', card=cq)
+    check('0.7: то же условие — судья «да» → валид; середина — в спорные; судья «нет» → мусор',
+          [L._extract_keyword_string(x) for x in r['keywords']] == ['car hire no credit card ok', 'car hire no deposit ok']
+          and [L._extract_keyword_string(x) for x in r['keywords_grey']] == ['car hire ok kildare']
+          and [x['keyword'] for x in r['anchors']] == ['car hire no credit card junk'])
+    check('0.7: счётчик и след', r['l2_5_stats']['l2_5_same_condition'] == 2 and r['l2_5_stats']['l2_5_no_qualifier'] == 1
+          and [t.get('qualifier_same_condition') for t in r['_l2_5_trace']] == [True, None, True, None]
+          and [t.get('qualifier_missing') for t in r['_l2_5_trace']] == [None, 'no deposit', None, None])
+    r = L.apply_l2_5_filter_en(src7(), 'car hire no deposit', card=cq, condition_same=['Car hire  no credit card OK'])
+    check('0.7: пометки можно передать списком — тогда записи L1.5 не читаются',
+          [L._extract_keyword_string(x) for x in r['keywords']] == ['car hire no credit card ok', 'car hire no deposit ok']
+          and r['l2_5_stats']['l2_5_same_condition'] == 1 and r['l2_5_stats']['l2_5_no_qualifier'] == 2
+          and [x['keyword'] for x in r['anchors']] == ['car hire no credit card junk'])     # судья «нет» и низкая оценка парсинга — мусор и без пометки
+    r = L.apply_l2_5_filter_en(src7(), 'car hire no deposit', card=cq, config=L.L2_5JudgeConfig(accept_same_condition=False))
+    check('0.7: пометку можно выключить — как в 0.6', [L._extract_keyword_string(x) for x in r['keywords']] == ['car hire no deposit ok']
+          and r['l2_5_stats']['l2_5_same_condition'] == 0)
+    r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'car hire no deposit ok', 'f': 0.9}],
+                                '_l1_5_diag': [{'keyword': 'car hire no deposit ok', 'diag': {'condition_zone': 'same'}}]},
+                               'car hire no deposit', card=cq)
+    check('0.7: ключу со словом-уточнением пометка ничего не меняет', len(r['keywords']) == 1 and r['l2_5_stats']['l2_5_same_condition'] == 0)
+    # L1.5 и L2.5 считают наличие уточнения одинаково
+    try:
+        L15 = _load('l1_5_filter_en_for_l25_test', os.path.join('filters', 'l1_5_filter_en.py'))
+        pairs = [('car hire without deposits', 'no deposit'), ('car hire no credit card', 'no deposit'), ('best womens running shoes', 'women s'),
+                 ('best ladies runners', 'women s'), ('tyre fitting dublin', 'mobile'), ('mobiles tyre fitters', 'mobile'), ('rtx 3060 pricing', 'price'),
+                 ('best women s running shoe', 'running'), ('best women s runners', 'running'), ('deposit free car hire', 'no deposit')]
+        check('L1.5 и L2.5 одинаково решают, есть ли уточнение в ключе',
+              all(L15.qualifier_missing(k, q) == bool(L.missing_qualifier(k, [q])) for k, q in pairs)
+              and all(L15._cond_stem(w) == L._stem(w) for w in 'deposits pricing women running runners fitting cheapest hire price ladies'.split()))
+    except Exception as e:
+        check(f'L1.5 загружается для сверки ({type(e).__name__}: {e})', False)
+
     seen['qual'] = 'нет'
     got = {}
     # L._call_gemini = lambda api_key, system_prompt, *a, **k: (got.update(sys=system_prompt) or fake_gemini(api_key, system_prompt, *a, **k))   (до 0.6)
