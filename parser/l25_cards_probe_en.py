@@ -34,7 +34,8 @@ def main(argv=None) -> int:
     ap.add_argument('--budget', type=float, default=0.30, help='потолок расхода, $')
     a = ap.parse_args(argv)
     l25 = _load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
-    system = l25.CARD_SYSTEM_RU_EQUIV_TEST if a.variant == 'equiv' else None
+    # system = l25.CARD_SYSTEM_RU_EQUIV_TEST if a.variant == 'equiv' else None                 (до второй пробной редакции)
+    system = {'equiv': l25.CARD_SYSTEM_RU_EQUIV_TEST, 'equiv2': l25.CARD_SYSTEM_RU_EQUIV2_TEST}.get(a.variant)
     jobs = []
     for part in a.seeds.split('|'):
         seed, _, n = part.partition('=')
@@ -50,7 +51,7 @@ def main(argv=None) -> int:
     for (seed, i), c in zip(jobs, cards):
         print(f"#C {seed} | s{i} | " + json.dumps({
             'ok': c['ok'], 'lines': (c['text'].split('\n')[1:] if c['text'] else []), 'qualifiers': c.get('qualifiers'),
-            'equivalents': c.get('equivalents'), 'dropped': (c.get('qualifiers_dropped') or []) + (c.get('equivalents_dropped') or []),
+            'equivalents': c.get('equivalents'), 'near': c.get('near_conditions'), 'dropped': (c.get('qualifiers_dropped') or []) + (c.get('equivalents_dropped') or []),
             'sec': c['sec'], 'cost': c['cost_usd'], 'out': c['output_tokens'], 'think': c['thinking_tokens'], 'error': c['error']},
             ensure_ascii=False))
     print(f"итого: справок {sum(1 for c in cards if c['ok'])} из {len(cards)}, расход ${sum(c['cost_usd'] for c in cards):.4f}, "

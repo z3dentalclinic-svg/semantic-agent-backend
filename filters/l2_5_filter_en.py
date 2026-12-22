@@ -550,6 +550,16 @@ _CARD_5 = "Напиши ровно пять строк, без вступлен�
 assert CARD_SYSTEM_RU.count(_CARD_4) == 1 and CARD_SYSTEM_RU.count(CARD_QUAL_SPEC + "\n") == 1
 CARD_SYSTEM_RU_EQUIV_TEST = (CARD_SYSTEM_RU.replace(_CARD_4, _CARD_5)
                              .replace(CARD_QUAL_SPEC + "\n", CARD_QUAL_SPEC + "\n" + CARD_EQUIV_SPEC + "\n"))
+# Вторая ПРОБНАЯ редакция (22.12.2026): проба первой показала, что автор называет точные замены (at home, call out,
+# ladies, used, quote), но не называет условия, которые лишь на практике значат то же: «no credit card» при «no deposit»,
+# «emergency» при «mobile». Шестая строка «Близкие» спрашивает о них отдельно. В работу НЕ включена.
+CARD_NEAR_PREFIX = "Близкие:"
+CARD_NEAR_SPEC = ("Близкие: <для каждого уточнения — другие условия, которые на практике обычно означают то же самое или почти "
+                  "всегда идут вместе с ним, хотя названы иначе. Тот же язык, тот же вид записи, не больше восьми на уточнение. "
+                  "Если таких нет — напиши «нет»>")
+_CARD_6 = "Напиши ровно шесть строк, без вступлений и пояснений:\n"
+CARD_SYSTEM_RU_EQUIV2_TEST = (CARD_SYSTEM_RU.replace(_CARD_4, _CARD_6)
+                              .replace(CARD_QUAL_SPEC + "\n", CARD_QUAL_SPEC + "\n" + CARD_EQUIV_SPEC + "\n" + CARD_NEAR_SPEC + "\n"))
 
 
 def _tokens(text: str) -> List[str]:
@@ -686,7 +696,8 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
     card: Dict[str, Any] = {"seed": seed, "ok": False, "text": "", "model": model, "sec": 0.0, "prompt_tokens": 0,
                             "output_tokens": 0, "thinking_tokens": 0, "cost_usd": 0.0, "error": "",
                             "qualifiers": [], "qualifiers_dropped": [],
-                            "equivalents": {}, "equivalents_dropped": []}        # пробная пятая строка — только если она есть в ответе
+                            "equivalents": {}, "equivalents_dropped": [],        # пробная пятая строка — только если она есть в ответе
+                            "near_conditions": {}}                               # пробная шестая строка
     if not key:
         card["error"] = "no_api_key"
         return card
@@ -707,11 +718,13 @@ def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_M
     raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     is_qual = lambda ln: ln.lower().startswith(CARD_QUAL_PREFIX.lower())
     is_equiv = lambda ln: ln.lower().startswith(CARD_EQUIV_PREFIX.lower())
+    is_near = lambda ln: ln.lower().startswith(CARD_NEAR_PREFIX.lower())
     # lines = [ln for ln in raw_lines if not is_qual(ln)][:3]                                      (до пробной пятой строки)
-    lines = [ln for ln in raw_lines if not is_qual(ln) and not is_equiv(ln)][:3]
+    lines = [ln for ln in raw_lines if not is_qual(ln) and not is_equiv(ln) and not is_near(ln)][:3]
     card["qualifiers"], card["qualifiers_dropped"] = _parse_qualifiers(next((ln for ln in raw_lines if is_qual(ln)), None), seed)
     card["equivalents"], card["equivalents_dropped"] = _parse_equivalents(next((ln for ln in raw_lines if is_equiv(ln)), None),
                                                                            card["qualifiers"])
+    card["near_conditions"] = _parse_equivalents(next((ln for ln in raw_lines if is_near(ln)), None), card["qualifiers"])[0]
     for k in ("prompt_tokens", "output_tokens", "thinking_tokens"):
         card[k] = diag.get(k, 0)
     card["sec"] = round(time.time() - t0, 1)

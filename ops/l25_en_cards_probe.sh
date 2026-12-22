@@ -8,8 +8,11 @@ BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
 # первый запуск 22.12.2026: сиды с уточнениями по 3 (цена и стоимость — по 2), сиды без уточнений и четыре сида из других ниш — по одной
-SEEDS="car hire no deposit=3|mobile tyre fitting near me=3|best women's running shoes=3|rtx 3060 price=2|how much does it cost to replace a boiler=2|iphone repair=1|solicitors london=1|24 hour plumber near me=1|second hand bikes dublin=1|same day flower delivery=1|vegan protein powder=1"
-VARIANT="equiv"
+# SEEDS="car hire no deposit=3|mobile tyre fitting near me=3|best women's running shoes=3|rtx 3060 price=2|how much does it cost to replace a boiler=2|iphone repair=1|solicitors london=1|24 hour plumber near me=1|second hand bikes dublin=1|same day flower delivery=1|vegan protein powder=1"
+# VARIANT="equiv"
+# второй запуск 22.12.2026: вторая пробная редакция — отдельная строка «Близкие» (условия, которые на практике значат то же)
+SEEDS="car hire no deposit=2|mobile tyre fitting near me=2|best women's running shoes=1|24 hour plumber near me=1|second hand bikes dublin=1"
+VARIANT="equiv2"
 [ -d "$BASE/src" ] || { echo "нет установки"; exit 1; }
 sudo -u fgs -H git -C "$BASE/src" fetch --quiet --depth 1 origin "$BRANCH" || { echo "не удалось обновить код"; exit 1; }
 sudo -u fgs -H git -C "$BASE/src" checkout --quiet --force FETCH_HEAD
