@@ -32,7 +32,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import l15_embed_en as E   # noqa: E402  (загрузка модели сервиса)
 
-L15_QUAL_PROBE_EN_BUILD = "l15_qual_probe_en_0.1"
+# L15_QUAL_PROBE_EN_BUILD = "l15_qual_probe_en_0.1"
+L15_QUAL_PROBE_EN_BUILD = "l15_qual_probe_en_0.2"   # 0.2: несколько уточнений у одного сида (раздел seeds — список)
 TOKEN = re.compile(r"[a-z0-9]+(?:'[a-z]+)?")
 
 
@@ -77,9 +78,13 @@ def main(argv) -> int:
     t0 = time.time()
     texts = {}                                              # текст → None (потом вектор)
     jobs = []                                               # (сид, уточнение, отпечаток, ключ, остаток)
-    for slug, s in want.get("seeds", {}).items():
+    # for slug, s in want.get("seeds", {}).items():                                      (до 0.2: словарь «сид → одно уточнение»)
+    seeds = want.get("seeds", [])
+    if isinstance(seeds, dict):
+        seeds = list(seeds.values())
+    for s in seeds:
         seed, qual, need = s["seed"], s["qualifier"], set(s["hashes"])
-        assert slug_of(seed) == slug, (slug, seed)
+        slug = slug_of(seed)
         p = os.path.join(out_base, f"l2-{slug}-mixed", "result.jsonl.gz")
         found = 0
         with gzip.open(p, "rt", encoding="utf-8") as f:
@@ -90,7 +95,7 @@ def main(argv) -> int:
                     need.discard(h)
                     found += 1
                     rem = remainder(seed, qual, k)
-                    jobs.append((slug, seed, qual, h, k, rem))
+                    jobs.append((slug + "|" + qual.replace(" ", "_"), seed, qual, h, k, rem))
                     for t in [seed, qual, k, " ".join(rem)] + [g for _, _, g in ngrams(rem)] + [w for w in toks(qual) if len(w) >= 4]:
                         if t:
                             texts[t] = None
