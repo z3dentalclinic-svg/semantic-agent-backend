@@ -31,6 +31,9 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+_extra = os.environ.get('EN_EXTRA_SITE')                   # библиотеки отдельной папки (wordfreq) — как в parser/l2_run_en.py
+if _extra and os.path.isdir(_extra) and _extra not in sys.path:
+    sys.path.append(_extra)
 L15_SUBST_PROBE_EN_BUILD = "l15_subst_probe_en_0.1"
 RX = re.compile(r"[a-z0-9]+")
 ARTICLES = frozenset("a an the".split())
