@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT)
 from parser.merge_en import canon                                                         # noqa: E402
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                               # noqa: E402
 
-LINKS_EN_BUILD = 'links_en_0.1'
+LINKS_EN_BUILD = 'links_en_0.2'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки)
 norm = lambda s: ' '.join(str(s).lower().split())
 
 
@@ -155,6 +155,27 @@ def total(base, seeds, limit_s=360.0):
     return rows, {f'{g}|{kind}': v for (g, kind), v in stat.items()}
 
 
+def raw_check(base, table, dirs, seeds, limit_s) -> dict:
+    """Какие ключи планировщика парсер на самом деле нашёл (сырьё прогонов, до любой чистки): {сид: [[ключ планировщика, маска парсеров]]}"""
+    from parser.raw_count_en import keys_of
+    BIT, out, t0 = {'suffix': 1, 'prefix': 2, 'infix': 4, 'missed': 8}, {}, time.time()
+    for seed in seeds:
+        if time.time() - t0 > limit_s:
+            print('время вышло'); break
+        G, hit, n = google(base, seed), collections.Counter(), 0
+        for r in table[seed]:
+            p, _, name = r.partition('=')
+            K = keys_of(dirs[p][name])
+            n += len(K)
+            for k in K:
+                c = canon(k)
+                if c in G:
+                    hit[c] |= BIT[p]
+        out[seed] = [[c, b] for c, b in sorted(hit.items())]
+        print(f'== {slug_of(seed)}: ключей планировщика {len(G)}, есть в сырье парсера {len(hit)}; строк сырья {n}; {time.time() - t0:.0f} с', flush=True)
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--out-base', required=True)
@@ -174,6 +195,14 @@ def main(argv=None) -> int:
             print(f"#ED links {z['data'][i:i + WIDTH]}")
         return 0
     dirs = {p: run_dirs(p) for p in RUNS_ENV}
+    if job.get('raw'):
+        from parser.export_en import WIDTH, seal
+        data = gzip.compress(json.dumps({'keys': [], 'raw_union': 0, 'records': 0, 'raw': raw_check(a.out_base, table, dirs, job['seeds'], a.limit)}, ensure_ascii=False).encode('utf-8'), 9)
+        z = seal(data, os.path.join(ROOT, 'ops', 'export_pub.pem'))
+        print(f"#EK rawcheck {hashlib.sha256(data).hexdigest()} {len(data)} {z['key']}")
+        for i in range(0, len(z['data']), WIDTH):
+            print(f"#ED rawcheck {z['data'][i:i + WIDTH]}")
+        return 0
     for seed in job['seeds']:
         if time.time() - t0 > a.limit:
             print('время вышло'); return 0
