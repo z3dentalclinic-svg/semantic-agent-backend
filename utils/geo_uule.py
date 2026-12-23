@@ -5,6 +5,8 @@ UULE geo-targeting для Google Autocomplete.
 Покрытие: UA, RU, BY, KZ, US, GB, DE, FR, PL, CZ, SK, RO, HU, MD
 uu_0.1 (2026-12-13, Р3): + UZ, KG, TJ, TM, AZ, AM, GE, LT, LV, EE — города из geotargets-2026-10-06.csv
 (Target Type = City, Status = Active), по умолчанию столица. Откат: удалить эти 10 ключей из geo_uule.json.
+uu_0.2 (2026-12-23, Andrew): + AE — 24 города ОАЭ из Google Ads (geo_target_constant, City, ENABLED),
+по умолчанию столица Абу-Даби. Откат: удалить ключ AE из geo_uule.json.
 
 Использование:
     from geo_uule import get_uule, get_cities

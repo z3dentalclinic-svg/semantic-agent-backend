@@ -117122,5 +117122,106 @@
         "uule": "w+oTWFubmlrdSxTYWt1IFBhcmlzaCxIYXJqdSBDb3VudHksRXN0b25pYQ=="
       }
     }
+  },
+  "AE": {
+    "default": "Abu Dhabi",
+    "cities": {
+      "Abu Dhabi": {
+        "canonical": "Abu Dhabi,Abu Dhabi,United Arab Emirates",
+        "uule": "w+oQWJ1IERoYWJpLEFidSBEaGFiaSxVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Dubai": {
+        "canonical": "Dubai,Dubai,United Arab Emirates",
+        "uule": "w+gRHViYWksRHViYWksVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Sharjah": {
+        "canonical": "Sharjah,Sharjah,United Arab Emirates",
+        "uule": "w+kU2hhcmphaCxTaGFyamFoLFVuaXRlZCBBcmFiIEVtaXJhdGVz"
+      },
+      "Ajman": {
+        "canonical": "Ajman,Ajman,United Arab Emirates",
+        "uule": "w+gQWptYW4sQWptYW4sVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Al Ain": {
+        "canonical": "Al Ain,Abu Dhabi,United Arab Emirates",
+        "uule": "w+lQWwgQWluLEFidSBEaGFiaSxVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Ras Al-Khaimah": {
+        "canonical": "Ras Al-Khaimah,Ras Al Khaimah,United Arab Emirates",
+        "uule": "w+yUmFzIEFsLUtoYWltYWgsUmFzIEFsIEtoYWltYWgsVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Fujairah": {
+        "canonical": "Fujairah,Fujairah,United Arab Emirates",
+        "uule": "w+mRnVqYWlyYWgsRnVqYWlyYWgsVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Umm Al Quwain": {
+        "canonical": "Umm Al Quwain,Emirate of Umm Al Quwain,United Arab Emirates",
+        "uule": "w+7VW1tIEFsIFF1d2FpbixFbWlyYXRlIG9mIFVtbSBBbCBRdXdhaW4sVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Kalba": {
+        "canonical": "Kalba,Sharjah,United Arab Emirates",
+        "uule": "w+iS2FsYmEsU2hhcmphaCxVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Madinat Zayed": {
+        "canonical": "Madinat Zayed,Abu Dhabi,United Arab Emirates",
+        "uule": "w+sTWFkaW5hdCBaYXllZCxBYnUgRGhhYmksVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Al Ruwais Industrial City": {
+        "canonical": "Al Ruwais Industrial City,Abu Dhabi,United Arab Emirates",
+        "uule": "w+4QWwgUnV3YWlzIEluZHVzdHJpYWwgQ2l0eSxBYnUgRGhhYmksVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Hatta": {
+        "canonical": "Hatta,Dubai,United Arab Emirates",
+        "uule": "w+gSGF0dGEsRHViYWksVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Al Jazeera Al Hamra": {
+        "canonical": "Al Jazeera Al Hamra,Ras Al Khaimah,United Arab Emirates",
+        "uule": "w+3QWwgSmF6ZWVyYSBBbCBIYW1yYSxSYXMgQWwgS2hhaW1haCxVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Dibba Al-Fujairah": {
+        "canonical": "Dibba Al-Fujairah,Fujairah,United Arab Emirates",
+        "uule": "w+vRGliYmEgQWwtRnVqYWlyYWgsRnVqYWlyYWgsVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Khatt": {
+        "canonical": "Khatt,Ras Al Khaimah,United Arab Emirates",
+        "uule": "w+pS2hhdHQsUmFzIEFsIEtoYWltYWgsVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Al Madam": {
+        "canonical": "Al Madam,Sharjah,United Arab Emirates",
+        "uule": "w+lQWwgTWFkYW0sU2hhcmphaCxVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Dibba Al-Hisn": {
+        "canonical": "Dibba Al-Hisn,Sharjah,United Arab Emirates",
+        "uule": "w+qRGliYmEgQWwtSGlzbixTaGFyamFoLFVuaXRlZCBBcmFiIEVtaXJhdGVz"
+      },
+      "Mleiha": {
+        "canonical": "Mleiha,Sharjah,United Arab Emirates",
+        "uule": "w+jTWxlaWhhLFNoYXJqYWgsVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Sayh Mudayrah": {
+        "canonical": "Sayh Mudayrah,Ajman,United Arab Emirates",
+        "uule": "w+oU2F5aCBNdWRheXJhaCxBam1hbixVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Al Salamah": {
+        "canonical": "Al Salamah,Emirate of Umm Al Quwain,United Arab Emirates",
+        "uule": "w+4QWwgU2FsYW1haCxFbWlyYXRlIG9mIFVtbSBBbCBRdXdhaW4sVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Adhen": {
+        "canonical": "Adhen,Ras Al Khaimah,United Arab Emirates",
+        "uule": "w+pQWRoZW4sUmFzIEFsIEtoYWltYWgsVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Al Aweer": {
+        "canonical": "Al Aweer,Dubai,United Arab Emirates",
+        "uule": "w+jQWwgQXdlZXIsRHViYWksVW5pdGVkIEFyYWIgRW1pcmF0ZXM="
+      },
+      "Al Dhaid": {
+        "canonical": "Al Dhaid,Sharjah,United Arab Emirates",
+        "uule": "w+lQWwgRGhhaWQsU2hhcmphaCxVbml0ZWQgQXJhYiBFbWlyYXRlcw=="
+      },
+      "Masafi": {
+        "canonical": "Masafi,Ras Al Khaimah,United Arab Emirates",
+        "uule": "w+qTWFzYWZpLFJhcyBBbCBLaGFpbWFoLFVuaXRlZCBBcmFiIEVtaXJhdGVz"
+      }
+    }
   }
 }
