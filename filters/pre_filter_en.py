@@ -1095,9 +1095,9 @@ class PreFilterEN:
         return any(w not in q.lower() for q, _cp in x['queries'])
 
     @staticmethod
-    def _amp_name(k: str, c: str, x: dict) -> bool:
+    def _amp_name(k: str, c: Optional[str], x: dict) -> bool:
         """pre_en_0.9 (п. 15г): буква стоит в паре через &, а мы этот знак не набирали (f&p, m & s)."""
-        if not any(c in m.groups() for m in _AMP.finditer(k)):
+        if not any(c is None or c in m.groups() for m in _AMP.finditer(k)):
             return False
         return bool(x['queries']) and not any('&' in q for q, _cp in x['queries'])
 
@@ -1359,6 +1359,8 @@ class PreFilterEN:
                 # tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1])          (до pre_en_0.9)
                 tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1], live=mech_class(x['types'], x['subtypes']) == 'A')
                 is_echo = self.echo(k, self._ktoks(k)) and self.echo_symbol_v1(k, x)
+                if is_echo and mech_class(x['types'], x['subtypes']) == 'A' and self._amp_name(k, None, x):      # pre_en_0.9 (п. 15г)
+                    is_echo = False
             else:
                 tw = self.breakage(k, self.example_query(x))
                 is_echo = self.echo(k)
@@ -1701,6 +1703,7 @@ class PreFilterEN:
             self.stats.setdefault('rules', {})['R16 место подставил Google'] = n_glue['R16']
             self.stats['rules']['R17 хвост подставил Google'] = n_glue['R17']
             shards = self.seed_word_shards(R)                    # pre_en_0.6: R18 — осколок слова сида (п. 12)
+            shards = [k for k in shards if not (R[k]['mech'] == 'A' and self._amp_name(k, None, R[k]))]      # pre_en_0.9 (п. 15г): c&h heat pump
             for k in shards:
                 x = R[k]
                 bands[x['band']] -= 1
