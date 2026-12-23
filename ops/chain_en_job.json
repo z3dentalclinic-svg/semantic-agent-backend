@@ -1,7 +1,7 @@
 {
  "seeds": [
-  "can you take ibuprofen",
-  "how much does it cost to replace a boiler"
+  "rtx 3060 price",
+  "epson et 2850 driver download"
  ],
  "tag": "w4",
  "paid": [
@@ -11,6 +11,6 @@
   "groups"
  ],
  "tails": true,
- "budget_usd": 0.8,
+ "budget_usd": 0.5,
  "scores": true
 }
