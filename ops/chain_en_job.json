@@ -1,7 +1,7 @@
 {
  "seeds": [
-  "import car from uk",
-  "is it worth getting solar panels"
+  "rtx 3060 price",
+  "epson et 2850 driver download"
  ],
  "tag": "w2",
  "paid": [
@@ -9,6 +9,6 @@
   "l3"
  ],
  "tails": true,
- "budget_usd": 0.8,
+ "budget_usd": 0.6,
  "scores": true
 }
