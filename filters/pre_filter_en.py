@@ -47,7 +47,8 @@ from wordfreq import zipf_frequency as zf
 # PREFILTER_EN_BUILD = "pre_en_0.6"   # ← 23.12.2026, 08:30: оценка f снимала и настоящие запросы (importing car from uk)
 # PREFILTER_EN_BUILD = "pre_en_0.7"   # ← 23.12.2026, 08:55: R11 снимал запросы людей с цифрой (…ibuprofen 4 hours after tylenol)
 # PREFILTER_EN_BUILD = "pre_en_0.8"   # ← 23.12.2026, 09:10: R12 и R1–R3 снимали запросы людей (how many ibuprofens…, …with vitamin d)
-PREFILTER_EN_BUILD = "pre_en_0.9"
+# PREFILTER_EN_BUILD = "pre_en_0.9"   # ← 23.12.2026, 10:05: одно «иностранное» слово снимало запрос людей (…a vaillant combi boiler)
+PREFILTER_EN_BUILD = "pre_en_0.10"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -145,6 +146,18 @@ PREFILTER_EN_CHANGES = """
       г) R1. Последняя буква после значимого слова, которое написал сам Google, — часть названия, а не наш перебор:
          «can you take ibuprofen with vitamin d», «…after taking vitamin c». После служебных слов и слов сида — как раньше
          («can you take ibuprofen with f» снимается). Сюда же — буквы через &, которого мы не набирали («f&p heat pump»).
+16. (pre_en_0.10, 23.12.2026) То же по остальным сидам (списки снятых запросов людей просмотрены у всех 13):
+      а) R4. Одно слово, которое словарь считает иностранным, — это марка или место: «how much does it cost to install a
+         vaillant combi boiler» (670 источников), «rent car no deposit otopeni». Запрос людей (класс A) не снимается, если
+         своих, английских слов не меньше трёх и больше двух на каждое чужое;
+      б) R12. Слитное написание слов сида («rtx3060 price in india», «what is a heatpump») и притяжательная форма
+         («solicitor's office london») — написание людей, а не наша поломка. Ключ сворачивается в обычный, если тот есть
+         в сырье; если его нет — остаётся;
+      в) буквы через & — и у подсказок-названий (класс E: «j & s law firm london»);
+      г) R11, буква. Если сид стоит в ключе целиком, а слово сразу после буквы написал сам Google, буква — часть имени:
+         «iphone repair c scheme» (район Джайпура), «iphone repair w warren», «iphone repair t mobile».
+    Остаток, который правило пока не различает (смотреть глазами в списке снятых запросов людей, parser/export_en.py):
+    настоящее слово, совпавшее с куском слова сида, — «iphone 17 air screen replacement» (rep|air).
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -400,6 +413,7 @@ class PreFilterEN:
     COLLOC_MIN_KEYS = 3         # v1: сочетание «слово + символ» настоящее, если Google сам написал его в 3+ ключах…
     COLLOC_MIN_SHARE = 0.10     # v1: …и это не меньше 10% ключей с таким сочетанием
     ECHO_DIVERSITY = 4          # v1: 4+ разных букв в одном месте рядом с одним словом — след перебора (для цифр не применяется)
+    OWN_LANG_GAP = 0.5          # v1 (pre_en_0.10): своё слово — в английском чаще, чем в чужом языке, хотя бы в 3 раза (0,5 по шкале zipf)
     NAME_MAX_ZIPF = 6.0         # v1 (pre_en_0.9): значимое слово — реже этой частоты (тот же порог, что у слов сида: with 7,0; vitamin 4,6)
     WORD_LETTER_ZIPF = 6.5      # одиночная буква — самостоятельное слово языка (a: 7,4; i: 7,1; остальные ≤ 5,9)
     NOTE_OWN_LETTER = 'буква наша, эхо не доказано'   # v1 (pre_en_0.2): пометка ключа с нашей буквой в конце
@@ -630,6 +644,31 @@ class PreFilterEN:
             else:
                 w2[a:b] = [s]
         return ' '.join(w2)
+
+    def _people_spelling(self, k: str) -> Optional[str]:
+        """pre_en_0.10 (п. 16б): слова сида написаны слитно или через дефис (rtx3060, heatpump, heat-pump) либо слово сида с 's.
+        → ключ обычным написанием; None — в ключе нет такого слова или есть и другая поломка."""
+        glued = {}
+        for a in range(len(self.SW)):
+            for b in range(a + 2, len(self.SW) + 1):
+                part = self.SW[a:b]
+                if all(len(w) >= 2 for w in part):
+                    glued[''.join(part)] = part
+        out, hit = [], False
+        for t in k.split():
+            base = re.sub(r"['’`]s$", '', t)
+            if t.replace('-', '') in glued and t not in self.SW:
+                out += glued[t.replace('-', '')]; hit = True
+            elif base != t and (base in self.ALLF or base in self.SW):
+                full = base + 's'
+                out.append(full if full in self.ALLF else base); hit = True
+            else:
+                out.append(t)
+        if not hit:
+            return None
+        if any(self._near(t, s) for t in out for s in self.SEEDW if t not in self.ALLF and t not in self.SW):
+            return None
+        return ' '.join(out)
 
     def _marked_seed(self, t: str) -> bool:
         """Слово со знаком, внутри которого стоит слово сида: iphone. / repair: / fitting_near / tyre+fitting."""
@@ -1094,6 +1133,21 @@ class PreFilterEN:
             return False
         return any(w not in q.lower() for q, _cp in x['queries'])
 
+    def _google_after(self, k: str, x: dict) -> bool:
+        """pre_en_0.10 (п. 16г): сид в ключе целиком, а слово сразу после одиночной буквы написал сам Google (repair c scheme)."""
+        if not self.all_content_present(k):
+            return False
+        K = self._ktoks(k)
+        pos = [i for i, w in enumerate(K) if (self._one(w) or '').isalpha()]
+        if not pos:
+            return False
+        qs = [q.lower() for q, _cp in x['queries']]
+        for i in pos:
+            w = K[i + 1] if i + 1 < len(K) else ''
+            if len(w) < 3 or not w.isalpha() or self._sw(w) or self._seedish(w) or any(w in q for q in qs):
+                return False
+        return bool(qs)
+
     @staticmethod
     def _amp_name(k: str, c: Optional[str], x: dict) -> bool:
         """pre_en_0.9 (п. 15г): буква стоит в паре через &, а мы этот знак не набирали (f&p, m & s)."""
@@ -1248,6 +1302,21 @@ class PreFilterEN:
         ne = sum(1 for i in infos if i == 'english')
         return 'pure' in infos or (nf >= 2 and nf > ne)
 
+    def _english_phrase(self, k: str) -> bool:
+        """pre_en_0.10 (п. 16а): фраза английская, а чужое слово в ней — марка или место. Своё слово — то, что в английском
+        заметно чаще, чем в языке чужого слова (hoe и lang есть в английском словаре, но в нидерландском они чаще в сотни раз).
+        Нужно не меньше трёх своих слов и больше двух своих на каждое чужое."""
+        t = [w for w in k.split() if re.search(r'[a-z]', plain(w))]
+        infos = {w: token_lang(w) for w in t}
+        if any(i[0] == 'script' for i in infos.values()):
+            return False
+        F = [w for w in t if infos[w][0] in ('pure', 'foreign') and w not in self.SEEDISH and w not in self.ALLF]
+        if not F:
+            return False
+        langs = {infos[w][1] for w in F}
+        own = [w for w in t if w not in F and len(w) >= 2 and all(zf(w, 'en') >= zf(w, l) + self.OWN_LANG_GAP for l in langs)]
+        return len(own) >= 3 and len(own) > 2 * len(F)
+
     def has_seed_v1(self, k: str) -> bool:
         if self.has_seed(k):
             return True
@@ -1288,7 +1357,8 @@ class PreFilterEN:
                     live = mech_class(x['types'], x['subtypes']) == 'A'
                     if not (self._is_echo(k, K, hit[0], x) or (not live and self.echo_symbol_v1(k, x))):
                         continue
-                    if live and ((rid == 'R1' and self._google_name(K, hit[0], x)) or self._amp_name(k, hit[1], x)):      # pre_en_0.9 (п. 15г)
+                    # if live and ((rid == 'R1' and self._google_name(K, hit[0], x)) or self._amp_name(k, hit[1], x)):      (до pre_en_0.10)
+                    if (live and rid == 'R1' and self._google_name(K, hit[0], x)) or (mech_class(x['types'], x['subtypes']) in ('A', 'E') and self._amp_name(k, hit[1], x)):      # п. 15г, 16в
                         st['буква — часть названия'] += 1
                         continue
                     if True:
@@ -1300,6 +1370,9 @@ class PreFilterEN:
                         mark(k, 'брак', rid)
         for k, _x in work():
             if (self.foreign_v1(k) if v1 else self.foreign_strong(k)):
+                if v1 and mech_class(_x['types'], _x['subtypes']) == 'A' and self._english_phrase(k):      # pre_en_0.10 (п. 16а)
+                    st['чужое слово в английской фразе — имя'] += 1
+                    continue
                 mark(k, 'брак', 'R4')
 
         # R5 / R6: чужой алфавит, ударение, невидимый символ в слове сида
@@ -1359,7 +1432,9 @@ class PreFilterEN:
                 # tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1])          (до pre_en_0.9)
                 tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1], live=mech_class(x['types'], x['subtypes']) == 'A')
                 is_echo = self.echo(k, self._ktoks(k)) and self.echo_symbol_v1(k, x)
-                if is_echo and mech_class(x['types'], x['subtypes']) == 'A' and self._amp_name(k, None, x):      # pre_en_0.9 (п. 15г)
+                if is_echo and mech_class(x['types'], x['subtypes']) in ('A', 'E') and self._amp_name(k, None, x):      # pre_en_0.9 (п. 15г), 0.10 (п. 16в)
+                    is_echo = False
+                if is_echo and mech_class(x['types'], x['subtypes']) == 'A' and self._google_after(k, x):      # pre_en_0.10 (п. 16г)
                     is_echo = False
             else:
                 tw = self.breakage(k, self.example_query(x))
@@ -1367,6 +1442,14 @@ class PreFilterEN:
             if is_echo:
                 mark(k, 'брак', 'R11')
             elif tw is not None:
+                if v1 and mech_class(x['types'], x['subtypes']) == 'A':                                         # pre_en_0.10 (п. 16б)
+                    t2 = self._people_spelling(k)
+                    if t2 is not None:
+                        if t2 in allk and t2 != k:
+                            mark(k, 'дубль', 'R12', t2)
+                        else:
+                            st['слитно или с апострофом — написание людей'] += 1
+                        continue
                 if tw in allk and tw != k:
                     mark(k, 'дубль', 'R12', tw)
                 else:
@@ -1703,7 +1786,7 @@ class PreFilterEN:
             self.stats.setdefault('rules', {})['R16 место подставил Google'] = n_glue['R16']
             self.stats['rules']['R17 хвост подставил Google'] = n_glue['R17']
             shards = self.seed_word_shards(R)                    # pre_en_0.6: R18 — осколок слова сида (п. 12)
-            shards = [k for k in shards if not (R[k]['mech'] == 'A' and self._amp_name(k, None, R[k]))]      # pre_en_0.9 (п. 15г): c&h heat pump
+            shards = [k for k in shards if not (R[k]['mech'] in ('A', 'E') and self._amp_name(k, None, R[k]))]      # pre_en_0.9 (п. 15г): c&h heat pump; 0.10 (п. 16в)
             for k in shards:
                 x = R[k]
                 bands[x['band']] -= 1

@@ -265,6 +265,27 @@ def names_check(verbose: bool = False):
         ('f&p heat pump', Q('f * what is a heat pump', 'f what is a heat pump *'), A, '', 'буквы через &, знак поставил Google'),
         ('f heat pump', Q('f * what is a heat pump', 'f what is a heat pump *'), A, 'R2', 'наша буква перед словом сида'),
         ('e heat pump', Q('e * what is a heat pump', 'e what is a heat pump *'), A, 'R2', 'то же'),
+        ('what is a heatpump dryer', Q('what is a heatpump * d'), A, 'R12', 'слитное написание: есть обычное — дубль'),
+        ('what is a heat pump dryer', Q('what is a heat pump d'), A, '', 'обычное написание'),
+        ('what is a heatpump compressor', Q('what is a heatpump * c'), A, '', 'слитное написание людей, обычного в сырье нет'),
+    ]), ('how much does it cost to replace a boiler', [                                      # pre_en_0.10 (п. 16)
+        ('how much does it cost to install a vaillant combi boiler', Q('how much does it cost to replace a boiler va'), A, '', 'одно чужое слово — марка'),
+        ('boiler vaillant preis', Q('boiler va'), A, 'R4', 'чужих слов два'),
+        ('boiler reparatur heidelberg', Q('boiler re'), A, 'R4', 'своих слов меньше трёх'),
+    ]), ('car hire no deposit', [
+        ('rent car no deposit otopeni', Q('car hiring no deposit o *'), A, '', 'одно чужое слово — место'),
+        ('cara deposit bibit', Q('car deposit b'), A, 'R4', 'индонезийский'),
+    ]), ('solicitors london', [
+        ('j & s law firm london', Q('solicitors londons  j from'), dict(types=(), subtypes=(751,)), '', 'буквы через &, название'),
+        ("solicitor's office london", Q("solicitor's london o"), A, 'R12', 'притяжательная форма: есть обычная — дубль'),
+        ('solicitors office london', Q('solicitors london o'), A, '', 'обычная форма'),
+    ]), ('iphone repair', [
+        ('iphone repair c scheme', Q('iphone repair * c ', 'iphone repair c'), A, '', 'слово после буквы написал Google, сид целиком'),
+        ('iphone repair w warren', Q('iphone repair w *'), A, '', 'то же'),
+        ('iphone repair c', Q('iphone repair c'), A, 'R1', 'после буквы ничего нет'),
+        ('iphone repair k', Q('iphone repair k *'), A, 'R1', 'то же'),
+        ('iphone repair m', Q('iphone repair m *'), A, 'R1', 'то же'),
+        ('iphone repair z', Q('iphone repair z *'), A, 'R1', 'то же'),
     ])]
     bad = total = 0
     for seed, cases in sets:

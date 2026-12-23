@@ -2,7 +2,7 @@
  "seeds": [
   "iphone repair"
  ],
- "tag": "w7",
+ "tag": "w8",
  "paid": [
   "l25",
   "l3",
@@ -13,7 +13,7 @@
  "rescue": true,
  "twins": true,
  "new_rescue": false,
- "budget_usd": 0.8,
+ "budget_usd": 0.4,
  "scores": true,
  "export": true
 }
