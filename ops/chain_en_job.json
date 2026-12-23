@@ -1,7 +1,6 @@
 {
  "seeds": [
-  "rtx 3060 price",
-  "import car from uk"
+  "what is a heat pump"
  ],
  "tag": "w7",
  "paid": [
@@ -13,8 +12,8 @@
  "tails": true,
  "rescue": true,
  "twins": true,
- "new_rescue": false,
- "budget_usd": 0.4,
+ "new_rescue": true,
+ "budget_usd": 0.8,
  "scores": true,
  "export": true
 }
