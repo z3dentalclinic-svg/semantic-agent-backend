@@ -25,7 +25,7 @@ sys.path.insert(0, ROOT)
 from parser.merge_en import canon                                                         # noqa: E402
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                               # noqa: E402
 
-LINKS_EN_BUILD = 'links_en_0.6'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид); 0.5: "marks" — наборы с порогом на каждом сиде; 0.6: "check" — проверка набора на незнакомом сиде
+LINKS_EN_BUILD = 'links_en_0.7'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид); 0.5: "marks" — наборы с порогом на каждом сиде; 0.6: "check" — проверка набора на незнакомом сиде; 0.7: "values" — счёт по связкам с буквой
 norm = lambda s: ' '.join(str(s).lower().split())
 
 
@@ -437,6 +437,46 @@ def struct_check(base, seeds, T, limit_s):
     return None
 
 
+def value_level(base, seeds, limit_s):
+    """То же на уровне связки с буквой или цифрой: сколько связок ни на одном сиде не дали годного ключа, сколько дали только то, что есть у Google"""
+    import numpy as np
+    t0, H, F, C, P = time.time(), [], [], [], []
+    bit = {p: i for i, p in enumerate(RUNS_ENV)}
+    for seed in seeds:
+        if time.time() - t0 > limit_s:
+            print('время вышло'); return None
+        d = json.load(gzip.open(os.path.join(base, 'links', slug_of(seed) + '.json.gz'), 'rt', encoding='utf-8'))['links']
+        n = len(d)
+        h, f, c, q = np.empty(n, 'u8'), np.empty(n, 'u1'), np.empty(n, 'u4'), np.empty(n, 'u1')
+        i = one = 0
+        while d:
+            r, (k, own, goo) = d.popitem()
+            h[i] = int.from_bytes(hashlib.blake2b(r.encode('utf-8'), digest_size=8).digest(), 'little')
+            f[i] = (1 if own else 0) | (2 if goo else 0)
+            c[i] = k
+            q[i] = bit[r.split('\t', 1)[0]]
+            i += 1
+        one = int(c[f == 2].sum())
+        print(f'{slug_of(seed)}: связок {n}, запросов {int(c.sum())}; без годных {int(c[f == 0].sum())}, только то, что есть у Google {one} ({100.0 * one / int(c.sum()):.2f}%); {time.time() - t0:.0f} с', flush=True)
+        H.append(h); F.append(f); C.append(c); P.append(q)
+    H, F, C, P = (np.concatenate(x) for x in (H, F, C, P))
+    o = np.argsort(H, kind='stable')
+    H, F, C, P = H[o], F[o], C[o], P[o]
+    st = np.flatnonzero(np.r_[True, H[1:] != H[:-1]])
+    fl, co, pa, ns = np.bitwise_or.reduceat(F, st), np.add.reduceat(C.astype('u8'), st), P[st], np.diff(np.r_[st, len(H)])
+    allc = int(co.sum())
+    for name, m in [('все', np.ones(len(fl), bool))] + [(p, pa == i) for p, i in bit.items()]:
+        parts = []
+        for k, t in ((0, 'без годных'), (2, 'только то, что есть у Google'), (1, 'есть свои')):
+            z = m & ((fl == k) if k != 1 else ((fl & 1) == 1))
+            parts.append(f'{t} — связок {int(z.sum())}, запросов {int(co[z].sum())} ({100.0 * int(co[z].sum()) / max(1, int(co[m].sum())):.2f}%)')
+        print(f'{name}: разных связок {int(m.sum())}, запросов {int(co[m].sum())}: ' + '; '.join(parts), flush=True)
+    for n in (2, 5, 10, 13):                                  # связки, проверенные не на одном сиде
+        z = ns >= n
+        print(f'проверены на {n}+ сидах: связок {int(z.sum())}, запросов {int(co[z].sum())}; только то, что есть у Google: связок {int((z & (fl == 2)).sum())}, запросов {int(co[z & (fl == 2)].sum())}', flush=True)
+    return None
+
+
 def _once(B) -> int:
     a = b = 0                                                 # a — встретился хотя бы раз, b — хотя бы два раза
     for x in B:
@@ -477,7 +517,7 @@ def main(argv=None) -> int:
     os.makedirs(os.path.join(a.out_base, 'links'), exist_ok=True)
     if job.get('struct'):
         from parser.export_en import WIDTH, seal
-        r = struct_check(a.out_base, job['seeds'], job['check'], a.limit) if job.get('check') else struct_map(a.out_base, job['seeds'], job['marks'], a.limit) if job.get('marks') else struct_total(a.out_base, job['seeds'], a.limit)
+        r = value_level(a.out_base, job['seeds'], a.limit) if job.get('values') else struct_check(a.out_base, job['seeds'], job['check'], a.limit) if job.get('check') else struct_map(a.out_base, job['seeds'], job['marks'], a.limit) if job.get('marks') else struct_total(a.out_base, job['seeds'], a.limit)
         if r is None:
             return 0
         data = gzip.compress(json.dumps({'keys': [], 'raw_union': 0, 'records': 0, **r}, ensure_ascii=False).encode('utf-8'), 9)
