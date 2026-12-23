@@ -1,6 +1,6 @@
 {
  "seeds": [
-  "solicitors london"
+  "mobile tyre fitting near me"
  ],
  "tag": "w7",
  "paid": [
@@ -13,7 +13,7 @@
  "rescue": true,
  "twins": true,
  "new_rescue": false,
- "budget_usd": 0.4,
+ "budget_usd": 0.3,
  "scores": true,
  "export": true
 }
