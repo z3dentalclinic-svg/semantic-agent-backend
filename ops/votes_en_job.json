@@ -1,7 +1,18 @@
 {
  "tag": "w3",
  "seeds": [
+  "rtx 3060 price",
+  "is it worth getting solar panels",
+  "how much does it cost to replace a boiler",
+  "can you take ibuprofen",
+  "import car from uk",
+  "what is a heat pump",
+  "epson et 2850 driver download",
+  "samsung galaxy s21 screen repair",
+  "car hire no deposit",
   "best women's running shoes",
+  "solicitors london",
+  "mobile tyre fitting near me",
   "iphone repair"
  ],
  "classes": [
@@ -10,8 +21,10 @@
   "t3"
  ],
  "specs": [
-  "gpt-6.1-terra:medium"
+  "gemini-4-hydrogen:low",
+  "gpt-6.3-astra:low"
  ],
- "budget_usd": 1.0,
- "threads": 48
+ "disputed_with": "gpt-6.1-terra:medium",
+ "budget_usd": 2.0,
+ "threads": 32
 }
