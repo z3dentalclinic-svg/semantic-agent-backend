@@ -11,7 +11,7 @@ export_en.py — итог цепочки по сиду для владельца
   python -m parser.export_en --out-base /opt/fgs/prefilter_en/out        (сиды и тег — в ops/chain_en_job.json, поле "export": true)
 """
 import argparse
-import base64
+# import base64                                              (0.1)
 import collections
 import glob
 import gzip
@@ -32,7 +32,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 from parser.raw_count_en import KW, RUNS_ENV, run_dirs, slug_of                          # noqa: E402
 
-EXPORT_EN_BUILD = "export_en_0.1"
+# EXPORT_EN_BUILD = "export_en_0.1"    # base64: GitHub закрывал звёздочками случайное совпадение трёх букв с одним из своих секретов
+EXPORT_EN_BUILD = "export_en_0.2"      # шестнадцатеричная запись — такие совпадения невозможны
 BIT = {'suffix': 1, 'prefix': 2, 'infix': 4, 'missed': 8}
 WIDTH = 3000
 
@@ -71,7 +72,8 @@ def seal(data: bytes, pub: str) -> dict:
         subprocess.run(['openssl', 'rand', '-hex', '-out', key, '48'], check=True)
         subprocess.run(['openssl', 'enc', '-aes-256-cbc', '-pbkdf2', '-iter', '100000', '-salt', '-md', 'sha256', '-in', src, '-out', enc, '-pass', 'file:' + key], check=True)
         subprocess.run(['openssl', 'pkeyutl', '-encrypt', '-pubin', '-inkey', pub, '-pkeyopt', 'rsa_padding_mode:oaep', '-pkeyopt', 'rsa_oaep_md:sha256', '-in', key, '-out', kenc], check=True)
-        return {'key': base64.b64encode(open(kenc, 'rb').read()).decode(), 'data': base64.b64encode(open(enc, 'rb').read()).decode()}
+        # return {'key': base64.b64encode(open(kenc, 'rb').read()).decode(), 'data': base64.b64encode(open(enc, 'rb').read()).decode()}   (0.1)
+        return {'key': open(kenc, 'rb').read().hex(), 'data': open(enc, 'rb').read().hex()}
 
 
 def main(argv=None) -> int:

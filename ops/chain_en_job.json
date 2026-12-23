@@ -1,19 +1,10 @@
 {
  "seeds": [
-  "can you take ibuprofen"
+  "mobile tyre fitting near me"
  ],
  "tag": "w7",
- "paid": [
-  "l25",
-  "l3",
-  "control",
-  "groups"
- ],
- "tails": true,
- "rescue": true,
- "twins": true,
- "new_rescue": false,
- "budget_usd": 2.2,
- "scores": true,
+ "paid": [],
+ "budget_usd": 0,
+ "only_export": true,
  "export": true
 }
