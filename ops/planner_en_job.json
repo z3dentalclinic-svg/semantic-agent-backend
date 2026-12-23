@@ -1,10 +1,40 @@
 {
- "mode": "ideas",
- "save": true,
- "pages": 15,
- "limit_s": 330,
- "instead": {
-  "iphone repair": "iphone repairs"
+ "mode": "volume",
+ "tag": "w8",
+ "want": [
+  "55f1d749b728",
+  "c2484706553b",
+  "f4d307620381",
+  "ddd331293a7f",
+  "e719b258329d",
+  "ed26e173b055",
+  "47ef81c5c05e",
+  "48a1e8de947e",
+  "38a40319144f",
+  "bd10dcd94cd3",
+  "a37902d72ab9",
+  "b421c2e241cc",
+  "a2f5b5640b8f",
+  "201b8734d6b5",
+  "664229709eb9",
+  "c4626c61d959",
+  "daab2926b13d",
+  "65ab0240f7ed",
+  "2d1c49a50db2",
+  "4812999dcb63",
+  "68fd88b02fce",
+  "5f63e0220b73",
+  "289fb12cbd5c",
+  "cdce6f5076bf",
+  "c0047a236e1b",
+  "ee36a09c0a38",
+  "4df864c0ba7b"
+ ],
+ "swap": {
+  "iphone repair": [
+   "repair",
+   "repairs"
+  ]
  },
  "seeds": [
   "iphone repair"
