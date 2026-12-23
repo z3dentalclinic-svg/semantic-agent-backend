@@ -486,6 +486,19 @@ SYSTEM_PROMPT_JUDGE_RU = """Проверь список ключевых сло�
 Верни только числа от 0 до 100 через запятую, по числу запросов, без пояснений."""
 JUDGE_TAIL_RU = "\nОтветь {n} числами от 0 до 100 через запятую:"
 
+# 23.12.2026 (ночь; Andrew 00:23: «тексты менять можешь, но должен делать бекапы»). Прогон на 13 сидах показал: судья не
+# сверяется со строкой справки «Другое» и ставит 100 вакансиям и зарплатам при сиде «solicitors london» (300 ключей) и
+# сушилкам с тепловым насосом при сиде «what is a heat pump» (194 ключа), хотя справка называет их другим.
+# Редакции инструкции судьи: v1 — рабочая 0.2–0.7, v2 — та же, но пятое условие прямо отсылает к строке «Другое».
+_JUDGE_OTHER_V1 = "— про другой объект или другое действие, чем SEED: слова SEED в нём есть, но человек ищет не это."
+_JUDGE_OTHER_V2 = (_JUDGE_OTHER_V1 + " Сверяй со строкой справки «Другое»: запрос подходит под неё — ставь 0.")
+assert SYSTEM_PROMPT_JUDGE_RU.count(_JUDGE_OTHER_V1) == 1
+JUDGE_PROMPTS: Dict[str, str] = {
+    "v1": SYSTEM_PROMPT_JUDGE_RU,
+    "v2": SYSTEM_PROMPT_JUDGE_RU.replace(_JUDGE_OTHER_V1, _JUDGE_OTHER_V2),
+}
+JUDGE_PROMPT = "v1"          # какая редакция работает
+
 # Запрос, которым сильная модель пишет справку о сиде (вторая редакция, с принципами Andrew).
 CARD_SYSTEM_RU_V2 = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Проверяющей модели нужна короткая справка о SEED, чтобы она отличала запросы про то же самое от запросов про другое.
 
@@ -610,6 +623,7 @@ class L2_5JudgeConfig:
     gemini_key: str = ""
     judge_model: str = JUDGE_MODEL
     judge_effort: str = JUDGE_EFFORT
+    judge_prompt: str = JUDGE_PROMPT      # редакция инструкции судьи (JUDGE_PROMPTS)
     batch_size: int = JUDGE_BATCH
     threads: int = JUDGE_THREADS
     timeout: int = 90
@@ -764,7 +778,8 @@ def judge_keys(keys: List[str], seed: str, card_text: str = "",
         for attempt in range(cfg.max_retries + 1):
             try:
                 t0 = time.time()
-                text, diag = _call_openai(key, SYSTEM_PROMPT_JUDGE_RU, user, cfg.timeout, cfg.judge_effort, cfg.judge_model)
+                # text, diag = _call_openai(key, SYSTEM_PROMPT_JUDGE_RU, user, cfg.timeout, cfg.judge_effort, cfg.judge_model)   (до 23.12.2026)
+                text, diag = _call_openai(key, JUDGE_PROMPTS[cfg.judge_prompt], user, cfg.timeout, cfg.judge_effort, cfg.judge_model)
                 got = _parse_scores(text, len(batch))
                 if all(x is None for x in got):
                     raise Exception("ответ не разобран как числа")

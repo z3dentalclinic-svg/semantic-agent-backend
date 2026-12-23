@@ -288,9 +288,9 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
 
     if 'l25' in paid and accepted:
         t = time.time()
-        cfg = _l25.L2_5JudgeConfig()
+        cfg = _l25.L2_5JudgeConfig(judge_prompt=job.get('l25_prompt') or _l25.JUDGE_PROMPT)
         text = card.get('text', '') if card and card.get('ok') else ''
-        ctx = 'l25:' + sha(cfg.judge_model, cfg.judge_effort, _l25.SYSTEM_PROMPT_JUDGE_RU, _l25.JUDGE_TAIL_RU, text, cfg.region, cfg.language)[:12]
+        ctx = 'l25:' + sha(cfg.judge_model, cfg.judge_effort, _l25.JUDGE_PROMPTS[cfg.judge_prompt], _l25.JUDGE_TAIL_RU, text, cfg.region, cfg.language)[:12]
         orig = _l25.judge_keys
         _l25.judge_keys = with_store(orig, store, ctx, budget, RATE_L25.get(cfg.judge_model, 0.05), 'openai', 'L2.5')
         try:
@@ -302,7 +302,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             j_letter[tr['keyword']] = {'VALID': 'v', 'GREY': 'g', 'TRASH': 't'}[tr['label']] if tr['model_score'] is not None else 'n'
             j_score[tr['keyword']] = tr['model_score']
         st = result['l2_5_stats']
-        print(f"L2.5 ({_l25.L25_EN_BUILD}, {cfg.judge_model}, ctx {ctx}): валид {st['l2_5_valid']}, спорные {st['l2_5_grey']}, мусор {st['l2_5_trash']}, "
+        print(f"L2.5 ({_l25.L25_EN_BUILD}, {cfg.judge_model}, {cfg.judge_prompt}, ctx {ctx}): валид {st['l2_5_valid']}, спорные {st['l2_5_grey']}, мусор {st['l2_5_trash']}, "
               f"без оценки {st['l2_5_no_score']}; спрошено {st.get('asked')}, готовых {st.get('reused')}; ${st['cost_usd']:.4f}; {time.time() - t:.0f} с; {st.get('errors') or ''}", flush=True)
 
     if 'l3' in paid and result['keywords_grey']:

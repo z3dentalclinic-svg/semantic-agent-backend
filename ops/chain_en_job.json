@@ -1,7 +1,8 @@
 {
- "seeds": ["is it worth getting solar panels", "rtx 3060 price"],
- "tag": "n1",
- "paid": ["l25", "l3"],
- "budget_usd": 1.0,
+ "seeds": ["solicitors london", "what is a heat pump"],
+ "tag": "v2",
+ "paid": ["l25"],
+ "l25_prompt": "v2",
+ "budget_usd": 0.4,
  "scores": true
 }
