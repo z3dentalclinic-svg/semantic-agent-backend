@@ -1,10 +1,20 @@
 {
  "seeds": [
-  "can you take ibuprofen"
+  "best women's running shoes",
+  "solicitors london"
  ],
  "tag": "w7",
- "paid": [],
- "budget_usd": 0,
- "only_export": true,
+ "paid": [
+  "l25",
+  "l3",
+  "control",
+  "groups"
+ ],
+ "tails": true,
+ "rescue": true,
+ "twins": true,
+ "new_rescue": false,
+ "budget_usd": 0.5,
+ "scores": true,
  "export": true
 }
