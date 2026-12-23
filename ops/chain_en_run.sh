@@ -11,8 +11,10 @@ set -uo pipefail
 BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
-NEED_MB=3000
-MEM_MAX=3800M
+# NEED_MB=3000                # до 23.12, 08:25 — неполные наборы прогонов
+# MEM_MAX=3800M
+NEED_MB=5000                  # полные наборы: у samsung 0,5 млн сырых ключей
+MEM_MAX=4600M
 TIME_MAX=410
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }

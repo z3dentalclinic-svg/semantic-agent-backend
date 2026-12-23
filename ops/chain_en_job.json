@@ -1,17 +1,16 @@
 {
  "seeds": [
-  "iphone repair"
+  "can you take ibuprofen"
  ],
- "tag": "w6",
+ "tag": "w7a",
  "paid": [
   "l25",
-  "l3",
-  "control",
-  "groups"
+  "l3"
  ],
  "tails": true,
  "rescue": true,
  "twins": true,
- "budget_usd": 0.4,
+ "new_rescue": true,
+ "budget_usd": 2.5,
  "scores": true
 }

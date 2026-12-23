@@ -1,18 +1,168 @@
 {
- "note": "Сиды английской цепочки и их готовые прогоны парсеров (без повторного парсинга). Для parser/chain_run_en.py.",
+ "note": "Сиды английской цепочки и их готовые прогоны парсеров (без повторного парсинга). Для parser/chain_run_en.py. 23.12.2026, 08:20 — списки ПОЛНЫЕ: все прогоны сида, какие есть на сервере (опись — parser/raw_meta_en.py): суффикс, префикс, инфикс, упущенные (missed) и повторные прогоны суффикса. До этого у восьми сидов были взяты не все парсеры; прежний список — в поле seeds_w6 (для отката).",
  "seeds": {
-  "rtx 3060 price": ["infix=20261208-233542-rtx-3060-price"],
-  "is it worth getting solar panels": ["suffix=20261206-192120-is-it-worth-getting-solar-panels", "prefix=20261207-025721-is-it-worth-getting-solar-panels", "infix=20261209-040846-is-it-worth-getting-solar-panels"],
-  "how much does it cost to replace a boiler": ["suffix=20261206-180443-how-much-does-it-cost-to-replace-a-boile", "prefix=20261207-015716-how-much-does-it-cost-to-replace-a-boile", "infix=20261209-012629-how-much-does-it-cost-to-replace-a-boile"],
-  "can you take ibuprofen": ["missed=20261209-115413-can-you-take-ibuprofen"],
-  "import car from uk": ["suffix=20261206-183549-import-car-from-uk", "prefix=20261207-022720-import-car-from-uk", "infix=20261209-025745-import-car-from-uk"],
-  "what is a heat pump": ["suffix=20261206-185848-what-is-a-heat-pump", "prefix=20261207-024222-what-is-a-heat-pump", "infix=20261209-032935-what-is-a-heat-pump"],
-  "epson et 2850 driver download": ["prefix=20261207-003837-epson-et-2850-driver-download", "infix=20261208-235701-epson-et-2850-driver-download", "missed=20261209-141004-epson-et-2850-driver-download"],
-  "samsung galaxy s21 screen repair": ["prefix=20261207-005402-samsung-galaxy-s21-screen-repair", "infix=20261209-000856-samsung-galaxy-s21-screen-repair", "missed=20261209-152603-samsung-galaxy-s21-screen-repair"],
-  "car hire no deposit": ["suffix=20261206-164042-car-hire-no-deposit", "prefix=20261207-010942-car-hire-no-deposit", "infix=20261209-002055-car-hire-no-deposit", "missed=20261209-171817-car-hire-no-deposit"],
-  "best women's running shoes": ["suffix=20261206-173341-best-women-s-running-shoes", "prefix=20261207-014114-best-women-s-running-shoes", "infix=20261209-005426-best-women-s-running-shoes", "missed=20261209-192030-best-women-s-running-shoes"],
-  "solicitors london": ["suffix=20261206-171026-solicitors-london", "prefix=20261207-012531-solicitors-london", "infix=20261209-004300-solicitors-london", "missed=20261209-183323-solicitors-london"],
-  "mobile tyre fitting near me": ["suffix=20261206-180908-mobile-tyre-fitting-near-me", "prefix=20261207-021222-mobile-tyre-fitting-near-me", "infix=20261209-022539-mobile-tyre-fitting-near-me", "missed=20261209-225653-mobile-tyre-fitting-near-me"],
-  "iphone repair": ["suffix=20261206-002709-iphone-repair", "prefix=20261206-223405-iphone-repair", "infix=20261208-205934-iphone-repair", "infix=20261208-220403-iphone-repair", "missed=20261209-073307-iphone-repair"]
+  "rtx 3060 price": [
+   "suffix=20261206-142003-rtx-3060-price",
+   "suffix=20261206-195211-rtx-3060-price",
+   "prefix=20261207-002311-rtx-3060-price",
+   "infix=20261208-233542-rtx-3060-price",
+   "missed=20261209-132641-rtx-3060-price"
+  ],
+  "is it worth getting solar panels": [
+   "suffix=20261206-192120-is-it-worth-getting-solar-panels",
+   "prefix=20261207-025721-is-it-worth-getting-solar-panels",
+   "infix=20261209-040846-is-it-worth-getting-solar-panels",
+   "missed=20261210-020607-is-it-worth-getting-solar-panels"
+  ],
+  "how much does it cost to replace a boiler": [
+   "suffix=20261206-180443-how-much-does-it-cost-to-replace-a-boile",
+   "suffix=20261206-202057-how-much-does-it-cost-to-replace-a-boile",
+   "prefix=20261207-015716-how-much-does-it-cost-to-replace-a-boile",
+   "infix=20261209-012629-how-much-does-it-cost-to-replace-a-boile",
+   "missed=20261209-203614-how-much-does-it-cost-to-replace-a-boile"
+  ],
+  "can you take ibuprofen": [
+   "suffix=20261206-125816-can-you-take-ibuprofen",
+   "suffix=20261206-194557-can-you-take-ibuprofen",
+   "prefix=20261207-000739-can-you-take-ibuprofen",
+   "infix=20261208-231309-can-you-take-ibuprofen",
+   "missed=20261209-115413-can-you-take-ibuprofen"
+  ],
+  "import car from uk": [
+   "suffix=20261206-183549-import-car-from-uk",
+   "suffix=20261206-202552-import-car-from-uk",
+   "prefix=20261207-022720-import-car-from-uk",
+   "infix=20261209-025745-import-car-from-uk",
+   "missed=20261210-001937-import-car-from-uk"
+  ],
+  "what is a heat pump": [
+   "suffix=20261206-185848-what-is-a-heat-pump",
+   "suffix=20261206-203006-what-is-a-heat-pump",
+   "prefix=20261207-024222-what-is-a-heat-pump",
+   "infix=20261209-032935-what-is-a-heat-pump",
+   "missed=20261210-011050-what-is-a-heat-pump"
+  ],
+  "epson et 2850 driver download": [
+   "suffix=20261206-144546-epson-et-2850-driver-download",
+   "suffix=20261206-195530-epson-et-2850-driver-download",
+   "prefix=20261207-003837-epson-et-2850-driver-download",
+   "infix=20261208-235701-epson-et-2850-driver-download",
+   "missed=20261209-141004-epson-et-2850-driver-download"
+  ],
+  "samsung galaxy s21 screen repair": [
+   "suffix=20261206-151724-samsung-galaxy-s21-screen-repair",
+   "suffix=20261206-200108-samsung-galaxy-s21-screen-repair",
+   "prefix=20261207-005402-samsung-galaxy-s21-screen-repair",
+   "infix=20261209-000856-samsung-galaxy-s21-screen-repair",
+   "missed=20261209-152603-samsung-galaxy-s21-screen-repair"
+  ],
+  "car hire no deposit": [
+   "suffix=20261206-164042-car-hire-no-deposit",
+   "suffix=20261206-200659-car-hire-no-deposit",
+   "prefix=20261207-010942-car-hire-no-deposit",
+   "infix=20261209-002055-car-hire-no-deposit",
+   "missed=20261209-171817-car-hire-no-deposit"
+  ],
+  "best women's running shoes": [
+   "suffix=20261206-173341-best-women-s-running-shoes",
+   "suffix=20261206-201550-best-women-s-running-shoes",
+   "prefix=20261207-014114-best-women-s-running-shoes",
+   "infix=20261209-005426-best-women-s-running-shoes",
+   "missed=20261209-192030-best-women-s-running-shoes"
+  ],
+  "solicitors london": [
+   "suffix=20261206-171026-solicitors-london",
+   "suffix=20261206-201155-solicitors-london",
+   "prefix=20261207-012531-solicitors-london",
+   "infix=20261209-004300-solicitors-london",
+   "missed=20261209-183323-solicitors-london"
+  ],
+  "mobile tyre fitting near me": [
+   "suffix=20261206-180908-mobile-tyre-fitting-near-me",
+   "suffix=20261206-202143-mobile-tyre-fitting-near-me",
+   "prefix=20261207-021222-mobile-tyre-fitting-near-me",
+   "infix=20261209-022539-mobile-tyre-fitting-near-me",
+   "missed=20261209-225653-mobile-tyre-fitting-near-me"
+  ],
+  "iphone repair": [
+   "suffix=20261205-190714-iphone-repair",
+   "suffix=20261205-212447-iphone-repair",
+   "suffix=20261205-230657-iphone-repair",
+   "suffix=20261206-002709-iphone-repair",
+   "suffix=20261206-192707-iphone-repair",
+   "prefix=20261206-223405-iphone-repair",
+   "infix=20261208-205934-iphone-repair",
+   "infix=20261208-220403-iphone-repair",
+   "missed=20261209-073307-iphone-repair"
+  ]
+ },
+ "seeds_w6": {
+  "rtx 3060 price": [
+   "infix=20261208-233542-rtx-3060-price"
+  ],
+  "is it worth getting solar panels": [
+   "suffix=20261206-192120-is-it-worth-getting-solar-panels",
+   "prefix=20261207-025721-is-it-worth-getting-solar-panels",
+   "infix=20261209-040846-is-it-worth-getting-solar-panels"
+  ],
+  "how much does it cost to replace a boiler": [
+   "suffix=20261206-180443-how-much-does-it-cost-to-replace-a-boile",
+   "prefix=20261207-015716-how-much-does-it-cost-to-replace-a-boile",
+   "infix=20261209-012629-how-much-does-it-cost-to-replace-a-boile"
+  ],
+  "can you take ibuprofen": [
+   "missed=20261209-115413-can-you-take-ibuprofen"
+  ],
+  "import car from uk": [
+   "suffix=20261206-183549-import-car-from-uk",
+   "prefix=20261207-022720-import-car-from-uk",
+   "infix=20261209-025745-import-car-from-uk"
+  ],
+  "what is a heat pump": [
+   "suffix=20261206-185848-what-is-a-heat-pump",
+   "prefix=20261207-024222-what-is-a-heat-pump",
+   "infix=20261209-032935-what-is-a-heat-pump"
+  ],
+  "epson et 2850 driver download": [
+   "prefix=20261207-003837-epson-et-2850-driver-download",
+   "infix=20261208-235701-epson-et-2850-driver-download",
+   "missed=20261209-141004-epson-et-2850-driver-download"
+  ],
+  "samsung galaxy s21 screen repair": [
+   "prefix=20261207-005402-samsung-galaxy-s21-screen-repair",
+   "infix=20261209-000856-samsung-galaxy-s21-screen-repair",
+   "missed=20261209-152603-samsung-galaxy-s21-screen-repair"
+  ],
+  "car hire no deposit": [
+   "suffix=20261206-164042-car-hire-no-deposit",
+   "prefix=20261207-010942-car-hire-no-deposit",
+   "infix=20261209-002055-car-hire-no-deposit",
+   "missed=20261209-171817-car-hire-no-deposit"
+  ],
+  "best women's running shoes": [
+   "suffix=20261206-173341-best-women-s-running-shoes",
+   "prefix=20261207-014114-best-women-s-running-shoes",
+   "infix=20261209-005426-best-women-s-running-shoes",
+   "missed=20261209-192030-best-women-s-running-shoes"
+  ],
+  "solicitors london": [
+   "suffix=20261206-171026-solicitors-london",
+   "prefix=20261207-012531-solicitors-london",
+   "infix=20261209-004300-solicitors-london",
+   "missed=20261209-183323-solicitors-london"
+  ],
+  "mobile tyre fitting near me": [
+   "suffix=20261206-180908-mobile-tyre-fitting-near-me",
+   "prefix=20261207-021222-mobile-tyre-fitting-near-me",
+   "infix=20261209-022539-mobile-tyre-fitting-near-me",
+   "missed=20261209-225653-mobile-tyre-fitting-near-me"
+  ],
+  "iphone repair": [
+   "suffix=20261206-002709-iphone-repair",
+   "prefix=20261206-223405-iphone-repair",
+   "infix=20261208-205934-iphone-repair",
+   "infix=20261208-220403-iphone-repair",
+   "missed=20261209-073307-iphone-repair"
+  ]
  }
 }
