@@ -45,7 +45,7 @@ def class_of(r: dict) -> str:
     return 't0' if r.get('l3') is None else 't3'
 
 
-def ask_stream(seed, keys, card, repl, spec, prompt, store, ctx, deadline, threads=64, timeout=30, retries=4):
+def ask_stream(seed, keys, card, repl, spec, prompt, store, ctx, deadline, threads=64, timeout=45, retries=1):
     """Все пачки сплошным потоком; каждая пачка записывается, как только пришёл ответ; после deadline новые не начинаются.
     → (сколько ключей получило ответ, расход $, ошибки)."""
     L3 = C._l3
@@ -77,7 +77,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--job', default=os.path.join(ROOT, 'ops', 'votes_en_job.json'))
     ap.add_argument('--out-base', required=True)
-    ap.add_argument('--time', type=int, default=310)
+    ap.add_argument('--time', type=int, default=300)
     a = ap.parse_args(argv)
     t0 = time.time()
     job = json.load(open(a.job, encoding='utf-8'))
@@ -115,7 +115,7 @@ def main(argv=None) -> int:
                 budget.check(len(need) * rate / 1000.0, f'{slug} {spec}')
                 ts = time.time()
                 done, cost, errs = ask_stream(seed, need, card, meta['replacements'], spec, prompt, store, ctx, t0 + a.time,
-                                              int(job.get('threads') or 64), int(job.get('timeout') or 30))
+                                              int(job.get('threads') or 64), int(job.get('timeout') or 45), int(job.get('retries') or 1))
                 budget.add(cost, 'gemini' if model.startswith('gemini') else 'openai')
                 if done < len(need):
                     print(f"без ответа {len(need) - done}: время вышло или сбой — следующий запуск продолжит")

@@ -1,7 +1,6 @@
 {
  "tag": "w3",
  "seeds": [
-  "best women's running shoes",
   "iphone repair"
  ],
  "classes": [
@@ -13,5 +12,5 @@
   "gpt-6.1-terra:medium"
  ],
  "budget_usd": 3.0,
- "threads": 64
+ "threads": 96
 }
