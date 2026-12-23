@@ -1,8 +1,9 @@
 {
- "seeds": ["what is a heat pump", "best women's running shoes"],
- "tag": "w1",
+ "seeds": ["best women's running shoes", "car hire no deposit"],
+ "tag": "w2",
  "paid": ["l25", "l3"],
  "tails": true,
- "budget_usd": 1.6,
+ "new_tails": true,
+ "budget_usd": 1.2,
  "scores": true
 }

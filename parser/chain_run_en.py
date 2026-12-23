@@ -218,14 +218,17 @@ def tails_card(seed: str, slug: str, alive, forms, geo, card: dict, job: dict, b
     fw = R0._l0.FUNCTION_WORDS
     sf = {t for w in seed.lower().split() for t in _tails._tok(w)} | {t for v in forms.values() for f in v for t in _tails._tok(f)}
     names = getattr(geo, 'names', None) or {}
-    is_place = lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0)
+    # места в список не идут, кроме сида с местом: там они могут быть другим названием или частью места (northern ireland при uk)
+    seed_has_place = 'geo' in list(R0.L0FilterEN(seed, forms=forms, geo=geo, qualifiers=R0.parser_qualifiers()).ROLE_AT)
+    is_place = None if seed_has_place else (lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0))
     quals = list(card.get('qualifiers') or [])
-    terms = _tails.tail_terms(alive, sf, fw, is_place)
+    neg = R0._l0.NEGATIONS
+    terms = _tails.tail_terms(alive, sf, fw, is_place, negations=neg)
     known = {t for t, _n in terms}
     without = {}
     for q in quals:
         kk = [k for k in alive if _l25.missing_qualifier(k, [q])]
-        tw = _tails.tail_terms(kk, sf, fw, is_place, max_terms=120)
+        tw = _tails.tail_terms(kk, sf, fw, is_place, max_terms=120, negations=neg)
         without[q] = tw
         terms += [(t, n) for t, n in tw if t not in known]
         known |= {t for t, _n in tw}
@@ -322,7 +325,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         td = tails_card(seed, slug, accepted + grey, pre['forms'], geo, card, job, base, budget)
         lines2 = _tails.extend_lines(_l3.card_lines(card), td)
         card = dict(card, text=_l25.CARD_TITLE + '\n' + '\n'.join(lines2))
-        repl = _tails.extend_replacements(repl, td)
+        repl = _tails.extend_replacements(repl, td, lambda a, b: _l25._stem(a) == _l25._stem(b))
         hh = lambda x: hashlib.sha256(f'tail|{seed}|{x}'.encode('utf-8')).hexdigest()[:12]
         print(f"слова из сбора ({td.get('build')}, {td.get('model')}): показано {td.get('terms')}, другие названия {len(td.get('names') or [])}, "
               f"вместо уточнений {({q: len(v) for q, v in (td.get('instead') or {}).items()})}, другое {len(td.get('other') or [])}, "
@@ -330,7 +333,8 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         print(f"#W {slug} names " + ' '.join(hh(x) for x in td.get('names') or []))
         for q, v in (td.get('instead') or {}).items():
             print(f"#W {slug} instead:{q.replace(' ', '_')} " + ' '.join(hh(x) for x in v))
-        print(f"#W {slug} other " + ' '.join(hh(x) for x in td.get('other') or []))
+        if td.get('other'):
+            print(f"#W {slug} other " + ' '.join(hh(x) for x in td.get('other') or []))
     j_letter, j_score, l3_ans = {}, {}, {}
     paid = set(job.get('paid') or [])
     result = {'keywords': list(accepted), 'keywords_grey': list(grey), 'anchors': [], 'seed_qualifier_replacements': repl}

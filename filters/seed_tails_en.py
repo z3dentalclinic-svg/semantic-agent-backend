@@ -8,13 +8,19 @@ seed_tails_en.py — вторая часть справки о сиде: сло�
 
 Здесь сильная модель один раз на сид смотрит на сами слова: код собирает слова и устойчивые сочетания, которые стоят в
 запросах рядом с сидом, с числом запросов, а модель раскладывает их:
-    names   — другие названия того же объекта или действия (runners, trainers, sneakers при «running shoes»);
-    instead — что люди ставят на место уточнения сида, а нужно им то же (debit card вместо «no deposit»);
-    other   — слова, с которыми человеку нужно другое (dryer при «heat pump», kit и course при «iphone repair»).
-Найденное дописывается в те же строки справки («То же самое», «Другое») и в строку уточнений L3 — инструкции судьи и L3
-не меняются. Списков слов в коде нет: всё берётся из сбора, решает модель, код проверяет, что слово есть в списке.
+    names   — другие названия того же объекта, действия или места сида (runners, trainers при «running shoes»; northern
+              ireland при «from uk»);
+    instead — что люди ставят на место уточнения сида, а нужно им то же (debit card вместо «no deposit»).
+Найденное дописывается в строку справки «То же самое» и в строку уточнений L3 — инструкции судьи и L3 не меняются.
+Списков слов в коде нет: всё берётся из сбора, решает модель, код проверяет, что слово есть в списке.
 
-Версия tails_en_0.1 (23.12.2026, ночь). В цепочку сервиса НЕ подключён.
+Версия tails_en_0.1 (23.12.2026, 01:55) — была ещё строка «Другое» (слова, с которыми запрос другой). Проба на двух
+    сидах: сушилки у насоса судья и так ловит по самой справке, а у кроссовок слова walking и gym утянули в мусор ~110
+    годных ключей вида «best walking and running shoes for women».
+Версия tails_en_0.2 (23.12.2026, 02:10) — строки «Другое» нет; в «Другие названия» входит и место сида; сочетания могут
+    начинаться с отрицания (no credit card, without credit card); другое название с тем же корнем, что уточнение
+    (runners при «running»), идёт и в строку уточнений.
+В цепочку сервиса НЕ подключён.
 """
 import collections
 import logging
@@ -25,7 +31,8 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 logger = logging.getLogger(__name__)
 
-TAILS_EN_BUILD = "tails_en_0.1"
+# TAILS_EN_BUILD = "tails_en_0.1"   # со строкой «Другое»
+TAILS_EN_BUILD = "tails_en_0.2"
 
 MAX_TERMS = 320              # сколько слов и сочетаний показать модели
 MIN_DF = 3                   # слово или сочетание встретилось не меньше чем в стольких запросах
@@ -42,12 +49,15 @@ def _tok(key: str) -> List[str]:
 
 
 def tail_terms(keys: Iterable[str], seed_forms: Set[str], function_words: Set[str],
-               is_place: Optional[Callable[[str], bool]] = None, max_terms: int = MAX_TERMS) -> List[Tuple[str, int]]:
+               is_place: Optional[Callable[[str], bool]] = None, max_terms: int = MAX_TERMS,
+               negations: Iterable[str] = ()) -> List[Tuple[str, int]]:
     """Слова и устойчивые сочетания (2–3 слова) из запросов, кроме слов сида, служебных, чисел и мест.
+    Сочетание может начинаться с отрицания (negations): «no credit card» и «credit card» — разные вещи.
     → [(слово или сочетание, сколько запросов)], по убыванию числа запросов."""
     keys = [k for k in keys if k]
     need = max(MIN_DF, int(round(MIN_SHARE * len(keys))))
     df: collections.Counter = collections.Counter()
+    neg = set(negations)
     rows = []
     for k in keys:
         T = _tok(k)
@@ -61,11 +71,17 @@ def tail_terms(keys: Iterable[str], seed_forms: Set[str], function_words: Set[st
                 seg, kk = T[i:i + n], kind[i:i + n]
                 if len(seg) == n and kk[-1] == 'w' and all(x in 'wf' for x in kk):
                     grams.add(tuple(seg))
+            if i and T[i - 1] in neg:                       # 0.2: «no credit card», «without excess»
+                for n in (1, 2):
+                    if len(T[i:i + n]) == n and all(x == 'w' for x in kind[i:i + n]):
+                        grams.add(tuple(T[i - 1:i + n]))
         rows.append(grams)
         df.update(grams)
     content = lambda g: [w for w in g if w not in function_words]
-    phrases = {g for g, n in df.items() if len(g) > 1 and n >= need and len(set(content(g))) > 1
+    phrases = {g for g, n in df.items() if len(g) > 1 and n >= need and g[0] not in neg and len(set(content(g))) > 1
                and n >= STICKY * min(df[(w,)] for w in content(g))}
+    phrases |= {g for g, n in df.items() if len(g) > 1 and n >= need and g[0] in neg                    # 0.2
+                and (len(g) > 2 or not any(g == o[:2] and df[o] >= COVERED * n for o in df if len(o) > 2 and o[0] == g[0]))}
     # длинное сочетание вместо короткого, если короткое почти всегда внутри него
     for g in sorted(phrases, key=len, reverse=True):
         for m in range(2, len(g)):
@@ -94,19 +110,12 @@ def tail_terms(keys: Iterable[str], seed_forms: Set[str], function_words: Set[st
     return out[:max_terms]
 
 
+# Текст 0.1 (со строкой «Другое») — в бекапе backups/04_tails_en_0.1 и в истории ветки (коммит 0815a80).
 SYSTEM_TAILS_RU = """Мы чистим список подсказок Google, собранных по исходной фразе SEED. Ниже — справка о SEED и слова, которые встретились в собранных запросах рядом с ним; число — сколько запросов с этим словом.
 
-Принципы владельца продукта:
-— Нужен как можно более широкий набор реальных запросов по теме SEED. Любые вопросы и уточнения про тот же объект — то же самое: цена, место, время, вид, характеристика, фирма, отзывы, сравнение, проблемы.
-— Версии и варианты той же модели — то же самое.
-— Не сужай SEED: если вид или тип объекта в SEED не назван, все его виды и типы — то же самое.
-— Близкое действие с тем же объектом (например, ремонт вместо установки) — то же самое.
-— Другое — только когда человеку нужен другой объект или действие другого рода (покупка или продажа вместо услуги, финансирование вместо аренды, работа, обучение): слова SEED в запросе есть, но ищет он не это.
-
-Выбери слова из списка и напиши ровно {n} строки, без вступлений и пояснений:
-Другие названия: <слова списка, которыми люди называют тот же объект или то же действие, что в SEED, в том числе в других странах>
-{instead}Другое: <слова списка, с которыми человеку нужен другой объект, вещь для других людей или действие другого рода>
-Бери слова только из списка, точно как в нём, через запятую. Место, цена, фирма, вид и характеристика запрос не меняют — такие слова не выписывай. Сомневаешься — не выписывай. Нечего выписать — напиши «нет»."""
+Проверяющая модель должна узнавать запросы, в которых человек ищет то же самое, но назвал это другими словами. Выбери такие слова из списка. Ответ — ровно такие строки, без вступлений и пояснений:
+Другие названия: <слова списка, которыми люди называют тот же объект или то же действие, что в SEED, в том числе в других странах; если в SEED есть место — ещё другие его названия и его части>
+{instead}Бери слова только из списка, точно как в нём, через запятую. Не выписывай слова, которые просто уточняют запрос: цену, фирму, вид, характеристику, назначение. Сомневаешься — не выписывай. Нечего выписать — напиши «нет»."""
 INSTEAD_LINE = "Вместо «{q}»: <слова списка, которые люди ставят на место «{q}», когда им нужно то же самое, что в SEED>\n"
 
 
@@ -118,7 +127,7 @@ def build_request(seed: str, terms: Sequence[Tuple[str, int]], card_lines: Seque
                   terms_without: Optional[Dict[str, Sequence[Tuple[str, int]]]] = None) -> Tuple[str, str]:
     """(инструкция, сообщение) для сильной модели."""
     quals = [q for q in qualifiers if q]
-    system = SYSTEM_TAILS_RU.format(n=2 + len(quals), instead=''.join(INSTEAD_LINE.format(q=q) for q in quals))
+    system = SYSTEM_TAILS_RU.format(instead=''.join(INSTEAD_LINE.format(q=q) for q in quals))
     parts = [f'SEED: "{seed}"', 'Справка о SEED:', *card_lines, '', 'Слова из запросов:', _fmt(terms)]
     for q in quals:
         tw = (terms_without or {}).get(q)
@@ -203,6 +212,7 @@ def extend_lines(card_lines: Sequence[str], tails: Optional[Dict[str, Any]]) -> 
     lines = list(card_lines)
     if not tails or not tails.get('ok'):
         return lines
+    tails = {k: v for k, v in tails.items() if k != 'other'}     # 0.2: слова «Другое» в справку не идут
     out = []
     for ln in lines:
         low = ln.lower()
@@ -214,9 +224,16 @@ def extend_lines(card_lines: Sequence[str], tails: Optional[Dict[str, Any]]) -> 
     return out
 
 
-def extend_replacements(repl: Optional[Dict[str, Iterable[str]]], tails: Optional[Dict[str, Any]]) -> Dict[str, List[str]]:
-    """Подтверждённые замены уточнений (L1.5) + то, что модель отнесла к строке «Вместо …»."""
+def extend_replacements(repl: Optional[Dict[str, Iterable[str]]], tails: Optional[Dict[str, Any]],
+                        same_word: Optional[Callable[[str, str], bool]] = None) -> Dict[str, List[str]]:
+    """Подтверждённые замены уточнений (L1.5) + то, что модель отнесла к строке «Вместо …», + другие названия с тем же
+    корнем, что уточнение (0.2: runners при «running»); same_word(a, b) — одно ли это слово в разных формах."""
     out = {q: list(v) for q, v in (repl or {}).items()}
+    if same_word is not None:
+        for q in ((tails or {}).get('instead') or {}):
+            for t in (tails or {}).get('names') or []:
+                if any(same_word(a, b) for a in _tok(q) for b in _tok(t) if len(a) > 3) and t not in out.setdefault(q, []):
+                    out[q].append(t)
     for q, v in ((tails or {}).get('instead') or {}).items():
         have = out.setdefault(q, [])
         for t in v:
