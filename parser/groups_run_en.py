@@ -19,9 +19,8 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from parser import chain_run_en as C                                                    # noqa: E402 — он же подключает папку с wordfreq
 from wordfreq import zipf_frequency as zf                                              # noqa: E402
-
-from parser import chain_run_en as C                                                    # noqa: E402
 
 _g = C.R0._load('group_check_en', os.path.join('filters', 'group_check_en.py'))
 
