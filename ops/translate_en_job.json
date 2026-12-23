@@ -1,0 +1,21 @@
+{
+ "tags": [
+  "w8"
+ ],
+ "sample": 14,
+ "models": [
+  "gpt-6-luna:low",
+  "gpt-6.1-terra:low"
+ ],
+ "seeds": [
+  "mobile tyre fitting near me",
+  "car hire no deposit",
+  "solicitors london",
+  "best women's running shoes",
+  "can you take ibuprofen",
+  "what is a heat pump",
+  "is it worth getting solar panels",
+  "iphone repair"
+ ],
+ "budget_usd": 0.2
+}
