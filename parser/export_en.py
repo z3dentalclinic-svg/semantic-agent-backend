@@ -100,6 +100,7 @@ def main(argv=None) -> int:
         with gzip.open(files[-1], 'rb') as f:
             pre = pickle.load(f)
         records, rules, n_ev, n_glue = pre['records'], pre.get('rules') or {}, len(pre['ev']), len(pre['glue'])
+        cut = pre.get('cut') or []
         del pre
         out = os.path.join(a.out_base, f"{job.get('tag')}-{sl}")
         fixed = {}
@@ -122,12 +123,13 @@ def main(argv=None) -> int:
         for p, b in BIT.items():
             n = collections.Counter(r[1] for r in rec if r[3] & b)
             by[p] = {'raw': sum(1 for m in mask.values() if m & b), 'after': sum(n.values()), **{x: n[x] for x in 'VGST'}, 'only_v': sum(1 for r in rec if r[3] == b and r[1] == 'V')}
-        pack = {'build': EXPORT_EN_BUILD, 'seed': seed, 'slug': sl, 'tag': job.get('tag'), 'meta': meta, 'runs': rows, 'raw_union': len(mask), 'records': records, 'rules': rules, 'by_parser': by, 'keys': rec}
+        pack = {'build': EXPORT_EN_BUILD, 'seed': seed, 'slug': sl, 'tag': job.get('tag'), 'meta': meta, 'runs': rows, 'raw_union': len(mask), 'records': records, 'rules': rules, 'by_parser': by, 'keys': rec, 'cut': cut}
         raw = json.dumps(pack, ensure_ascii=False).encode('utf-8')
         data = gzip.compress(raw, 9)
         s = seal(data, os.path.join(ROOT, 'ops', 'export_pub.pem'))
         n = collections.Counter(r[1] for r in rec)
         nosrc = sum(1 for r in rec if not r[3])
+        print(f"   снято первой чисткой с меткой настоящего запроса (для проверки глазами): {len(cut)} {dict(collections.Counter(c[1] or 'синтетика' for c in cut))}")
         print(f"== выгрузка {sl} ({EXPORT_EN_BUILD}, тег {job.get('tag')}): прогонов на сервере {len(have)}, взято {len(used)}, не взято {len(have - used)}, нет на сервере {len(used - have)}; "
               f"сырых разных {len(mask)}, на входе первой чистки {records}, после неё {n_ev} + отложено {n_glue}; в выгрузке {len(rec)}: годных {n['V']}, спорных {n['G']}, мусор {n['T']}, отложено {n['S']}; без источника {nosrc}")
         for r in rows:

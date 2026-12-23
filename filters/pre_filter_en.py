@@ -45,7 +45,8 @@ from wordfreq import zipf_frequency as zf
 # PREFILTER_EN_BUILD = "pre_en_0.4"   # ← 23.12.2026, 00:50: без правила R17 (хвост подставил Google)
 # PREFILTER_EN_BUILD = "pre_en_0.5"   # ← 23.12.2026, 02:40: без правила R18 (осколок слова сида)
 # PREFILTER_EN_BUILD = "pre_en_0.6"   # ← 23.12.2026, 08:30: оценка f снимала и настоящие запросы (importing car from uk)
-PREFILTER_EN_BUILD = "pre_en_0.7"
+# PREFILTER_EN_BUILD = "pre_en_0.7"   # ← 23.12.2026, 08:55: R11 снимал запросы людей с цифрой (…ibuprofen 4 hours after tylenol)
+PREFILTER_EN_BUILD = "pre_en_0.8"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -126,6 +127,11 @@ PREFILTER_EN_CHANGES = """
     from uk to ireland» — 0, потому что их нашёл только один парсер. Такой ключ не ниже полосы «спорный»: дальше его судят
     фильтры цепочки. Условие: класс A (запрос людей по меткам Google) либо класс A2, E, F без типа TAIL и без подтипов
     10, 21, 160, 402, 579, 671. Проверка на пяти сидах: вернулось 17, 22, 24, 28 и 15 ключей, склеек среди них нет.
+14. (pre_en_0.8, 23.12.2026) Цифра в запросе человека (R11). Мы набираем «can you take ibuprofen 4», Google достраивает
+    настоящий запрос «can you take ibuprofen 4 hours after tylenol». Правило видело, что цифра набрана нами и стоит на том
+    же месте, и считало ключ эхом; на полном наборе прогонов так пропадала вся семья «… 4 / 5 hours after …». Эхо цифры —
+    это ключ, к которому Google ничего не добавил. Если же Google дописал к цифре свои слова и сам пометил ключ как запрос
+    людей (класс A), цифра настоящая. Буквы не трогаются: там перебор a…z даёт и помеченные «запросы» («e heat pump»).
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1042,6 +1048,8 @@ class PreFilterEN:
         if n == 0 or typed / n < self.TYPED_MIN:
             return False
         if self._seed_own(K, i, c):
+            return False
+        if c.isdigit() and not pure and self.mode != 'baseline' and mech_class(x['types'], x['subtypes']) == 'A':      # pre_en_0.8 (п. 14)
             return False
         cs, ds = self._slots(K, i)
         if any((sl, c) in self.COLLOC for sl in cs):

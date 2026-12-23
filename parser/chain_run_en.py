@@ -113,6 +113,10 @@ def prefiltered(seed: str, runs, cache_dir: str, force: bool = False) -> dict:
     glue = {k: x for k, x in R.items() if x['action'] in R0._pf.GLUE_ACTIONS and x.get('glue_band') != 'синтетика'}
     ev = R0.evidence_from_prefilter(R, seed)
     glue_ev = R0.evidence_from_prefilter({k: dict(x, action='', band=x['glue_band']) for k, x in glue.items()}, seed)   # для сверки (keep_glue)
+    # 0.8: настоящие запросы (по меткам Google), которые сняли правила первой чистки, — для проверки глазами; в цепочку не идут
+    cut = [(k, x['rule'], x['action'], x.get('twin') or '', x['mech'], sorted(x['subtypes']), len(x['queries']), (x['queries'] or [('', None)])[0][0], x['band'])
+           for k, x in R.items() if (x['action'] in ('брак', 'дубль') and x['rule'] != 'R10' or x['action'] == '' and x['band'] == 'синтетика')
+           and (x['mech'] in ('A', 'A2') or 'QUERY' in x['types'])]
     for part in (ev, glue_ev):                              # что сказал Google о ключе — для разбора ошибок
         for k in part:
             part[k]['types'], part[k]['subtypes'] = sorted(R[k]['types']), sorted(R[k]['subtypes'])
@@ -128,7 +132,7 @@ def prefiltered(seed: str, runs, cache_dir: str, force: bool = False) -> dict:
         qlog[k] = a
     d = {'build': R0.PREFILTER_EN_BUILD, 'ev': ev, 'forms': {k: set(v) for k, v in F.FORMS.items()}, 'records': len(records),
          'glue': {k: {'why': x['action'], 'rule': x['rule'], 'band': x['glue_band'], 'f': x.get('f'), 'types': sorted(x['types']), 'subtypes': sorted(x['subtypes'])} for k, x in glue.items()},
-         'glue_ev': glue_ev, 'qlog': (order, qlog), 'rules': dict(F.stats.get('rules') or {})}
+         'glue_ev': glue_ev, 'qlog': (order, qlog), 'rules': dict(F.stats.get('rules') or {}), 'cut': cut}
     os.makedirs(cache_dir, exist_ok=True)
     tmp = path + '.tmp'
     with gzip.open(tmp, 'wb', compresslevel=4) as f:

@@ -203,11 +203,41 @@ def floor_check(verbose: bool = False):
     return bad, total
 
 
+# pre_en_0.8 (п. 14): цифру набрали мы, но остальное дописал Google и пометил как запрос людей — это не эхо
+def digit_check(verbose: bool = False):
+    seed = 'can you take ibuprofen'
+    toks, bmap = breakage_info(seed)
+    F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
+    q4 = [('can you take ibuprofen 4', 24), ('can you take ibuprofen * 4', None)]
+    R = {'can you take ibuprofen 4 hours after tylenol': rec(q4, types=('QUERY',), subtypes=(22, 30)),
+         'can you take ibuprofen 4 weeks pregnant': rec(q4[:1], types=('QUERY',), subtypes=(8, 30)),
+         'can you take ibuprofen 4': rec(q4, types=('QUERY',), subtypes=(22, 30)),
+         'can you take ibuprofen 4 rivers': rec(q4, types=('TAIL',), subtypes=(160, 579)),
+         'ibuprofen 4': rec([('4 * can you take ibuprofen', None)], types=('QUERY',), subtypes=(22, 30))}
+    for i in range(40):                                       # цифра рядом со словом сида почти всегда приходит склейкой
+        R[f'can you take ibuprofen 4 z{chr(97 + i % 26)}{chr(97 + i // 26)}'] = rec(q4[:1], types=('TAIL',), subtypes=(160,))
+    R.setdefault(seed, rec([(seed + ' a', len(seed) + 2)], parsers=('suffix', 'prefix')))
+    F.run(R)
+    bad = total = 0
+    for k, exp, note in (('can you take ibuprofen 4 hours after tylenol', '', 'слова после цифры дописал Google, метка QUERY'),
+                         ('can you take ibuprofen 4 weeks pregnant', '', 'то же'),
+                         ('can you take ibuprofen 4', 'брак R11', 'Google ничего не добавил — эхо'),
+                         ('can you take ibuprofen 4 rivers', 'брак R11', 'склейка, метки запроса нет'),
+                         ('ibuprofen 4', 'брак R11', 'Google ничего не добавил — эхо')):
+        got = (R[k]['action'] + ' ' + R[k]['rule']).strip()
+        total += 1
+        bad += got != exp
+        if verbose or got != exp:
+            print(f"{'ok ' if got == exp else 'НЕТ'} [цифра] «{k}» → {got or 'в работе'} (ожидалось: {exp or 'в работе'}; {note})")
+    return bad, total
+
+
 def main(verbose: bool = False) -> int:
     # bad = total = 0                                      (до pre_en_0.4)
     # bad, total = glue_check(verbose)                     (до pre_en_0.6)
     # bad, total = (x + y for x, y in zip(glue_check(verbose), shard_check(verbose)))      (до pre_en_0.7)
-    bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose)))
+    # bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose)))      (до pre_en_0.8)
+    bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose), digit_check(verbose)))
     for seed, cases in CASES:
         toks, bmap = breakage_info(seed)
         F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
