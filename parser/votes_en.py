@@ -7,9 +7,10 @@ votes_en.py — второе мнение: ключи готового итог�
 
 Задание — ops/votes_en_job.json:
     {"tag": "w3", "seeds": ["…"], "classes": ["v25", "v3", "t3", "t0"], "specs": ["gpt-6.1-terra:medium"], "prompt": "rules2",
-     "budget_usd": 1.0, "threads": 48}
+     "budget_usd": 1.0, "threads": 48, "disputed_with": "gpt-6.1-terra:medium"}
 Классы ключей: v25 — валид без L3, v3 — валид от L3, t3 — мусор от L3, t0 — мусор бесплатных слоёв, g — спорные,
     c — спор: судья L2.5 сказал «нет», а L3 оставил.
+disputed_with — спрашивать только ключи, где уже сохранённый ответ этой модели расходится с итогом цепочки (третий голос).
 Ответы хранятся там же, где ответы L3 (paid/<сид>.jsonl), с тем же отпечатком условий: уже спрошенное не оплачивается.
 Работа идёт порциями и сама останавливается по времени: следующий запуск продолжит с того же места.
 
@@ -28,7 +29,7 @@ sys.path.insert(0, ROOT)
 
 from parser import chain_run_en as C                                                    # noqa: E402
 
-VOTES_EN_BUILD = "votes_en_0.1"
+VOTES_EN_BUILD = "votes_en_0.2"      # 0.2: disputed_with — третий голос по расхождениям
 CHUNK = 2400                     # ключей в порции: после каждой порции ответы записываются
 RATE = dict(C.RATE_L3, **{"gpt-6.1-terra": 0.15, "gpt-6-luna": 0.02, "gpt-6.3-astra": 2.5})      # $ за 1 000 ключей, оценка до запуска
 
@@ -70,11 +71,16 @@ def main(argv=None) -> int:
             ask = [k for k in keys if cl.get(k) in want]
             card = {'lines': meta['card_lines'], 'qualifiers': meta['qualifiers']}
             store = C.PaidStore(os.path.join(a.out_base, 'paid', slug + '.jsonl'))
+            ql3 = L3.qualifier_line(meta['qualifiers'], meta['replacements'])
+            ctx_of = lambda sp: 'l3:' + C.sha(sp, L3.PROMPTS[prompt], '\n'.join(meta['card_lines']), ql3, L3.REGION, L3.LANGUAGE)[:12]
+            if job.get('disputed_with'):                     # третий голос: только ключи, где второе мнение против итога
+                other = ctx_of(job['disputed_with'])
+                ask = [k for k in ask if store.get(other, k) is not None and int(store.get(other, k)) != int(cl[k] in ('v25', 'v3', 'c'))]
+                print(f"спорных между итогом и {job['disputed_with']}: {len(ask)}")
             print(f"#K {slug} {len(keys)} {C.R2.salt_of(keys)[:16]}")
             for spec in job['specs']:
                 model = spec.partition(':')[0]
-                ql3 = L3.qualifier_line(meta['qualifiers'], meta['replacements'])
-                ctx = 'l3:' + C.sha(spec, L3.PROMPTS[prompt], '\n'.join(meta['card_lines']), ql3, L3.REGION, L3.LANGUAGE)[:12]
+                ctx = ctx_of(spec)
                 need = [k for k in ask if store.get(ctx, k) is None]
                 rate = RATE.get(model, 1.0)
                 budget.check(len(need) * rate / 1000.0, f'{slug} {spec}')
