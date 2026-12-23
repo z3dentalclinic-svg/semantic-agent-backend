@@ -22,12 +22,15 @@ PEM_EOF
 curl -fsSL "https://raw.githubusercontent.com/z3dentalclinic-svg/semantic-agent-backend/$SHA/filters/geo_garbage_filter.py" -o "$W/ggf_new.py" \
   || { git clone -q --depth 1 --branch c5-wip https://github.com/z3dentalclinic-svg/semantic-agent-backend.git "$W/repo" && cp "$W/repo/filters/geo_garbage_filter.py" "$W/ggf_new.py"; }
 grep -c "_seed_place_forms" "$W/ggf_new.py" || { echo "нет правленого файла"; exit 1; }
+# 23.12 (3): правленый модуль кладётся как filters/ в своём каталоге, рядом districts.json — модуль читает его по пути
+# от своего файла; без этого у NEW не было районов, и разница OLD/NEW шла от обвязки
+mkdir -p "$W/filters" && mv "$W/ggf_new.py" "$W/filters/ggf_new.py" && cp /opt/fgs/app/districts.json "$W/districts.json"
 cat > "$W/p.py" <<'PY_EOF'
 import collections, gzip, importlib.util, json, logging, os, sqlite3, subprocess, sys, time
 sys.path.insert(0, "/opt/fgs/app"); logging.disable(logging.WARNING)
 W = sys.argv[1]
 from filters import geo_garbage_filter as OLD
-spec = importlib.util.spec_from_file_location("filters.geo_garbage_filter_new", f"{W}/ggf_new.py")
+spec = importlib.util.spec_from_file_location("filters.geo_garbage_filter_new", f"{W}/filters/ggf_new.py")
 NEW = importlib.util.module_from_spec(spec); spec.loader.exec_module(NEW)
 print("NEW: _GID_CANONICAL", len(NEW._GID_CANONICAL), "| 292223 →", NEW._GID_CANONICAL.get(292223))
 def run(M, seed, kws, cc):
@@ -100,7 +103,7 @@ def load(uid, rid, op):
 runs = [(0, r["id"]) for r in db.execute("SELECT id FROM runs WHERE user_id = 0 AND id LIKE 'rl3-%' ORDER BY id")]
 runs += [(14, r["id"]) for r in db.execute("SELECT id FROM runs WHERE user_id = 14 ORDER BY created_at DESC LIMIT 60")]
 tot = collections.Counter(); secret = {}; t0 = time.time()
-HARNESS = False
+HARNESS = True
 for uid, rid in runs:
     if time.time() - t0 > 660:
         tot["не успели"] += 1; continue
