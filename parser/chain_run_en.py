@@ -1,7 +1,7 @@
 """
 chain_run_en.py — сквозной запуск английской цепочки по одному сиду на готовых прогонах парсеров:
     пре-фильтр → L0 → L1.5 → L2 → L2.5 (справка о сиде, судья Luna) → L3 (сильная модель на спорных) → контроль (голосование)
-    → сверка групп (темы целиком).
+    → сверка групп (темы целиком) → двойники (одни и те же слова — одна корзина).
 
 Ничего не парсит и не трогает работающий сервис: читает файлы ключей прогонов (keywords.jsonl.gz) и пишет в свою
 закрытую папку. Задание — файл JSON (по умолчанию ops/chain_en_job.json), сиды и их прогоны — ops/chain_en_seeds.json.
@@ -55,13 +55,15 @@ _tails = R0._load('seed_tails_en', os.path.join('filters', 'seed_tails_en.py'))
 _ctl = R0._load('l3_control_en', os.path.join('filters', 'l3_control_en.py'))
 _grp = R0._load('group_check_en', os.path.join('filters', 'group_check_en.py'))
 _res = R0._load('rescue_names_en', os.path.join('filters', 'rescue_names_en.py'))
+_tw = R0._load('twins_en', os.path.join('filters', 'twins_en.py'))
 
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"    # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.3"    # «how much» в замены уточнения о цене (L3); справка и уточнения итога — в meta.json
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.4"    # платный слой "control" — голосование моделей (filters/l3_control_en.py); строка #F — итог по ключам
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.5"    # платный слой "groups" — сверка групп (filters/group_check_en.py): темы с ответом 0 — в спорные
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.6"      # "rescue": true — возврат ключей с другим названием предмета или действия (filters/rescue_names_en.py)
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.6"    # "rescue": true — возврат ключей с другим названием предмета или действия (filters/rescue_names_en.py)
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.7"      # "twins": true — ключи из одних и тех же слов в одну корзину (filters/twins_en.py), бесплатно
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -547,6 +549,17 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             h = hashlib.sha256(f"tail|{seed}|{g['term']}".encode('utf-8')).hexdigest()[:12]
             print(f"#Q {slug} {h} {g['n_keep']} {g['n_cut']} {g['first'] or '-'}{g['second'] or '.'}")
 
+    twin = {}
+    if job.get('twins'):                                     # 0.7: «iphone price repair» и «iphone repair price» — одно решение
+        kept, grey_now = set(result['keywords']), set(result['keywords_grey'])
+        judged = {k for k in keys if j_letter.get(k) or k in l3_ans}
+        now = {k: 'S' if full[k] == 'S' else 'V' if k in kept else 'G' if k in grey_now else 'T' for k in keys}
+        twin = {k: m for k, m in _tw.check_twins(now, judged).items() if not (m['to'] == 'V' and k in topic)}
+        up, grey_in = {k for k, m in twin.items() if m['to'] == 'V'}, {k for k, m in twin.items() if m['to'] == 'G'}
+        result['keywords'] = [k for k in result['keywords'] if k not in grey_in] + sorted(up)
+        result['keywords_grey'] = [k for k in result['keywords_grey'] if k not in up] + sorted(grey_in)
+        print(f"двойники ({_tw.TWINS_EN_BUILD}): {dict(collections.Counter(now[k] + '→' + m['to'] for k, m in twin.items()))}", flush=True)
+
     valid, left = set(result['keywords']), set(result['keywords_grey'])
     final = {k: ('S' if full[k] == 'S' else 'V' if k in valid else 'G' if k in left else 'T') for k in keys}
     nf = collections.Counter(final.values())
@@ -561,7 +574,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             e = ev[k]
             f.write(json.dumps({'keyword': k, 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[final[k]], 'code': full[k],
                                 'reason': (f'возврат: другое название — {back[k]}' if k in back else why15.get(k)) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
-                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'), 'topic': topic.get(k),
+                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'), 'topic': topic.get(k), 'twin': (twin.get(k) or {}).get('twin'),
                                 'f': e['f'], 'band': e['band'], 'mech': e['mech'],
                                 'parsers': e['parsers'], 'types': e['types'], 'subtypes': e['subtypes']}, ensure_ascii=False) + '\n')
     with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
@@ -569,7 +582,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             f.write(json.dumps({'keyword': k, **glue[k]}, ensure_ascii=False) + '\n')
 
     with open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8') as f:      # 0.3: с чем шли к моделям — для проверки вторым мнением
-        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, _grp.GROUPS_EN_BUILD, _res.RESCUE_EN_BUILD, CHAIN_RUN_EN_BUILD],
+        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, _grp.GROUPS_EN_BUILD, _res.RESCUE_EN_BUILD, _tw.TWINS_EN_BUILD, CHAIN_RUN_EN_BUILD],
                    'card_lines': _l3.card_lines(card), 'qualifiers': list((card or {}).get('qualifiers') or []), 'replacements': repl,
                    'job': job, 'groups': (gr or {}).get('groups')}, f, ensure_ascii=False, indent=1)
 

@@ -1,9 +1,9 @@
 {
  "seeds": [
-  "car hire no deposit",
-  "how much does it cost to replace a boiler"
+  "mobile tyre fitting near me",
+  "import car from uk"
  ],
- "tag": "w5",
+ "tag": "w6",
  "paid": [
   "l25",
   "l3",
@@ -12,6 +12,7 @@
  ],
  "tails": true,
  "rescue": true,
- "budget_usd": 0.5,
+ "twins": true,
+ "budget_usd": 0.4,
  "scores": true
 }
