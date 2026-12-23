@@ -86,6 +86,7 @@ def load(uid, rid, op):
 runs = [(0, r["id"]) for r in db.execute("SELECT id FROM runs WHERE user_id = 0 AND id LIKE 'rl3-%' ORDER BY id")]
 runs += [(14, r["id"]) for r in db.execute("SELECT id FROM runs WHERE user_id = 14 ORDER BY created_at DESC LIMIT 60")]
 tot = collections.Counter(); secret = {}; t0 = time.time()
+HARNESS = True
 for uid, rid in runs:
     if time.time() - t0 > 660:
         tot["не успели"] += 1; continue
@@ -106,7 +107,13 @@ for uid, rid in runs:
     kws = [k for k in dict.fromkeys(x.strip().lower() for x in kws if x) if k]
     if not seed or not kws:
         tot["пусто"] += 1; continue
-    ko, wo = run(OLD, seed, kws, cc); kn, wn = run(NEW, seed, kws, cc)
+    # 23.12 (2): правка включена и выключена на ОДНОМ модуле NEW (SEED_FORMS_OFF) — так видно только её действие;
+    # OLD против NEW-выкл — проверка самой обвязки (второй экземпляр модуля без патчей других модулей)
+    os.environ["SEED_FORMS_OFF"] = "1"; ko, wo = run(NEW, seed, kws, cc)
+    os.environ.pop("SEED_FORMS_OFF", None); kn, wn = run(NEW, seed, kws, cc)
+    if HARNESS:
+        kh, _ = run(OLD, seed, kws, cc)
+        tot["обвязка: OLD≠NEW-выкл, ключей"] += len(kh ^ ko)
     tot["прогонов"] += 1; tot["ключей"] += len(kws)
     gained = sorted(kn - ko); lost = sorted(ko - kn)
     if gained or lost:
