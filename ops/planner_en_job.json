@@ -1,19 +1,21 @@
 {
+ "mode": "ideas",
  "tag": "w8",
- "sample": 100,
+ "pages": 12,
+ "limit_s": 330,
  "seeds": [
+  "can you take ibuprofen",
+  "iphone repair",
+  "best women's running shoes",
+  "what is a heat pump",
+  "solicitors london",
   "rtx 3060 price",
   "is it worth getting solar panels",
   "how much does it cost to replace a boiler",
-  "can you take ibuprofen",
   "import car from uk",
-  "what is a heat pump",
   "epson et 2850 driver download",
   "samsung galaxy s21 screen repair",
   "car hire no deposit",
-  "best women's running shoes",
-  "solicitors london",
-  "mobile tyre fitting near me",
-  "iphone repair"
+  "mobile tyre fitting near me"
  ]
 }
