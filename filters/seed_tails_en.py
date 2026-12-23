@@ -116,7 +116,13 @@ SYSTEM_TAILS_RU = """Мы чистим список подсказок Google, �
 Проверяющая модель должна узнавать запросы, в которых человек ищет то же самое, но назвал это другими словами. Выбери такие слова из списка. Ответ — ровно такие строки, без вступлений и пояснений:
 Другие названия: <слова списка, которыми люди называют тот же объект или то же действие, что в SEED, в том числе в других странах; если в SEED есть место — ещё другие его названия и его части>
 {instead}Бери слова только из списка, точно как в нём, через запятую. Не выписывай слова, которые просто уточняют запрос: цену, фирму, вид, характеристику, назначение. Сомневаешься — не выписывай. Нечего выписать — напиши «нет»."""
-INSTEAD_LINE = "Вместо «{q}»: <слова списка, которые люди ставят на место «{q}», когда им нужно то же самое, что в SEED>\n"
+# INSTEAD_LINE = "Вместо «{q}»: <слова списка, которые люди ставят на место «{q}», когда им нужно то же самое, что в SEED>\n"   (первая проба 0.2: модель пропустила «debit card»)
+INSTEAD_LINE = ("Вместо «{q}»: <слова списка, которые люди ставят на место «{q}», когда им нужно то же самое, что в SEED: условие часто "
+                "называют с другой стороны — через причину, следствие или способ его выполнить>\n")
+# Что сам Google ставит на место уточнения, когда мы набираем сид целиком (данные парсинга, l15_en_0.9): модель видит долю.
+# Решение Andrew 23.12.2026: «car hire debit card» при «no deposit» — годный (тот же человек без кредитной карты).
+GOOGLE_LINE = "Google сам возвращает на место «{q}» (доля наших запросов с целым SEED): {items}. По каждому реши, подходит ли такой запрос тому же человеку."
+GOOGLE_MIN_SHARE = 0.10
 
 
 def _fmt(terms: Sequence[Tuple[str, int]]) -> str:
@@ -124,7 +130,8 @@ def _fmt(terms: Sequence[Tuple[str, int]]) -> str:
 
 
 def build_request(seed: str, terms: Sequence[Tuple[str, int]], card_lines: Sequence[str], qualifiers: Sequence[str],
-                  terms_without: Optional[Dict[str, Sequence[Tuple[str, int]]]] = None) -> Tuple[str, str]:
+                  terms_without: Optional[Dict[str, Sequence[Tuple[str, int]]]] = None,
+                  google: Optional[Dict[str, Sequence[Tuple[str, float]]]] = None) -> Tuple[str, str]:
     """(инструкция, сообщение) для сильной модели."""
     quals = [q for q in qualifiers if q]
     system = SYSTEM_TAILS_RU.format(instead=''.join(INSTEAD_LINE.format(q=q) for q in quals))
@@ -133,6 +140,9 @@ def build_request(seed: str, terms: Sequence[Tuple[str, int]], card_lines: Seque
         tw = (terms_without or {}).get(q)
         if tw:
             parts += ['', f'Из них в запросах, где нет «{q}»:', _fmt(tw)]
+        gg = (google or {}).get(q)
+        if gg:
+            parts.append(GOOGLE_LINE.format(q=q, items=', '.join(f"{t} — {sh:.0%}" for t, sh in gg)))
     return system, '\n'.join(parts)
 
 
@@ -181,7 +191,7 @@ def parse_reply(text: str, allowed: Iterable[str], qualifiers: Sequence[str]) ->
 def make_tail_card(seed: str, terms: Sequence[Tuple[str, int]], card_lines: Sequence[str], qualifiers: Sequence[str],
                    call: Callable[..., Tuple[str, Dict[str, Any]]], prices: Tuple[float, float], model: str, effort: str = 'low',
                    terms_without: Optional[Dict[str, Sequence[Tuple[str, int]]]] = None, timeout: int = 90,
-                   api_key: Optional[str] = None) -> Dict[str, Any]:
+                   api_key: Optional[str] = None, google: Optional[Dict[str, Sequence[Tuple[str, float]]]] = None) -> Dict[str, Any]:
     """Один вызов сильной модели. call — _call_openai из l2_5_filter_en. Исключений не бросает."""
     out: Dict[str, Any] = {'build': TAILS_EN_BUILD, 'seed': seed, 'ok': False, 'model': model, 'terms': len(terms), 'names': [], 'instead': {}, 'other': [],
                            'dropped': [], 'cost_usd': 0.0, 'sec': 0.0, 'error': '', 'reply': ''}
@@ -192,7 +202,7 @@ def make_tail_card(seed: str, terms: Sequence[Tuple[str, int]], card_lines: Sequ
     if not terms:
         out['ok'] = True
         return out
-    system, user = build_request(seed, terms, card_lines, qualifiers, terms_without)
+    system, user = build_request(seed, terms, card_lines, qualifiers, terms_without, google)
     t0 = time.time()
     try:
         text, diag = call(key, system, user, timeout, effort, model)

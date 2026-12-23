@@ -209,7 +209,31 @@ def with_store(orig, store: PaidStore, ctx: str, budget: Budget, rate: float, pr
     return judge
 
 
-def tails_card(seed: str, slug: str, alive, forms, geo, card: dict, job: dict, base: str, budget: Budget) -> dict:
+def google_instead(seed: str, forms, geo, quals, without: dict, accepted, grey, ql, sim) -> dict:
+    """Что сам Google ставит на место уточнения (данные парсинга, как в L1.5 0.9): {уточнение: [(слова, доля запросов)]}."""
+    l0 = R0.L0FilterEN(seed, forms=forms, geo=geo, qualifiers=R0.parser_qualifiers())
+    f = _l15.L15FilterEN(l0, sim, seed_qualifiers=quals)
+    phr, name = {}, {}
+    for q in f.card_quals:
+        for t, _n in without.get(q['q']) or []:
+            ph = _l15.cond_norm(_l15._RX_ALNUM.findall(t))
+            if ph and ph != ('no',):
+                phr.setdefault(q['phrase'], set()).add(ph)
+                name.setdefault((q['phrase'], ph), t)
+    if not phr:
+        return {}
+    evd = f.condition_evidence(phr, accepted, grey, ql)
+    out = {}
+    for q in f.card_quals:
+        rows = [(name[(qp, ph)], e['share']) for (qp, ph), e in evd.items()
+                if qp == q['phrase'] and e['share'] >= _tails.GOOGLE_MIN_SHARE and e['queries'] >= 20 and not e['addition']]
+        rows.sort(key=lambda x: -x[1])
+        if rows:
+            out[q['q']] = rows[:12]
+    return out
+
+
+def tails_card(seed: str, slug: str, accepted, grey, forms, geo, card: dict, job: dict, base: str, budget: Budget, ql=None, sim=None) -> dict:
     """Слова из сбора, разложенные сильной моделью. Пишется один раз на сид; новая — по "new_tails": true."""
     path = os.path.join(base, 'cards', f"{slug}-tails.json")
     if os.path.isfile(path) and not job.get('new_tails'):
@@ -222,6 +246,7 @@ def tails_card(seed: str, slug: str, alive, forms, geo, card: dict, job: dict, b
     seed_has_place = 'geo' in list(R0.L0FilterEN(seed, forms=forms, geo=geo, qualifiers=R0.parser_qualifiers()).ROLE_AT)
     is_place = None if seed_has_place else (lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0))
     quals = list(card.get('qualifiers') or [])
+    alive = list(accepted) + list(grey)
     neg = R0._l0.NEGATIONS
     terms = _tails.tail_terms(alive, sf, fw, is_place, negations=neg)
     known = {t for t, _n in terms}
@@ -232,11 +257,18 @@ def tails_card(seed: str, slug: str, alive, forms, geo, card: dict, job: dict, b
         without[q] = tw
         terms += [(t, n) for t, n in tw if t not in known]
         known |= {t for t, _n in tw}
+    google = {}
+    if quals and ql is not None:
+        big = lambda w: (names.get(w) or 0) >= 50000              # сочетание с городом («card dublin») — не замена условия
+        plain = {q: [(t, n) for t, n in tw if t not in names and not any(big(w) for w in t.split())] for q, tw in without.items()}
+        google = google_instead(seed, forms, geo, quals, plain, accepted, grey, ql, sim)
+        print(f"на место уточнения Google ставит: {({q: [(hashlib.sha256(f'tail|{seed}|{t}'.encode()).hexdigest()[:12], round(sh, 2)) for t, sh in v] for q, v in google.items()})}")
     model = job.get('tails_model') or _l25.CARD_MODEL
     effort = job.get('tails_effort') or 'low'
     budget.check(0.12, 'слова из сбора')
     d = _tails.make_tail_card(seed, terms, _l3.card_lines(card), quals, _l25._call_openai,
-                              _l25.CARD_PRICES_BY_MODEL.get(model, _l3.PRICES.get(model, (8.0, 40.0))), model, effort, terms_without=without)
+                              _l25.CARD_PRICES_BY_MODEL.get(model, _l3.PRICES.get(model, (8.0, 40.0))), model, effort, terms_without=without, google=google)
+    d['google'] = google
     budget.add(d.get('cost_usd') or 0.0, 'openai')
     if not d.get('ok'):
         raise SystemExit(f"слова из сбора не разложены: {d.get('error')}")
@@ -322,7 +354,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
     accepted = [k for k in keys if full[k] in 'VU']
     grey = [k for k in keys if full[k] not in 'VUS' and full[k] not in R2.TRASH_CODES]
     if card and job.get('tails'):                            # 0.2: слова из сбора дописываются в строки справки и в замены уточнений
-        td = tails_card(seed, slug, accepted + grey, pre['forms'], geo, card, job, base, budget)
+        td = tails_card(seed, slug, accepted, grey, pre['forms'], geo, card, job, base, budget, ql, sim)
         lines2 = _tails.extend_lines(_l3.card_lines(card), td)
         card = dict(card, text=_l25.CARD_TITLE + '\n' + '\n'.join(lines2))
         repl = _tails.extend_replacements(repl, td, lambda a, b: _l25._stem(a) == _l25._stem(b))

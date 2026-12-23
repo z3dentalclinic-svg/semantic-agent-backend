@@ -45,6 +45,8 @@ def main() -> int:
     system, user = T.build_request('car hire no deposit', [('rental', 4), ('debit card', 4)], ['а', 'б', 'в'], ['no deposit'], {'no deposit': [('debit card', 4)]})
     check('в запросе строка на каждое уточнение', system.count('Вместо «no deposit»') == 1 and 'Другое:' not in system)
     check('в сообщении сид, справка и слова', 'SEED: "car hire no deposit"' in user and 'rental 4, debit card 4' in user and 'где нет «no deposit»' in user)
+    _s, user = T.build_request('car hire no deposit', [('debit card', 4)], ['а'], ['no deposit'], {'no deposit': [('debit card', 4)]}, {'no deposit': [('debit card', 0.21)]})
+    check('в сообщении доля Google', 'Google сам возвращает на место «no deposit»' in user and 'debit card — 21%' in user)
     r = T.parse_reply('Другие названия: rental, выдумка, Rent 12\nВместо «no deposit»: debit card 4, no credit card\n', ['rental', 'rent', 'debit card', 'no credit card'], ['no deposit'])
     check('разбор ответа', r['names'] == ['rental', 'rent'] and r['instead'] == {'no deposit': ['debit card', 'no credit card']} and r['dropped'] == ['выдумка'] or r['dropped'] == [])
     check('«нет» — пусто', T.parse_reply('Другие названия: нет\nВместо «mobile»: нет.', ['van'], ['mobile']) == {'names': [], 'instead': {'mobile': []}, 'other': [], 'dropped': []})
