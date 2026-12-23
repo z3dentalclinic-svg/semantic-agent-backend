@@ -4,7 +4,7 @@
 # C) регрессия на сохранённых прогонах (сырые ключи → оба фильтра): открыто — числа, ключи и сиды — зашифрованы.
 # Бесплатно: geo_garbage без LLM.
 set -uo pipefail
-SHA="${1:-ee469fcdb69b05f942a5a2c07e846890d516c494}"
+SHA="${1:-4fc616cc85fe8b522e6c44f4e9339b31fe2cd1c6}"
 W=$(mktemp -d /tmp/gsfc-XXXXXX); chmod 755 "$W"; trap 'rm -rf "$W"' EXIT
 cat > "$W/ws_pub.pem" <<'PEM_EOF'
 -----BEGIN PUBLIC KEY-----
@@ -44,6 +44,11 @@ PAIRS = [
     ("ремонт авто в дубае", "ремонт авто дубай дейра", "ae"),
     ("шиномонтаж дубай", "шиномонтаж в шардже", "ae"),
     ("доставка цветов абу даби", "доставка цветов в абу даби", "ae"),
+    ("доставка цветов абу даби", "доставка цветов в абу-даби", "ae"),
+    ("доставка цветов абу даби", "доставка цветов в дубае", "ae"),
+    ("доставка цветов в бишкеке", "доставка цветов бишкек джал", "kg"),
+    ("доставка цветов бишкек", "доставка цветов душанбе", "kg"),
+    ("доставка цветов алматы", "доставка цветов алма ата", "kz"),
     ("доставка цветов орел", "доставка цветов в орле", "ru"),
     ("доставка цветов елец", "доставка цветов в ельце", "ru"),
     ("доставка цветов аксай", "доставка цветов в аксае", "kz"),
@@ -66,6 +71,15 @@ for seed, kw, cc in PAIRS:
         kept, why = run(M, seed, [kw], cc)
         r.append("ок" if kw in kept else "РЕЖЕТ " + str(why.get(kw, "?"))[:60])
     print(f"   {cc} | {seed} → {kw} | {r[0]} | {r[1]}")
+# A2: города сида у NEW (журнал фильтра)
+import io
+_buf = io.StringIO(); _h = logging.StreamHandler(_buf)
+logging.disable(logging.NOTSET); _lg = logging.getLogger(NEW.logger.name); _lg.addHandler(_h); _lg.setLevel(logging.INFO)
+for _s, _c in (("доставка цветов абу даби", "ae"), ("купить квартиру в дубае", "ae"), ("доставка цветов в бишкеке", "kg")):
+    _buf.truncate(0); _buf.seek(0)
+    NEW.filter_geo_garbage({"keywords": ["тест"], "anchors": []}, _s, _c)
+    print("A2", _s, "→", [l[:150] for l in _buf.getvalue().splitlines() if "seed_cit" in l or "формы города" in l or "составного" in l])
+_lg.removeHandler(_h); logging.disable(logging.WARNING)
 con = sqlite3.connect(f"file:{NEW.GEO_SQLITE_PATH}?mode=ro&immutable=1", uri=True)
 names = ["абу даби", "абу-даби", "санкт петербург", "санкт-петербург", "усть-каменогорск", "усть каменогорск",
          "нью йорк", "нью-йорк", "рас-эль-хайма", "рас эль хайма", "улан-удэ", "улан удэ", "даб", "даби"]
@@ -86,7 +100,7 @@ def load(uid, rid, op):
 runs = [(0, r["id"]) for r in db.execute("SELECT id FROM runs WHERE user_id = 0 AND id LIKE 'rl3-%' ORDER BY id")]
 runs += [(14, r["id"]) for r in db.execute("SELECT id FROM runs WHERE user_id = 14 ORDER BY created_at DESC LIMIT 60")]
 tot = collections.Counter(); secret = {}; t0 = time.time()
-HARNESS = True
+HARNESS = False
 for uid, rid in runs:
     if time.time() - t0 > 660:
         tot["не успели"] += 1; continue
