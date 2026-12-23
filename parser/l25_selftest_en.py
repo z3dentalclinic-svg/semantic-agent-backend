@@ -35,6 +35,23 @@ def main() -> int:
             bad += 1
             print('НЕ ПРОШЛО:', name)
 
+    # ── 0. версия 0.8 (23.12.2026): инструкция судьи v2, в мусор L2.5 сам не отправляет ───────────────
+    for ms, ps, want in [(100, 0.95, 'VALID'), (90, 0.62, 'VALID'), (100, 0.61, 'GREY'), (50, 0.95, 'GREY'), (0, 0.31, 'GREY'), (0, 0.95, 'GREY'),
+                         (10, 0.0, 'GREY'), (None, 0.9, 'GREY')]:
+        check(f'0.8: decide({ms}, {ps}) = {want}', L.decide(ms, ps)[0] == want)
+    check('0.8: работает инструкция v2', L.L2_5JudgeConfig().judge_prompt == 'v2' and L.JUDGE_PROMPT == 'v2')
+    check('0.8: v1 — прежний текст слово в слово', L.JUDGE_PROMPTS['v1'] == L.SYSTEM_PROMPT_JUDGE_RU)
+    d1, d2 = L.JUDGE_PROMPTS['v1'].splitlines(), L.JUDGE_PROMPTS['v2'].splitlines()
+    check('0.8: v2 отличается от v1 одной строкой', len(d1) == len(d2) and sum(a != b for a, b in zip(d1, d2)) == 1 and 'строкой справки «Другое»' in L.JUDGE_PROMPTS['v2'])
+    # дальше — проверки прежних версий (0.2–0.7): им возвращаются прежние настройки
+    _Base = L.L2_5JudgeConfig
+
+    def _cfg07(**kw):
+        kw.setdefault('judge_prompt', 'v1')
+        kw.setdefault('trash_max_score', 0.70)
+        return _Base(**kw)
+    L.L2_5JudgeConfig = _cfg07
+
     # ── 1. правило трёх корзин ──────────────────────────────────────────────────────────────────────
     table = [
         (100, 0.95, 'VALID'), (90, 0.62, 'VALID'), (100, 0.69, 'VALID'),
@@ -355,6 +372,19 @@ def main() -> int:
     check('прежняя функция 0.1 на месте', callable(getattr(L, 'apply_l2_5_filter_en_v01', None)))
     check('русская инструкция V3.2 не тронута', L.SYSTEM_PROMPT_RU.startswith('Проверь список ключевых слов. Дан SEED.')
           and 'вынеси вердикт: 1 (валид) или 0 (невалид)' in L.SYSTEM_PROMPT_RU)
+
+    # 0.8 целиком: «нет» судьи при низкой оценке парсинга — в спорные, запрос уходит с инструкцией v2
+    L.L2_5JudgeConfig = _Base
+    sys_seen = set()
+
+    def fake8(api_key, system_prompt, user_prompt, timeout, effort, model):
+        sys_seen.add(system_prompt)
+        return ', '.join('0' if 'junk' in k else '100' for k in re.findall(r'^\d+\. (.+)$', user_prompt, flags=re.M)), \
+            {'prompt_tokens': 1, 'output_tokens': 1, 'thinking_tokens': 0}
+    L._call_openai = fake8
+    r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'seed words junk low', 'f': 0.31}, {'keyword': 'seed words ok', 'f': 0.9}]}, seed, card=card)
+    check('0.8: низкая оценка и «нет» судьи — спорный, не мусор', [x['keyword'] for x in r['keywords_grey']] == ['seed words junk low'] and r['anchors'] == []
+          and [x['keyword'] for x in r['keywords']] == ['seed words ok'] and sys_seen == {L.JUDGE_PROMPTS['v2']})
 
     print(f"самопроверка L2.5 EN ({L.L25_EN_BUILD}): пройдено {ok} из {ok + bad}")
     return 0 if bad == 0 else 1
