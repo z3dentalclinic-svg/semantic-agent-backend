@@ -1,7 +1,7 @@
 {
- "seeds": ["solicitors london", "can you take ibuprofen", "what is a heat pump"],
+ "seeds": ["solicitors london", "can you take ibuprofen"],
  "tag": "n1",
- "stage": "pre",
- "paid": [],
- "budget_usd": 0
+ "paid": ["l25", "l3"],
+ "budget_usd": 3.0,
+ "scores": true
 }
