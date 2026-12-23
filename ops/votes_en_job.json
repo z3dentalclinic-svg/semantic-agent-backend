@@ -22,5 +22,7 @@
   "gpt-6.1-terra:medium"
  ],
  "budget_usd": 2.2,
- "threads": 64
+ "threads": 96,
+ "pool": true,
+ "timeout": 60
 }

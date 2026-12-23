@@ -30,8 +30,9 @@ sys.path.insert(0, ROOT)
 
 from parser import chain_run_en as C                                                    # noqa: E402
 
+# VOTES_EN_BUILD = "votes_en_0.3"    # 0.3: пачки идут сплошным потоком
 # VOTES_EN_BUILD = "votes_en_0.2"    # 0.2: disputed_with — третий голос по расхождениям
-VOTES_EN_BUILD = "votes_en_0.3"      # 0.3: пачки идут сплошным потоком (раньше порция ждала самый медленный ответ), ответ пишется сразу
+VOTES_EN_BUILD = "votes_en_0.4"      # 0.4: "pool": true — все сиды задания одним потоком (медленный ответ не держит следующий сид)
 RATE = dict(C.RATE_L3, **{"gpt-6.1-terra": 0.15, "gpt-6-luna": 0.02, "gpt-6.3-astra": 2.5})      # $ за 1 000 ключей, оценка до запуска
 
 
@@ -73,6 +74,48 @@ def ask_stream(seed, keys, card, repl, spec, prompt, store, ctx, deadline, threa
     return done, cost, errs
 
 
+def pool_ask(job, out_base, prompt, deadline, budget):
+    """Пачки всех сидов задания — в один поток. Ответы пишутся в запас каждого сида сразу."""
+    L3 = C._l3
+    want = set(job['classes']) | ({'c'} if 'v3' in job['classes'] else set())
+    tasks, stores = [], {}
+    for seed in job['seeds']:
+        slug = C.slug_of(seed)
+        d = os.path.join(out_base, f"{job['tag']}-{slug}")
+        meta = json.load(open(os.path.join(d, 'meta.json'), encoding='utf-8'))
+        rows = [json.loads(x) for x in gzip.open(os.path.join(d, 'result.jsonl.gz'), 'rt', encoding='utf-8')]
+        card = {'lines': meta['card_lines'], 'qualifiers': meta['qualifiers']}
+        store = stores[slug] = C.PaidStore(os.path.join(out_base, 'paid', slug + '.jsonl'))
+        ql3 = L3.qualifier_line(meta['qualifiers'], meta['replacements'])
+        for spec in job['specs']:
+            ctx = 'l3:' + C.sha(spec, L3.PROMPTS[prompt], '\n'.join(meta['card_lines']), ql3, L3.REGION, L3.LANGUAGE)[:12]
+            need = sorted((r['keyword'] for r in rows if class_of(r) in want and store.get(ctx, r['keyword']) is None), key=lambda k: C.sha('ord', k))
+            tasks += [(seed, slug, spec, ctx, card, meta['replacements'], need[i:i + L3.BATCH]) for i in range(0, len(need), L3.BATCH)]
+    n = sum(len(t[6]) for t in tasks)
+    budget.check(sum(len(t[6]) * RATE.get(t[2].partition(':')[0], 1.0) / 1000 for t in tasks), 'общий поток')
+    tasks.sort(key=lambda t: C.sha('mix', t[1], t[6][0]))
+    cfg = L3.L3ConfigEN(fallback_spec='', prompt=prompt, timeout=int(job.get('timeout') or 45))
+
+    def one(t):
+        seed, slug, spec, ctx, card, repl, part = t
+        if time.time() > deadline:
+            return t, None, {'cost': 0.0, 'err': ''}
+        ans, u = L3._ask(spec, L3.PROMPTS[prompt], L3.build_user_prompt(seed, part, card, card['qualifiers'], repl, cfg.region, cfg.language), len(part), cfg, int(job.get('retries') or 1))
+        return t, ans, u
+
+    done, t1, errs = 0, time.time(), collections.Counter()
+    with ThreadPoolExecutor(max_workers=int(job.get('threads') or 64)) as ex:
+        for f in as_completed([ex.submit(one, t) for t in tasks]):
+            t, ans, u = f.result()
+            budget.add(u['cost'], 'gemini' if t[2].startswith('gemini') else 'openai')
+            if u.get('err'):
+                errs[u['err'][:60]] += 1
+            if ans is not None:
+                stores[t[1]].put(t[3], zip(t[6], ans))
+                done += len(t[6])
+    print(f"общий поток: ответ получен по {done} ключам из {n}; {time.time() - t1:.0f} с; {errs.most_common(2) or ''}", flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--job', default=os.path.join(ROOT, 'ops', 'votes_en_job.json'))
@@ -85,6 +128,9 @@ def main(argv=None) -> int:
     L3 = C._l3
     prompt = job.get('prompt') or L3.PROMPT
     try:
+        if job.get('pool'):                                  # 0.4: сначала все ответы одним потоком, ниже — обычная печать из запаса
+            pool_ask(job, a.out_base, prompt, t0 + a.time, budget)
+            job = dict(job, no_ask=True)
         for seed in job['seeds']:
             slug = C.slug_of(seed)
             d = os.path.join(a.out_base, f"{job['tag']}-{slug}")
@@ -110,7 +156,7 @@ def main(argv=None) -> int:
             for spec in job['specs']:
                 model = spec.partition(':')[0]
                 ctx = ctx_of(spec)
-                need = [k for k in ask if store.get(ctx, k) is None]
+                need = [k for k in ask if store.get(ctx, k) is None] if not job.get('no_ask') else []
                 rate = RATE.get(model, 1.0)
                 budget.check(len(need) * rate / 1000.0, f'{slug} {spec}')
                 ts = time.time()
