@@ -1,6 +1,7 @@
 {
  "seeds": [
-  "can you take ibuprofen"
+  "car hire no deposit",
+  "best women's running shoes"
  ],
  "tag": "w7",
  "paid": [
@@ -13,7 +14,7 @@
  "rescue": true,
  "twins": true,
  "new_rescue": false,
- "budget_usd": 0.5,
+ "budget_usd": 0.4,
  "scores": true,
  "export": true
 }
