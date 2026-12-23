@@ -82,6 +82,9 @@ except Exception:  # noqa: BLE001
 # Маппинг: country_name (ru/uk/en) → (country_code, 'country')
 COUNTRY_NAMES_MULTILINGUAL: Dict[str, tuple] = {}
 
+# ОАЭ 23.12: geonameid → canonical geonamescache (для города сида в падеже, см. _seed_place_forms)
+_GID_CANONICAL: Dict[int, str] = {}
+
 try:
     import geonamescache
     _gc = geonamescache.GeonamesCache()
@@ -94,6 +97,11 @@ try:
         for _alt in _city_data.get('alternatenames', []):
             if len(_alt) > 1:
                 CITY_CANONICAL_MAP[_alt.lower()] = _canonical
+        # ОАЭ 23.12: canonical по geonameid — gid общей гео-базы и есть geonameid (Дубай 292223)
+        try:
+            _GID_CANONICAL[int(_city_data.get('geonameid'))] = _canonical
+        except (TypeError, ValueError):
+            pass
     
     logger.info(f"[GEO_DISTRICTS] CITY_CANONICAL_MAP: {len(CITY_CANONICAL_MAP)} entries")
     
@@ -471,6 +479,66 @@ def _sqlite_batch_geo_lookup(tokens: set, target_country: str = ''):
             city_pops.setdefault(k, p)
     # return entities, pops, admin1s, fclasses   # до С5 шаг 1б
     return entities, pops, admin1s, fclasses, city_pops
+
+
+# ОАЭ 23.12 (Andrew «добавить ОАЭ», бекап «ОАЭ до правки»): падежи города сида со сменой основы.
+# _normalize_token отрезает только окончание, и форма со сменой основы со своим городом не сводилась: «в дубае»
+# при сиде «дубай» («дубае» → «дуба»), «в орле» при «орел», «в ельце», «в аксае», «в бахчисарае». Ключ резался
+# как «2+ города» или «в ключе нет гео сида». Город сида узнаётся по месту, а не по написанию: слово пула,
+# которое общая гео-база знает как название или падеж (таблицы name / name_infl) того же места (gid), что и
+# город сида, — свой город. Откат: SEED_FORMS_OFF=1.
+def _seed_forms_on() -> bool:
+    return os.environ.get("SEED_FORMS_OFF", "").strip() != "1"
+
+
+def _seed_place_forms(seed_cities, tokens, target_country: str = ''):
+    """Возвращает (формы, {город сида: gid}). Формы — слова из tokens, которые база знает как название или падеж
+    места города сида. Место выбирается, как в _sqlite_batch_geo_lookup: самое населённое среди P/T (любая
+    страна) и A страны прогона (без стран PCL). Только общая база; на старой geo.sqlite — пусто."""
+    if not _seed_forms_on() or not seed_cities or _GEO_FROMS == (_GEO_FROM_OLD,):
+        return set(), {}
+    tcc = (target_country or '').upper()
+    key2orig: Dict[str, set] = {}
+    for t in set(seed_cities) | set(tokens or ()):
+        key2orig.setdefault(t.replace('ё', 'е'), set()).add(t)
+    keys = list(key2orig)
+    has_infl = _GEO_FROM_BASE_INFL in _GEO_FROMS
+    rows: Dict[str, list] = {}
+    try:
+        con = sqlite3.connect(f"file:{GEO_SQLITE_PATH}?mode=ro&immutable=1", uri=True)
+        try:
+            cur = con.cursor()
+            for i in range(0, len(keys), 450):        # ≤ 900 параметров на запрос (два источника)
+                chunk = keys[i:i + 450]
+                ph = ",".join("?" * len(chunk))
+                sql = ("SELECT x.key, p.gid, p.cc, p.pop, p.fclass, p.fcode FROM name x JOIN place p ON p.gid = x.gid "
+                       f"WHERE x.key IN ({ph}) AND p.fclass IN ('P', 'A', 'T')")
+                args = list(chunk)
+                if has_infl:
+                    sql += (" UNION ALL SELECT x.key, p.gid, p.cc, p.pop, p.fclass, p.fcode FROM name_infl x "
+                            f"JOIN place p ON p.gid = x.gid WHERE x.key IN ({ph}) AND p.fclass IN ('P', 'A', 'T')")
+                    args += list(chunk)
+                for k, gid, cc, pop, fc, fcode in cur.execute(sql, args):
+                    rows.setdefault(k, []).append((gid, (cc or '').upper(), pop or 0, fc or '', fcode or ''))
+        finally:
+            con.close()
+    except Exception as e:  # noqa: BLE001
+        logger.warning("[GEO_WHITE_LIST] формы города сида: ошибка чтения базы (%s)", e)
+        return set(), {}
+    seed_gid: Dict[str, int] = {}
+    for sc in seed_cities:
+        cands = [(pop, gid) for gid, cc, pop, fc, fcode in rows.get(sc.replace('ё', 'е'), ())
+                 if fc in ('P', 'T') or (fc == 'A' and cc == tcc and not fcode.startswith('PCL'))]
+        if cands:
+            seed_gid[sc] = max(cands)[1]
+    if not seed_gid:
+        return set(), {}
+    gids = set(seed_gid.values())
+    forms: Set[str] = set()
+    for k, lst in rows.items():
+        if any(r[0] in gids for r in lst):
+            forms |= key2orig.get(k, set())
+    return forms, seed_gid
 
 
 def _collect_pool_tokens(seed: str, keywords) -> set:
@@ -1164,7 +1232,24 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     # ("буковеле"→"буковел", сид "буковель"→"буковель") — добавляем
     # ь-усечённый вариант, чтобы падежи СВОЕГО города не считались чужим.
     seed_cities_norm |= {n[:-1] for n in set(seed_cities_norm) if n.endswith('ь') and len(n) > 3}
-    seed_canonicals = {CITY_CANONICAL_MAP.get(c, c) for c in seed_cities}
+    # seed_canonicals = {CITY_CANONICAL_MAP.get(c, c) for c in seed_cities}   # до ОАЭ 23.12
+    # ОАЭ 23.12: формы города сида по месту в общей базе (см. _seed_place_forms). Город сида в падеже
+    # («купить квартиру в дубае»: «дубае» нет в CITY_CANONICAL_MAP) получает canonical своего места — для своих
+    # районов и правила «другое написание». У города сида в именительном canonical прежний.
+    _seed_forms: Set[str] = set()
+    _seed_gid: Dict[str, int] = {}
+    if seed_cities and _seed_forms_on():
+        _seed_forms, _seed_gid = _seed_place_forms(
+            seed_cities, {t for t, _e in _batch_geo.items() if _e and _e[1] == 'city'}, target_country)
+
+    def _seed_canon(_c: str) -> str:
+        if _c in CITY_CANONICAL_MAP:
+            return CITY_CANONICAL_MAP[_c]
+        return _GID_CANONICAL.get(_seed_gid.get(_c, -1), _c)
+
+    seed_canonicals = {_seed_canon(c) for c in seed_cities}
+    if _seed_forms - set(seed_cities):
+        logger.info(f"[GEO_WHITE_LIST] формы города сида по месту в базе: {sorted(_seed_forms - set(seed_cities))[:12]}")
     # Правило «своя область — не треш»: пары (страна, admin1) городов сида.
     # admin1 берётся из geo.sqlite (та же строка-победитель). Для буковеля
     # это ('UA','06') = Ивано-Франковская обл. → её A-сущности разрешены,
@@ -1178,7 +1263,8 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
     seed_country_codes: Set[str] = set()
     allowed_districts: Set[str] = set()
     for c in seed_cities:
-        _canon = CITY_CANONICAL_MAP.get(c, c)
+        # _canon = CITY_CANONICAL_MAP.get(c, c)   # до ОАЭ 23.12
+        _canon = _seed_canon(c)   # ОАЭ 23.12: город сида в падеже — районы своего места
         allowed_districts |= CANONICAL_CITY_DISTRICTS.get(_canon, set())
         allowed_districts |= CITY_DISTRICTS.get(c, set())
         _cc = all_geo_entities.get(c, ('', ''))[0].upper()
@@ -1272,6 +1358,9 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         _cw = set(_clean_words) | set(_clean_norm)
         # 1) любой город сида в любом падеже
         if any(sc in _cw for sc in seed_cities) or any(scn in _cw for scn in seed_cities_norm):
+            return True
+        # 1б) ОАЭ 23.12: город сида в падеже со сменой основы («в дубае» при «дубай») — по месту в базе
+        if _seed_forms and (any(w in _seed_forms for w in _clean_words) or any(b in _seed_forms for b in _bigrams)):
             return True
         # 2) составной город сида как биграма
         if any(sc in _bigrams for sc in seed_cities):
@@ -1649,6 +1738,10 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
                     c for c in cities_in_query
                     if _normalize_token(c) not in seed_cities_norm
                 }
+                # ОАЭ 23.12: город сида в падеже со сменой основы («в дубае» при «дубай») — свой, по месту в базе
+                if other_cities and _seed_forms:
+                    other_cities = {c for c in other_cities
+                                    if c not in _seed_forms and _city_raw.get(c, c) not in _seed_forms}
                 # С5 шаг 1: город района-сида — свой («купить квартиру в арабкире ереван»)
                 if _seed_home_canon:
                     other_cities = {c for c in other_cities if not _is_home_city(c, _normalize_token(c))}
