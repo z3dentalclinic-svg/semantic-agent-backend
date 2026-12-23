@@ -525,18 +525,34 @@ def _seed_place_forms(seed_cities, tokens, target_country: str = ''):
     except Exception as e:  # noqa: BLE001
         logger.warning("[GEO_WHITE_LIST] формы города сида: ошибка чтения базы (%s)", e)
         return set(), {}
+    # 23.12 (2): место названия — самый населённый ПУНКТ (P/T); область своей страны — только если пункта нет.
+    # Так и у сида, и у слова: слово — форма города сида, если оба названия ведут к одному месту. Совпадения
+    # по любой строке мало: у области «Город Бишкек» в базе есть ошибочное название «душанбе», и «душанбе»
+    # становился формой сида «бишкек» (регрессия на сохранённых прогонах rl3-kg).
+    def _winner(lst):
+        _p = [(pop, gid) for gid, cc, pop, fc, fcode in lst if fc in ('P', 'T')]
+        if _p:
+            return max(_p)[1]
+        _a = [(pop, gid) for gid, cc, pop, fc, fcode in lst
+              if fc == 'A' and cc == tcc and not fcode.startswith('PCL')]
+        return max(_a)[1] if _a else None
+
     seed_gid: Dict[str, int] = {}
     for sc in seed_cities:
-        cands = [(pop, gid) for gid, cc, pop, fc, fcode in rows.get(sc.replace('ё', 'е'), ())
-                 if fc in ('P', 'T') or (fc == 'A' and cc == tcc and not fcode.startswith('PCL'))]
-        if cands:
-            seed_gid[sc] = max(cands)[1]
+        # cands = [(pop, gid) for gid, cc, pop, fc, fcode in rows.get(sc.replace('ё', 'е'), ())
+        #          if fc in ('P', 'T') or (fc == 'A' and cc == tcc and not fcode.startswith('PCL'))]
+        # if cands:
+        #     seed_gid[sc] = max(cands)[1]   # до 23.12 (2)
+        _g = _winner(rows.get(sc.replace('ё', 'е'), ()))
+        if _g is not None:
+            seed_gid[sc] = _g
     if not seed_gid:
         return set(), {}
     gids = set(seed_gid.values())
     forms: Set[str] = set()
     for k, lst in rows.items():
-        if any(r[0] in gids for r in lst):
+        # if any(r[0] in gids for r in lst):   # до 23.12 (2)
+        if _winner(lst) in gids:
             forms |= key2orig.get(k, set())
     return forms, seed_gid
 
@@ -1215,6 +1231,17 @@ def filter_geo_garbage(data: dict, seed: str, target_country: str = 'ua', brand_
         if _ent and _ent[1] == 'city' and _bg not in seed_cities:
             seed_cities.append(_bg)
             logger.info(f"[GEO_WHITE_LIST] seed_city (bigram): '{_bg}' ({_ent[0]})")
+            # ОАЭ 23.12: слово составного города сида, узнанное отдельно как место ДРУГОЙ страны, — не город сида:
+            # при «абу даби» слово «даби» давало «даб» (город в Кот-д'Ивуаре), страна CI считалась своей.
+            # Место той же страны остаётся («петербург» при «санкт петербург»). Откат: SEED_FORMS_OFF=1.
+            if _seed_forms_on():
+                _bg_parts = {seed_words[_i], seed_words[_i + 1],
+                             seed_words_normalized[_i], seed_words_normalized[_i + 1]}
+                for _u in [c for c in seed_cities if c in _bg_parts]:
+                    if (all_geo_entities.get(_u, ('', ''))[0] or '').upper() != (_ent[0] or '').upper():
+                        seed_cities.remove(_u)
+                        logger.info(f"[GEO_WHITE_LIST] seed_city '{_u}' — часть составного города '{_bg}' "
+                                    f"другой страны → не город сида")
 
     # Основной город — для логов и гейтов `if seed_city:` (= это гео-сид)
     seed_city = seed_cities[0] if seed_cities else None
