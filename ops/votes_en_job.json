@@ -1,0 +1,8 @@
+{
+ "tag": "w3",
+ "seeds": ["what is a heat pump", "rtx 3060 price", "how much does it cost to replace a boiler", "epson et 2850 driver download", "samsung galaxy s21 screen repair"],
+ "classes": ["v25", "v3", "t3"],
+ "specs": ["gpt-6.1-terra:medium"],
+ "budget_usd": 2.0,
+ "threads": 48
+}

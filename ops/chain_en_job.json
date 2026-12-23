@@ -1,14 +1,7 @@
 {
  "seeds": [
-  "import car from uk",
-  "solicitors london"
+  "iphone repair"
  ],
  "tag": "w3",
- "paid": [
-  "l25",
-  "l3"
- ],
- "tails": true,
- "budget_usd": 1.0,
- "scores": true
+ "stage": "pre"
 }
