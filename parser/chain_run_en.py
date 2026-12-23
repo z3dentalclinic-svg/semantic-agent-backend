@@ -46,6 +46,7 @@ sys.path.insert(0, ROOT)
 
 from parser import l0_run_en as R0                                                      # noqa: E402
 from parser import l2_run_en as R2                                                      # noqa: E402
+from parser.merge_en import canon                                                       # noqa: E402
 from parser.prefilter_input_en import breakage_info, load_records                       # noqa: E402
 from parser.prefilter_run_en import RUNS_ENV, run_file                                   # noqa: E402
 
