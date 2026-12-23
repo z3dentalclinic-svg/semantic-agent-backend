@@ -1,7 +1,7 @@
 {
  "seeds": [
-  "rtx 3060 price",
-  "epson et 2850 driver download"
+  "import car from uk",
+  "solicitors london"
  ],
  "tag": "w4",
  "paid": [
@@ -11,6 +11,6 @@
   "groups"
  ],
  "tails": true,
- "budget_usd": 0.5,
+ "budget_usd": 1.6,
  "scores": true
 }
