@@ -48,8 +48,10 @@ from parser.prefilter_run_en import RUNS_ENV, run_file                          
 _l15, _l2 = R2._l15, R2._l2
 _l25 = R0._load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
 _l3 = R0._load('l3_filter_en', os.path.join('filters', 'l3_filter_en.py'))
+_tails = R0._load('seed_tails_en', os.path.join('filters', 'seed_tails_en.py'))
 
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"      # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -207,6 +209,41 @@ def with_store(orig, store: PaidStore, ctx: str, budget: Budget, rate: float, pr
     return judge
 
 
+def tails_card(seed: str, slug: str, alive, forms, geo, card: dict, job: dict, base: str, budget: Budget) -> dict:
+    """Слова из сбора, разложенные сильной моделью. Пишется один раз на сид; новая — по "new_tails": true."""
+    path = os.path.join(base, 'cards', f"{slug}-tails.json")
+    if os.path.isfile(path) and not job.get('new_tails'):
+        return json.load(open(path, encoding='utf-8'))
+    from wordfreq import zipf_frequency as zf
+    fw = R0._l0.FUNCTION_WORDS
+    sf = {t for w in seed.lower().split() for t in _tails._tok(w)} | {t for v in forms.values() for f in v for t in _tails._tok(f)}
+    names = getattr(geo, 'names', None) or {}
+    is_place = lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0)
+    quals = list(card.get('qualifiers') or [])
+    terms = _tails.tail_terms(alive, sf, fw, is_place)
+    known = {t for t, _n in terms}
+    without = {}
+    for q in quals:
+        kk = [k for k in alive if _l25.missing_qualifier(k, [q])]
+        tw = _tails.tail_terms(kk, sf, fw, is_place, max_terms=120)
+        without[q] = tw
+        terms += [(t, n) for t, n in tw if t not in known]
+        known |= {t for t, _n in tw}
+    model = job.get('tails_model') or _l25.CARD_MODEL
+    effort = job.get('tails_effort') or 'low'
+    budget.check(0.12, 'слова из сбора')
+    d = _tails.make_tail_card(seed, terms, _l3.card_lines(card), quals, _l25._call_openai,
+                              _l25.CARD_PRICES_BY_MODEL.get(model, _l3.PRICES.get(model, (8.0, 40.0))), model, effort, terms_without=without)
+    budget.add(d.get('cost_usd') or 0.0, 'openai')
+    if not d.get('ok'):
+        raise SystemExit(f"слова из сбора не разложены: {d.get('error')}")
+    if os.path.isfile(path):
+        os.replace(path, path.replace('.json', time.strftime('-до-%Y%m%d-%H%M%S.json')))
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    return d
+
+
 def two(x, scale=99) -> str:
     return '..' if x is None else f"{max(0, min(99, int(round(float(x) * scale)))):02d}"
 
@@ -281,6 +318,19 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
     why15, l2rec, res0 = rec['why15'], rec['l2rec'], rec['res0']
     accepted = [k for k in keys if full[k] in 'VU']
     grey = [k for k in keys if full[k] not in 'VUS' and full[k] not in R2.TRASH_CODES]
+    if card and job.get('tails'):                            # 0.2: слова из сбора дописываются в строки справки и в замены уточнений
+        td = tails_card(seed, slug, accepted + grey, pre['forms'], geo, card, job, base, budget)
+        lines2 = _tails.extend_lines(_l3.card_lines(card), td)
+        card = dict(card, text=_l25.CARD_TITLE + '\n' + '\n'.join(lines2))
+        repl = _tails.extend_replacements(repl, td)
+        hh = lambda x: hashlib.sha256(f'tail|{seed}|{x}'.encode('utf-8')).hexdigest()[:12]
+        print(f"слова из сбора ({td.get('build')}, {td.get('model')}): показано {td.get('terms')}, другие названия {len(td.get('names') or [])}, "
+              f"вместо уточнений {({q: len(v) for q, v in (td.get('instead') or {}).items()})}, другое {len(td.get('other') or [])}, "
+              f"отброшено {len(td.get('dropped') or [])}; ${td.get('cost_usd', 0):.4f}, {td.get('sec')} с")
+        print(f"#W {slug} names " + ' '.join(hh(x) for x in td.get('names') or []))
+        for q, v in (td.get('instead') or {}).items():
+            print(f"#W {slug} instead:{q.replace(' ', '_')} " + ' '.join(hh(x) for x in v))
+        print(f"#W {slug} other " + ' '.join(hh(x) for x in td.get('other') or []))
     j_letter, j_score, l3_ans = {}, {}, {}
     paid = set(job.get('paid') or [])
     result = {'keywords': list(accepted), 'keywords_grey': list(grey), 'anchors': [], 'seed_qualifier_replacements': repl}
