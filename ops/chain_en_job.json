@@ -1,0 +1,8 @@
+{
+ "seeds": ["car hire no deposit"],
+ "tag": "n0",
+ "paid": [],
+ "keep_glue": true,
+ "budget_usd": 0.1,
+ "scores": true
+}

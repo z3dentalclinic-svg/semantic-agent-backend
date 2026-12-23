@@ -1,0 +1,386 @@
+"""
+chain_run_en.py — сквозной запуск английской цепочки по одному сиду на готовых прогонах парсеров:
+    пре-фильтр → L0 → L1.5 → L2 → L2.5 (справка о сиде, судья Luna) → L3 (сильная модель на спорных).
+
+Ничего не парсит и не трогает работающий сервис: читает файлы ключей прогонов (keywords.jsonl.gz) и пишет в свою
+закрытую папку. Задание — файл JSON (по умолчанию ops/chain_en_job.json), сиды и их прогоны — ops/chain_en_seeds.json.
+
+Что сделано ради повторных запусков:
+  • итог пре-фильтра (самая долгая часть) сохраняется на сид; следующий запуск берёт его готовым, пока не изменились
+    файл пре-фильтра, генераторы запросов или сами прогоны;
+  • векторы слов для L1.5 тоже сохраняются;
+  • справка о сиде пишется один раз и лежит в файле; чтобы получить новую, в задании ставится "new_card": true;
+  • ответы платных моделей хранятся по ключам: повторно оплачиваются только ключи, которых ещё не спрашивали при той
+    же модели, инструкции, справке и строке уточнений.
+
+Отложенные ключи: места, которые подставил Google (правило R16 пре-фильтра), в цепочку не идут и пишутся в glue.jsonl.gz.
+
+На экран — только числа, отпечатки, буквы решений, оценки и текст справки (ключи не печатаются). Строки #… идут в порядке
+сортировки ключей (все ключи после пре-фильтра вместе с отложенными), расшифровать их можно, только имея тот же список.
+"""
+import argparse
+import array
+import collections
+import gc
+import gzip
+import hashlib
+import inspect
+import json
+import os
+import pickle
+import resource
+import sys
+import time
+
+_extra = os.environ.get('EN_EXTRA_SITE')
+if _extra and _extra not in sys.path:
+    sys.path.append(_extra)
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from parser import l0_run_en as R0                                                      # noqa: E402
+from parser import l2_run_en as R2                                                      # noqa: E402
+from parser.prefilter_input_en import breakage_info, load_records                       # noqa: E402
+from parser.prefilter_run_en import RUNS_ENV, run_file                                   # noqa: E402
+
+_l15, _l2 = R2._l15, R2._l2
+_l25 = R0._load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
+_l3 = R0._load('l3_filter_en', os.path.join('filters', 'l3_filter_en.py'))
+
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
+
+# оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
+RATE_L25 = {"gpt-6-luna": 0.03}
+RATE_L3 = {"gemini-4-hydrogen": 0.40, "gpt-6.1-terra": 0.45, "gpt-6-luna": 0.05, "gpt-6.2-sol": 0.9, "gemini-4-neon": 1.2}
+
+
+def slug_of(seed: str) -> str:
+    return ''.join(ch if ch.isalnum() else '-' for ch in seed.lower())[:40]
+
+
+def sha(*parts) -> str:
+    h = hashlib.sha256()
+    for p in parts:
+        h.update(p if isinstance(p, bytes) else str(p).encode('utf-8'))
+        h.update(b'\x00')
+    return h.hexdigest()
+
+
+def file_sha(*rel) -> str:
+    return sha(*[open(os.path.join(ROOT, r), 'rb').read() for r in rel])
+
+
+def rss() -> int:
+    return round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+
+
+# ── пре-фильтр с сохранением ─────────────────────────────────────────────────────────────────────────────────────
+PRE_FILES = ('filters/pre_filter_en.py', 'parser/prefilter_input_en.py', 'parser/suffix_generator_en.py', 'parser/prefix_generator_en.py',
+             'parser/infix_generator_en.py', 'parser/missed_generator_en.py')
+
+
+def prefiltered(seed: str, runs, cache_dir: str, force: bool = False) -> dict:
+    sizes = [(name, parser, os.path.getsize(path)) for name, parser, path in runs]
+    sig = sha(seed, json.dumps(sizes), file_sha(*PRE_FILES), inspect.getsource(R0.lone_letter_share), inspect.getsource(R0.evidence_from_prefilter))[:16]
+    path = os.path.join(cache_dir, f"pre-{slug_of(seed)}-{sig}.pkl.gz")
+    if os.path.isfile(path) and not force:
+        with gzip.open(path, 'rb') as f:
+            d = pickle.load(f)
+        d['from_cache'] = True
+        return d
+    records, _info = load_records(seed, runs)
+    toks, bmap = breakage_info(seed)
+    F = R0.PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
+    R = F.run(records)
+    glue = {k: x for k, x in R.items() if x['action'] == 'место' and x.get('glue_band') != 'синтетика'}
+    ev = R0.evidence_from_prefilter(R, seed)
+    glue_ev = R0.evidence_from_prefilter({k: dict(x, action='', band=x['glue_band']) for k, x in glue.items()}, seed)   # для сверки (keep_glue)
+    for part in (ev, glue_ev):                              # что сказал Google о ключе — для разбора ошибок
+        for k in part:
+            part[k]['types'], part[k]['subtypes'] = sorted(R[k]['types']), sorted(R[k]['subtypes'])
+    qid, order, qlog = {}, [], {}
+    for k, x in records.items():                            # журнал запросов — номерами, чтобы файл был компактным
+        a = array.array('I')
+        for q, _cp in x.get('queries') or []:
+            i = qid.get(q)
+            if i is None:
+                i = qid[q] = len(order)
+                order.append(q)
+            a.append(i)
+        qlog[k] = a
+    d = {'build': R0.PREFILTER_EN_BUILD, 'ev': ev, 'forms': {k: set(v) for k, v in F.FORMS.items()}, 'records': len(records),
+         'glue': {k: {'band': x['glue_band'], 'f': x.get('f'), 'types': sorted(x['types']), 'subtypes': sorted(x['subtypes'])} for k, x in glue.items()},
+         'glue_ev': glue_ev, 'qlog': (order, qlog), 'rules': dict(F.stats.get('rules') or {})}
+    os.makedirs(cache_dir, exist_ok=True)
+    tmp = path + '.tmp'
+    with gzip.open(tmp, 'wb', compresslevel=4) as f:
+        pickle.dump(d, f, protocol=4)
+    os.replace(tmp, path)
+    d['from_cache'] = False
+    return d
+
+
+class CachedSim(_l15.MiniLMSimilarity):
+    """Близость по MiniLM с сохранением векторов: модель загружается, только если нужен вектор, которого ещё нет."""
+
+    def __init__(self, path: str):
+        super().__init__()
+        self.path, self.added = path, 0
+        if os.path.isfile(path):
+            with open(path, 'rb') as f:
+                self._vec = pickle.load(f)
+
+    def available(self) -> bool:
+        return bool(self._vec) or self._get_model() is not None
+
+    def warm(self, texts, batch: int = 64) -> int:
+        n = 0
+        if any(t not in self._vec for t in texts):
+            n = super().warm(list(texts), batch)
+            if n == 0:
+                raise SystemExit('модель векторов недоступна, а готовых векторов не хватает — останов')
+            self.added += n
+        return n
+
+    def save(self) -> None:
+        if self.added:
+            tmp = self.path + '.tmp'
+            with open(tmp, 'wb') as f:
+                pickle.dump(self._vec, f, protocol=4)
+            os.replace(tmp, self.path)
+
+
+# ── ответы платных моделей по ключам ─────────────────────────────────────────────────────────────────────────────
+class PaidStore:
+    def __init__(self, path: str):
+        self.path, self.d = path, {}
+        if os.path.isfile(path):
+            with open(path, encoding='utf-8') as f:
+                for line in f:
+                    try:
+                        o = json.loads(line)
+                        self.d[(o['ctx'], o['k'])] = o['v']
+                    except Exception:  # noqa: BLE001 — оборванная последняя строка
+                        continue
+
+    def get(self, ctx, k):
+        return self.d.get((ctx, k))
+
+    def put(self, ctx, pairs) -> None:
+        with open(self.path, 'a', encoding='utf-8') as f:
+            for k, v in pairs:
+                if v is not None:
+                    self.d[(ctx, k)] = v
+                    f.write(json.dumps({'ctx': ctx, 'k': k, 'v': v}, ensure_ascii=False) + '\n')
+
+
+class Budget:
+    def __init__(self, cap: float):
+        self.cap, self.spent, self.by = cap, 0.0, collections.Counter()
+
+    def check(self, est: float, what: str) -> None:
+        if self.spent + est > self.cap:
+            raise SystemExit(f"останов: {what} — оценка ${est:.3f}, уже ${self.spent:.3f}, потолок ${self.cap:.2f}")
+
+    def add(self, cost: float, provider: str) -> None:
+        self.spent += cost
+        self.by[provider] += cost
+
+
+def with_store(orig, store: PaidStore, ctx: str, budget: Budget, rate: float, provider: str, name: str):
+    """Обёртка judge_keys: ключи с готовым ответом берутся из файла, остальные — у модели."""
+    def judge(keys, seed, *a, **kw):
+        have = [store.get(ctx, k) for k in keys]
+        need = [k for k, v in zip(keys, have) if v is None]
+        st = {'cost_usd': 0.0, 'errors': [], 'failed_batches': 0}
+        if need:
+            budget.check(len(need) * rate / 1000.0, name)
+            got, st = orig(need, seed, *a, **kw)
+            budget.add(st.get('cost_usd') or 0.0, provider)
+            store.put(ctx, zip(need, got))
+            it = iter(got)
+            have = [next(it) if v is None else v for v in have]
+        st['asked'], st['reused'] = len(need), len(keys) - len(need)
+        return have, st
+    return judge
+
+
+def two(x, scale=99) -> str:
+    return '..' if x is None else f"{max(0, min(99, int(round(float(x) * scale)))):02d}"
+
+
+def out_lines(tag: str, slug: str, s: str, width: int = 240) -> None:
+    for i in range(0, len(s), width):
+        print(f"#{tag} {slug} {s[i:i + width]}")
+
+
+def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
+    t0 = time.time()
+    slug = slug_of(seed)
+    runs = []
+    for r in run_args:
+        parser, _, value = r.partition('=')
+        if parser not in RUNS_ENV or not value:
+            raise SystemExit(f'{r}: нужен вид ПАРСЕР=ПРОГОН')
+        runs.append((f'{parser}:{value}', parser, run_file(parser, value)))
+    cache = os.path.join(base, 'chain-cache')
+    for d in (cache, os.path.join(base, 'cards'), os.path.join(base, 'paid')):
+        os.makedirs(d, exist_ok=True)
+    pre = prefiltered(seed, runs, cache, force=bool(job.get('force_pre')))
+    gc.collect()
+    ev, glue = pre['ev'], pre['glue']
+    if job.get('keep_glue'):                                # сверка с прежними итогами: отложенные ключи возвращаются в цепочку
+        order0 = {k: i for i, k in enumerate(pre['qlog'][1])}
+        ev = {k: v for k, v in sorted({**ev, **pre['glue_ev']}.items(), key=lambda x: order0.get(x[0], 0))}
+        glue = {}
+    keys = sorted(set(ev) | set(glue))
+    t1 = time.time()
+    print(f"== {slug}: после пре-фильтра {len(keys)}, из них отложено с подставленным местом {len(glue)}; "
+          f"{'готовый' if pre['from_cache'] else 'посчитан заново'} за {t1 - t0:.0f} с; память {rss()} МБ", flush=True)
+    if job.get('stage') == 'pre':
+        print(f"#K {slug} {len(keys)} {R2.salt_of(keys)[:16]}")
+        return
+
+    # справка о сиде
+    card = None
+    cpath = os.path.join(base, 'cards', slug + '.json')
+    if os.path.isfile(cpath) and not job.get('new_card'):
+        card = json.load(open(cpath, encoding='utf-8'))
+    elif job.get('card', True):
+        budget.check(0.02, 'справка о сиде')
+        card = _l25.make_seed_card(seed)
+        budget.add(card.get('cost_usd') or 0.0, 'openai')
+        if not card.get('ok'):
+            raise SystemExit(f"справка о сиде не получена: {card.get('error')}")
+        if os.path.isfile(cpath):
+            os.replace(cpath, cpath.replace('.json', time.strftime('-до-%Y%m%d-%H%M%S.json')))
+        with open(cpath, 'w', encoding='utf-8') as f:
+            json.dump(card, f, ensure_ascii=False, indent=1)
+    if card:
+        print(f"#C {slug} {card.get('model')} уточнения={card.get('qualifiers')} | " + ' | '.join(_l3.card_lines(card)))
+    seed_quals = list((card or {}).get('qualifiers') or []) or None
+
+    # L0 → L1.5 → L2
+    quals = R0.parser_qualifiers()
+    geo, _gi = R0.make_geo(job.get('geo') or 'mixed', list(ev))
+    sim = CachedSim(os.path.join(cache, f"vec-{slug}.pkl"))
+    order, qlog = pre['qlog']
+    ql = (lambda: ((k, [order[i] for i in a]) for k, a in qlog.items())) if seed_quals else None
+    code, part, rec = R2.chain(seed, ev, pre['forms'], quals, geo, sim=sim, seed_quals=seed_quals, query_log=ql)
+    sim.save()
+    t2 = time.time()
+    repl = rec['replacements']
+    full = {k: code.get(k, 'S') for k in keys}
+    line = ''.join(full[k] for k in keys)
+    n = collections.Counter('валид' if c in 'VU' else 'мусор' if c in R2.TRASH_CODES else 'отложено' if c == 'S' else 'спорные' for c in line)
+    print(f"L0–L2 ({R0.L0_EN_BUILD}, {_l15.L15_EN_BUILD}, {_l2.L2_EN_BUILD}): {dict(n)}; {t2 - t1:.0f} с; векторов досчитано {sim.added}; "
+          f"замен уточнения {({q: len(v) for q, v in repl.items()})}; память {rss()} МБ", flush=True)
+
+    why15, l2rec, res0 = rec['why15'], rec['l2rec'], rec['res0']
+    accepted = [k for k in keys if full[k] in 'VU']
+    grey = [k for k in keys if full[k] not in 'VUS' and full[k] not in R2.TRASH_CODES]
+    j_letter, j_score, l3_ans = {}, {}, {}
+    paid = set(job.get('paid') or [])
+    result = {'keywords': list(accepted), 'keywords_grey': list(grey), 'anchors': [], 'seed_qualifier_replacements': repl}
+    store = PaidStore(os.path.join(base, 'paid', slug + '.jsonl'))
+
+    if 'l25' in paid and accepted:
+        t = time.time()
+        cfg = _l25.L2_5JudgeConfig()
+        text = card.get('text', '') if card and card.get('ok') else ''
+        ctx = 'l25:' + sha(cfg.judge_model, cfg.judge_effort, _l25.SYSTEM_PROMPT_JUDGE_RU, _l25.JUDGE_TAIL_RU, text, cfg.region, cfg.language)[:12]
+        orig = _l25.judge_keys
+        _l25.judge_keys = with_store(orig, store, ctx, budget, RATE_L25.get(cfg.judge_model, 0.05), 'openai', 'L2.5')
+        try:
+            same = {k for k, c in rec['cond'].items() if c[0] == 'same'}
+            result = _l25.apply_l2_5_filter_en(result, seed, config=cfg, card=card, parse_scores={k: ev[k]['f'] for k in accepted}, condition_same=same)
+        finally:
+            _l25.judge_keys = orig
+        for tr in result['_l2_5_trace']:
+            j_letter[tr['keyword']] = {'VALID': 'v', 'GREY': 'g', 'TRASH': 't'}[tr['label']] if tr['model_score'] is not None else 'n'
+            j_score[tr['keyword']] = tr['model_score']
+        st = result['l2_5_stats']
+        print(f"L2.5 ({_l25.L25_EN_BUILD}, {cfg.judge_model}, ctx {ctx}): валид {st['l2_5_valid']}, спорные {st['l2_5_grey']}, мусор {st['l2_5_trash']}, "
+              f"без оценки {st['l2_5_no_score']}; спрошено {st.get('asked')}, готовых {st.get('reused')}; ${st['cost_usd']:.4f}; {time.time() - t:.0f} с; {st.get('errors') or ''}", flush=True)
+
+    if 'l3' in paid and result['keywords_grey']:
+        t = time.time()
+        cfg3 = _l3.L3ConfigEN(model_spec=job.get('l3_model') or _l3.MODEL_SPEC, prompt=job.get('l3_prompt') or _l3.PROMPT)
+        if job.get('l3_threads'):
+            cfg3.threads = int(job['l3_threads'])
+        ql3 = _l3.qualifier_line((card or {}).get('qualifiers') or [], repl)
+        ctx = 'l3:' + sha(cfg3.model_spec, _l3.PROMPTS[cfg3.prompt], '\n'.join(_l3.card_lines(card)), ql3, cfg3.region, cfg3.language)[:12]
+        model = cfg3.model_spec.partition(':')[0]
+        orig3 = _l3.judge_keys
+        _l3.judge_keys = with_store(orig3, store, ctx, budget, RATE_L3.get(model, 1.0), 'gemini' if model.startswith('gemini') else 'openai', 'L3')
+        try:
+            result = _l3.apply_l3_filter_en(result, seed, config=cfg3, card=card, replacements=repl)
+        finally:
+            _l3.judge_keys = orig3
+        for tr in result['_l3_trace']:
+            l3_ans[tr['keyword']] = tr['binary']
+        st = result['l3_stats']
+        print(f"L3 ({_l3.L3_EN_BUILD}, {cfg3.model_spec}, {cfg3.prompt}, ctx {ctx}): на входе {st.get('input_grey')}, оставлено {st.get('l3_valid')}, "
+              f"удалено {st.get('l3_trash')}, без ответа {st.get('l3_error')}; спрошено {st.get('asked')}, готовых {st.get('reused')}; "
+              f"${st.get('cost_usd', 0):.4f}; {time.time() - t:.0f} с; запасная модель {st.get('fallback_batches', 0)} пачек; {st.get('errors') or ''}", flush=True)
+
+    valid, left = set(result['keywords']), set(result['keywords_grey'])
+    final = {k: ('S' if full[k] == 'S' else 'V' if k in valid else 'G' if k in left else 'T') for k in keys}
+    nf = collections.Counter(final.values())
+    print(f"ИТОГ {slug}: валид {nf['V']}, осталось спорных {nf['G']}, мусор {nf['T']}, отложено {nf['S']}; всего {len(keys)}; {time.time() - t0:.0f} с; память {rss()} МБ")
+
+    out = os.path.join(base, f"{job.get('tag') or 'chain'}-{slug}")
+    os.makedirs(out, exist_ok=True)
+    with gzip.open(os.path.join(out, 'result.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
+        for k in keys:
+            if full[k] == 'S':
+                continue
+            e = ev[k]
+            f.write(json.dumps({'keyword': k, 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[final[k]], 'code': full[k],
+                                'reason': why15.get(k) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
+                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'f': e['f'], 'band': e['band'], 'mech': e['mech'],
+                                'parsers': e['parsers'], 'types': e['types'], 'subtypes': e['subtypes']}, ensure_ascii=False) + '\n')
+    with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
+        for k in sorted(glue):
+            f.write(json.dumps({'keyword': k, **glue[k]}, ensure_ascii=False) + '\n')
+
+    if job.get('codes', True):
+        print(f"#K {slug} {len(keys)} {R2.salt_of(keys)[:16]}")
+        out_lines('L', slug, line)
+        if j_letter:
+            out_lines('J', slug, ''.join(j_letter.get(k, '.') for k in keys))
+            out_lines('P', slug, ''.join(two(j_score.get(k), 0.99) for k in keys))
+        if l3_ans:
+            out_lines('3', slug, ''.join('.' if k not in l3_ans else '?' if l3_ans[k] is None else str(l3_ans[k]) for k in keys))
+        if job.get('scores'):
+            out_lines('f', slug, ''.join(two(ev[k]['f'] if k in ev else None) for k in keys))
+            out_lines('M', slug, ''.join('.' if k not in ev else {'A2': 'a'}.get(ev[k]['mech'], ev[k]['mech'] or '?') for k in keys))
+            out_lines('N', slug, ''.join('.' if k not in ev else str(min(9, ev[k]['parsers'])) for k in keys))
+        for q, v in repl.items():                            # подтверждённые замены уточнения — отпечатками
+            print(f"#R {slug} {q.replace(' ', '_')} " + ' '.join(hashlib.sha256(f'l15n|{seed}|{q}|{x}'.encode('utf-8')).hexdigest()[:12] for x in v))
+    sys.stdout.flush()
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description='Сквозной запуск английской цепочки на готовых прогонах парсеров')
+    ap.add_argument('--job', default=os.path.join('ops', 'chain_en_job.json'))
+    ap.add_argument('--seeds-file', default=os.path.join('ops', 'chain_en_seeds.json'))
+    ap.add_argument('--out-base', required=True)
+    a = ap.parse_args(argv)
+    path = lambda p: p if os.path.isabs(p) else os.path.join(ROOT, p)
+    job = json.load(open(path(a.job), encoding='utf-8'))
+    table = json.load(open(path(a.seeds_file), encoding='utf-8'))['seeds']
+    budget = Budget(float(job.get('budget_usd') or 0.0))
+    print(f"{CHAIN_RUN_EN_BUILD}: сидов {len(job['seeds'])}, платные слои {job.get('paid') or 'нет'}, потолок ${budget.cap:.2f}, итог в {job.get('tag')}-…")
+    try:
+        for seed in job['seeds']:
+            run_seed(seed, table[seed], job, a.out_base, budget)
+            gc.collect()
+    finally:
+        print(f"РАСХОД: ${budget.spent:.4f} " + ' '.join(f"{k} ${v:.4f}" for k, v in budget.by.items()))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

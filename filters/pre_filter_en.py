@@ -22,7 +22,7 @@ pre_filter_en.py — английский пре-фильтр: правила R1
                   parser/prefilter_input_en.py; он же даёт breakage_map: слово поломки → слова сида за ним.
 
 ВЫХОД (в тех же записях)
-  "action"  '' (в работе) | 'брак' | 'дубль'      "rule"  R1 … R13      "twin"  двойник для дубля
+  "action"  '' (в работе) | 'брак' | 'дубль' | 'место' (0.4: отложен, R16)      "rule"  R1 … R16      "twin"  двойник для дубля
   "mech"    класс механизма Google A / A2 / B / C / D / E / F
   "f"       оценка 0…1      "band"  'живой' | 'спорный' | 'синтетика'
 
@@ -41,7 +41,8 @@ from wordfreq import zipf_frequency as zf
 
 # PREFILTER_EN_BUILD = "pre_en_0.1"   # ← до 14.12.2026 19:18: без свёртки «ключ + наша буква» и без пометки
 # PREFILTER_EN_BUILD = "pre_en_0.2"   # ← до 14.12.2026 19:56: без правил R14 и R15 (эхо слов сида)
-PREFILTER_EN_BUILD = "pre_en_0.3"
+# PREFILTER_EN_BUILD = "pre_en_0.3"   # ← до 23.12.2026: без правила R16 (место подставил Google)
+PREFILTER_EN_BUILD = "pre_en_0.4"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -88,6 +89,14 @@ PREFILTER_EN_CHANGES = """
     Русские правила «сид целиком два раза» и «слово из спецсимволов» не перенесены: на 12 сидах первое резало
     настоящее название («iphone repair 4 less visalia formerly the iphone repair guy visalia»), второе — знаки
     & и $ в настоящих названиях («mills & reeve solicitors london», «$50 iphone repair»).
+10. (pre_en_0.4, решение Andrew 23.12.2026 00:23: «они искажают информацию… отделить от сырья и отставить в сторону,
+    чтобы не жечь на них деньги при прогоне через платные фильтра») Правило R16 — место подставил Google.
+    Подсказка с подтипом 402 собрана так: Google взял наш запрос и сам дописал к нему город, в котором стоит
+    компьютер, откуда ушёл запрос («mobile tractor tyre fitting hauptwache», «car hire no deposit verona nj»).
+    Проверка на пяти сидах: пометка стоит у 350 из 350 ключей с городами наших прокси и ни у одного из 290 британских
+    «near rhyl». Такие ключи получают действие «место», в работу не идут и складываются отдельно. Если та же
+    подсказка пришла и как настоящий запрос людей (тип QUERY: «mobile tyre fitting cambridge»), ключ остаётся.
+    Правило стоит последним, после расчёта оценок: у остальных ключей ничего не меняется.
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -102,6 +111,8 @@ _LETTER = re.compile(r'^[^a-z0-9]*([a-z])[^a-z0-9]*$')          # одна бу�
 _OTHER_LANGS = ['de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'sv', 'da', 'nb', 'tr', 'fi', 'cs', 'ro', 'hu', 'id', 'ms',
                 'vi', 'fil', 'ca', 'sh', 'sk', 'sl', 'lt', 'lv']
 GOOD_SUBTYPES = {7, 8, 13, 30, 512}
+PLACE_GLUE_SUBTYPE = 402            # pre_en_0.4: к нашему запросу Google дописал место, откуда запрос пришёл
+PLACE_GLUE_ACTION = 'место'
 
 
 # слова нашего запроса: звёздочка — отдельное слово; знаки-разделители делят слово, апостроф — нет
@@ -1469,6 +1480,11 @@ class PreFilterEN:
                 break
         return f, head, {'core': len(corekeys), 'rescued': {a: len(b) for a, b in rescued.items()}}
 
+    @staticmethod
+    def place_glued(x: dict) -> bool:
+        """pre_en_0.4, R16: место в ключ дописал сам Google (подтип 402), настоящим запросом ключ не приходил."""
+        return PLACE_GLUE_SUBTYPE in x['subtypes'] and 'QUERY' not in x['types']
+
     def band(self, v: float) -> str:
         return 'живой' if v >= self.LIVE_T else ('синтетика' if v < self.SYN_T else 'спорный')
 
@@ -1494,6 +1510,15 @@ class PreFilterEN:
                 mech[x['mech']] += 1
             else:
                 x['band'] = ''
+        if self.mode != 'baseline':                              # pre_en_0.4: R16 — место подставил Google (п. 10)
+            n_glue = 0
+            for k, x in R.items():
+                if x['action'] == '' and self.place_glued(x):
+                    bands[x['band']] -= 1
+                    mech[x['mech']] -= 1
+                    x['action'], x['rule'], x['glue_band'], x['band'] = PLACE_GLUE_ACTION, 'R16', x['band'], ''
+                    n_glue += 1
+            self.stats.setdefault('rules', {})['R16 место подставил Google'] = n_glue
         self.stats.update({'build': PREFILTER_EN_BUILD, 'mode': self.mode, 'seed': self.seed, 'keys': len(R),
                            'bands': dict(bands), 'mech_in_work': dict(mech), 'f': info})
         return R

@@ -1,0 +1,18 @@
+{
+ "note": "Сиды английской цепочки и их готовые прогоны парсеров (без повторного парсинга). Для parser/chain_run_en.py.",
+ "seeds": {
+  "rtx 3060 price": ["infix=20261208-233542-rtx-3060-price"],
+  "is it worth getting solar panels": ["suffix=20261206-192120-is-it-worth-getting-solar-panels", "prefix=20261207-025721-is-it-worth-getting-solar-panels", "infix=20261209-040846-is-it-worth-getting-solar-panels"],
+  "how much does it cost to replace a boiler": ["suffix=20261206-180443-how-much-does-it-cost-to-replace-a-boile", "prefix=20261207-015716-how-much-does-it-cost-to-replace-a-boile", "infix=20261209-012629-how-much-does-it-cost-to-replace-a-boile"],
+  "can you take ibuprofen": ["missed=20261209-115413-can-you-take-ibuprofen"],
+  "import car from uk": ["suffix=20261206-183549-import-car-from-uk", "prefix=20261207-022720-import-car-from-uk", "infix=20261209-025745-import-car-from-uk"],
+  "what is a heat pump": ["suffix=20261206-185848-what-is-a-heat-pump", "prefix=20261207-024222-what-is-a-heat-pump", "infix=20261209-032935-what-is-a-heat-pump"],
+  "epson et 2850 driver download": ["prefix=20261207-003837-epson-et-2850-driver-download", "infix=20261208-235701-epson-et-2850-driver-download", "missed=20261209-141004-epson-et-2850-driver-download"],
+  "samsung galaxy s21 screen repair": ["prefix=20261207-005402-samsung-galaxy-s21-screen-repair", "infix=20261209-000856-samsung-galaxy-s21-screen-repair", "missed=20261209-152603-samsung-galaxy-s21-screen-repair"],
+  "car hire no deposit": ["suffix=20261206-164042-car-hire-no-deposit", "prefix=20261207-010942-car-hire-no-deposit", "infix=20261209-002055-car-hire-no-deposit", "missed=20261209-171817-car-hire-no-deposit"],
+  "best women's running shoes": ["suffix=20261206-173341-best-women-s-running-shoes", "prefix=20261207-014114-best-women-s-running-shoes", "infix=20261209-005426-best-women-s-running-shoes", "missed=20261209-192030-best-women-s-running-shoes"],
+  "solicitors london": ["suffix=20261206-171026-solicitors-london", "prefix=20261207-012531-solicitors-london", "infix=20261209-004300-solicitors-london", "missed=20261209-183323-solicitors-london"],
+  "mobile tyre fitting near me": ["suffix=20261206-180908-mobile-tyre-fitting-near-me", "prefix=20261207-021222-mobile-tyre-fitting-near-me", "infix=20261209-022539-mobile-tyre-fitting-near-me", "missed=20261209-225653-mobile-tyre-fitting-near-me"],
+  "iphone repair": ["suffix=20261206-002709-iphone-repair", "prefix=20261206-223405-iphone-repair", "infix=20261208-205934-iphone-repair", "infix=20261208-220403-iphone-repair", "missed=20261209-073307-iphone-repair"]
+ }
+}

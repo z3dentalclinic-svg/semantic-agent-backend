@@ -87,8 +87,40 @@ CASES = [
 ]
 
 
+# pre_en_0.4: правило R16 (место подставил Google) работает в run(), после расчёта оценок: ключ, типы, подтипы, ожидание
+GLUE_CASES = [
+    ('mobile tractor tyre fitting hauptwache', (), (402,), 'место R16', 'город прокси дописал Google'),
+    ('mobile 202 tyre fitting near me zeil', ('TAIL',), (402,), 'место R16', 'город прокси дописал Google, тип TAIL'),
+    ('mobile tyre fitting ohio', (), (160, 402), 'место R16', '160 рядом с 402 настоящим запросом ключ не делает'),
+    ('mobile tyre fitting cambridge', ('QUERY',), (402, 512, 650), '', 'пришёл и как настоящий запрос'),
+    ('mobile tyre fitting near rhyl', (), (751,), '', 'британское место без подтипа 402'),
+    ('mobile tyre fitting near me mullingar', (), (671,), '', 'подтип 671 — не наше правило'),
+]
+
+
+def glue_check(verbose: bool = False):
+    seed = 'mobile tyre fitting near me'
+    toks, bmap = breakage_info(seed)
+    bad = 0
+    out = {}
+    for mode in ('v1', 'baseline'):
+        F = PreFilterEN(seed, toks, mode=mode, breakage_map=bmap)
+        R = {k: rec([('mobile tyre fitting ' + k.split()[-1][:2], 22)], types=t, subtypes=s) for k, t, s, _e, _n in GLUE_CASES}
+        R[seed] = rec([(seed + ' a', len(seed) + 2)], parsers=('suffix', 'prefix'))
+        out[mode] = F.run(R)
+    for k, _t, _s, exp, note in GLUE_CASES:
+        x = out['v1'][k]
+        got = (x['action'] + ' ' + x['rule']).strip()
+        ok = got == exp and out['baseline'][k]['action'] != 'место' and (exp == '') == (x['band'] != '')
+        bad += not ok
+        if verbose or not ok:
+            print(f"{'ok ' if ok else 'НЕТ'} [место] «{k}» → {got or 'в работе'} (ожидалось: {exp or 'в работе'}; {note})")
+    return bad, len(GLUE_CASES)
+
+
 def main(verbose: bool = False) -> int:
-    bad = total = 0
+    # bad = total = 0                                      (до pre_en_0.4)
+    bad, total = glue_check(verbose)
     for seed, cases in CASES:
         toks, bmap = breakage_info(seed)
         F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
