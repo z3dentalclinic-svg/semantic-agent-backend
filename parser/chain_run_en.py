@@ -13,7 +13,8 @@ chain_run_en.py — сквозной запуск английской цепо�
   • ответы платных моделей хранятся по ключам: повторно оплачиваются только ключи, которых ещё не спрашивали при той
     же модели, инструкции, справке и строке уточнений.
 
-Отложенные ключи: места, которые подставил Google (правило R16 пре-фильтра), в цепочку не идут и пишутся в glue.jsonl.gz.
+Отложенные ключи: места и хвосты, которые подставил Google (правила R16 и R17 пре-фильтра), в цепочку не идут и пишутся
+в glue.jsonl.gz.
 
 На экран — только числа, отпечатки, буквы решений, оценки и текст справки (ключи не печатаются). Строки #… идут в порядке
 сортировки ключей (все ключи после пре-фильтра вместе с отложенными), расшифровать их можно, только имея тот же список.
@@ -93,7 +94,7 @@ def prefiltered(seed: str, runs, cache_dir: str, force: bool = False) -> dict:
     toks, bmap = breakage_info(seed)
     F = R0.PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
     R = F.run(records)
-    glue = {k: x for k, x in R.items() if x['action'] == 'место' and x.get('glue_band') != 'синтетика'}
+    glue = {k: x for k, x in R.items() if x['action'] in R0._pf.GLUE_ACTIONS and x.get('glue_band') != 'синтетика'}
     ev = R0.evidence_from_prefilter(R, seed)
     glue_ev = R0.evidence_from_prefilter({k: dict(x, action='', band=x['glue_band']) for k, x in glue.items()}, seed)   # для сверки (keep_glue)
     for part in (ev, glue_ev):                              # что сказал Google о ключе — для разбора ошибок
@@ -110,7 +111,7 @@ def prefiltered(seed: str, runs, cache_dir: str, force: bool = False) -> dict:
             a.append(i)
         qlog[k] = a
     d = {'build': R0.PREFILTER_EN_BUILD, 'ev': ev, 'forms': {k: set(v) for k, v in F.FORMS.items()}, 'records': len(records),
-         'glue': {k: {'band': x['glue_band'], 'f': x.get('f'), 'types': sorted(x['types']), 'subtypes': sorted(x['subtypes'])} for k, x in glue.items()},
+         'glue': {k: {'why': x['action'], 'rule': x['rule'], 'band': x['glue_band'], 'f': x.get('f'), 'types': sorted(x['types']), 'subtypes': sorted(x['subtypes'])} for k, x in glue.items()},
          'glue_ev': glue_ev, 'qlog': (order, qlog), 'rules': dict(F.stats.get('rules') or {})}
     os.makedirs(cache_dir, exist_ok=True)
     tmp = path + '.tmp'
@@ -236,7 +237,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         glue = {}
     keys = sorted(set(ev) | set(glue))
     t1 = time.time()
-    print(f"== {slug}: после пре-фильтра {len(keys)}, из них отложено с подставленным местом {len(glue)}; "
+    print(f"== {slug}: после пре-фильтра {len(keys)}, из них отложено с подставленным местом {sum(1 for g in glue.values() if g.get('rule') == 'R16')}, с подставленным хвостом {sum(1 for g in glue.values() if g.get('rule') == 'R17')}; "
           f"{'готовый' if pre['from_cache'] else 'посчитан заново'} за {t1 - t0:.0f} с; память {rss()} МБ", flush=True)
     if job.get('stage') == 'pre':
         print(f"#K {slug} {len(keys)} {R2.salt_of(keys)[:16]}")

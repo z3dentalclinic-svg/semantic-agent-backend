@@ -22,7 +22,7 @@ pre_filter_en.py — английский пре-фильтр: правила R1
                   parser/prefilter_input_en.py; он же даёт breakage_map: слово поломки → слова сида за ним.
 
 ВЫХОД (в тех же записях)
-  "action"  '' (в работе) | 'брак' | 'дубль' | 'место' (0.4: отложен, R16)      "rule"  R1 … R16      "twin"  двойник для дубля
+  "action"  '' (в работе) | 'брак' | 'дубль' | 'место' / 'хвост' (0.4–0.5: отложен, R16, R17)      "rule"  R1 … R17      "twin"  двойник для дубля
   "mech"    класс механизма Google A / A2 / B / C / D / E / F
   "f"       оценка 0…1      "band"  'живой' | 'спорный' | 'синтетика'
 
@@ -42,7 +42,8 @@ from wordfreq import zipf_frequency as zf
 # PREFILTER_EN_BUILD = "pre_en_0.1"   # ← до 14.12.2026 19:18: без свёртки «ключ + наша буква» и без пометки
 # PREFILTER_EN_BUILD = "pre_en_0.2"   # ← до 14.12.2026 19:56: без правил R14 и R15 (эхо слов сида)
 # PREFILTER_EN_BUILD = "pre_en_0.3"   # ← до 23.12.2026: без правила R16 (место подставил Google)
-PREFILTER_EN_BUILD = "pre_en_0.4"
+# PREFILTER_EN_BUILD = "pre_en_0.4"   # ← 23.12.2026, 00:50: без правила R17 (хвост подставил Google)
+PREFILTER_EN_BUILD = "pre_en_0.5"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -97,6 +98,13 @@ PREFILTER_EN_CHANGES = """
     «near rhyl». Такие ключи получают действие «место», в работу не идут и складываются отдельно. Если та же
     подсказка пришла и как настоящий запрос людей (тип QUERY: «mobile tyre fitting cambridge»), ключ остаётся.
     Правило стоит последним, после расчёта оценок: у остальных ключей ничего не меняется.
+11. (pre_en_0.5, 23.12.2026) Правило R17 — хвост подставил Google (подтип 671). Тот же ход, что в R16, только вместо
+    города прокси Google дописывает к нашему тексту хвост популярного в Ирландии запроса на те же первые буквы:
+    «mobile tyre fitting near me» + jack / units / fitter cork / ad (хвосты запросов «mobile tyre jack», «mobile tyre units»),
+    «solicitors london» + yvonne bambury / kildare street / instead of dublin, «car hire no deposit» + sit finance dublin.
+    Людям такие запросы не принадлежат, часть из них приклеена к нашим сломанным вариантам сида («mobile yre fitting
+    near me tyres bray»). Проверка: на шести сидах просмотрены все 294 таких ключа — настоящих запросов среди них нет.
+    Действие — «хвост», ключ откладывается так же, как в R16, и только если не пришёл как настоящий запрос (тип QUERY).
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -113,6 +121,9 @@ _OTHER_LANGS = ['de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'sv', 'da', 'nb', 'tr'
 GOOD_SUBTYPES = {7, 8, 13, 30, 512}
 PLACE_GLUE_SUBTYPE = 402            # pre_en_0.4: к нашему запросу Google дописал место, откуда запрос пришёл
 PLACE_GLUE_ACTION = 'место'
+TAIL_GLUE_SUBTYPE = 671             # pre_en_0.5: к нашему запросу Google дописал хвост популярного рядом запроса
+TAIL_GLUE_ACTION = 'хвост'
+GLUE_ACTIONS = (PLACE_GLUE_ACTION, TAIL_GLUE_ACTION)      # отложенные ключи: в работу не идут, складываются отдельно
 
 
 # слова нашего запроса: звёздочка — отдельное слово; знаки-разделители делят слово, апостроф — нет
@@ -1485,6 +1496,11 @@ class PreFilterEN:
         """pre_en_0.4, R16: место в ключ дописал сам Google (подтип 402), настоящим запросом ключ не приходил."""
         return PLACE_GLUE_SUBTYPE in x['subtypes'] and 'QUERY' not in x['types']
 
+    @staticmethod
+    def tail_glued(x: dict) -> bool:
+        """pre_en_0.5, R17: хвост ключа дописал сам Google (подтип 671), настоящим запросом ключ не приходил."""
+        return TAIL_GLUE_SUBTYPE in x['subtypes'] and 'QUERY' not in x['types']
+
     def band(self, v: float) -> str:
         return 'живой' if v >= self.LIVE_T else ('синтетика' if v < self.SYN_T else 'спорный')
 
@@ -1511,14 +1527,20 @@ class PreFilterEN:
             else:
                 x['band'] = ''
         if self.mode != 'baseline':                              # pre_en_0.4: R16 — место подставил Google (п. 10)
-            n_glue = 0
+            # n_glue = 0                                         (до pre_en_0.5: только место)
+            n_glue = {'R16': 0, 'R17': 0}
             for k, x in R.items():
-                if x['action'] == '' and self.place_glued(x):
+                if x['action'] != '':
+                    continue
+                # if x['action'] == '' and self.place_glued(x):  (до pre_en_0.5)
+                act = (PLACE_GLUE_ACTION, 'R16') if self.place_glued(x) else ((TAIL_GLUE_ACTION, 'R17') if self.tail_glued(x) else None)
+                if act:
                     bands[x['band']] -= 1
                     mech[x['mech']] -= 1
-                    x['action'], x['rule'], x['glue_band'], x['band'] = PLACE_GLUE_ACTION, 'R16', x['band'], ''
-                    n_glue += 1
-            self.stats.setdefault('rules', {})['R16 место подставил Google'] = n_glue
+                    x['action'], x['rule'], x['glue_band'], x['band'] = act[0], act[1], x['band'], ''
+                    n_glue[act[1]] += 1
+            self.stats.setdefault('rules', {})['R16 место подставил Google'] = n_glue['R16']
+            self.stats['rules']['R17 хвост подставил Google'] = n_glue['R17']
         self.stats.update({'build': PREFILTER_EN_BUILD, 'mode': self.mode, 'seed': self.seed, 'keys': len(R),
                            'bands': dict(bands), 'mech_in_work': dict(mech), 'f': info})
         return R

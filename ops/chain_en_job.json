@@ -1,7 +1,7 @@
 {
- "seeds": ["what is a heat pump", "import car from uk"],
+ "seeds": ["is it worth getting solar panels", "rtx 3060 price"],
  "tag": "n1",
  "paid": ["l25", "l3"],
- "budget_usd": 1.6,
+ "budget_usd": 1.0,
  "scores": true
 }

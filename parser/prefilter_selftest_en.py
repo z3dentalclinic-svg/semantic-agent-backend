@@ -94,7 +94,10 @@ GLUE_CASES = [
     ('mobile tyre fitting ohio', (), (160, 402), 'место R16', '160 рядом с 402 настоящим запросом ключ не делает'),
     ('mobile tyre fitting cambridge', ('QUERY',), (402, 512, 650), '', 'пришёл и как настоящий запрос'),
     ('mobile tyre fitting near rhyl', (), (751,), '', 'британское место без подтипа 402'),
-    ('mobile tyre fitting near me mullingar', (), (671,), '', 'подтип 671 — не наше правило'),
+    # ('mobile tyre fitting near me mullingar', (), (671,), '', 'подтип 671 — не наше правило'),        (до pre_en_0.5)
+    ('mobile tyre fitting near me mullingar', (), (671,), 'хвост R17', 'хвост дописал Google (подтип 671)'),
+    ('mobile yre fitting near me tyres bray', ('TAIL',), (160, 671), 'хвост R17', 'хвост дописан к нашему сломанному сиду'),
+    ('mobile tyre fitting in ireland', ('QUERY',), (7, 8, 13, 22, 30, 671, 751), '', '671, но пришёл и как настоящий запрос'),
 ]
 
 
@@ -111,7 +114,7 @@ def glue_check(verbose: bool = False):
     for k, _t, _s, exp, note in GLUE_CASES:
         x = out['v1'][k]
         got = (x['action'] + ' ' + x['rule']).strip()
-        ok = got == exp and out['baseline'][k]['action'] != 'место' and (exp == '') == (x['band'] != '')
+        ok = got == exp and out['baseline'][k]['action'] not in ('место', 'хвост') and (exp == '') == (x['band'] != '')
         bad += not ok
         if verbose or not ok:
             print(f"{'ok ' if ok else 'НЕТ'} [место] «{k}» → {got or 'в работе'} (ожидалось: {exp or 'в работе'}; {note})")
