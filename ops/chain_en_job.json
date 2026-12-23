@@ -1,5 +1,6 @@
 {
- "tag": "w9",
+ "tag": "g10",
+ "extra": "planner",
  "paid": [
   "l25",
   "l3"
@@ -8,11 +9,11 @@
  "rescue": true,
  "new_rescue": false,
  "twins": false,
- "l3_again": 2,
- "budget_usd": 0.4,
- "scores": true,
- "export": true,
+ "codes": false,
+ "budget_usd": 0.9,
+ "export": false,
  "seeds": [
-  "iphone repair"
+  "what is a heat pump",
+  "best women's running shoes"
  ]
 }
