@@ -121,9 +121,51 @@ def glue_check(verbose: bool = False):
     return bad, len(GLUE_CASES)
 
 
+# pre_en_0.6: правило R18 (осколок слова сида) работает в run(), по всей выдаче сразу: сид → [(ключ, наши запросы, ожидание, пояснение)]
+SHARD_CASES = [
+    ('can you take ibuprofen', [
+        ('can you take i ibuprofen with sudafed', [('can you take i buprofen', None), ('can you take ibuprofen : i', None)], 'брак R18', 'Google починил слово, оторванную букву оставил'),
+        ('can you take i ibuprofen and tylenol', [('can you take i buprofen', None), ('i * can you take ibuprofen', None)], 'брак R18', 'то же'),
+        ('how often can you take i ibuprofen', [('i * can you take ibuprofen', None)], 'брак R18', 'пара доказана соседями, буква наша'),
+        ('c you take ibuprofen on empty stomach', [('c can you take ibuprofen', None), ('c - you take ibuprofen', None)], 'брак R18', 'от слова can осталась буква на его месте'),
+        ('can u take ibuprofen on empty stomach', [('can you take ibuprofen o', None), ('can you take ibuprofen e', None)], '', 'букву поставил Google'),
+        ('can you take ibuprofen on empty stomach', [('can you take ibuprofen o', None), ('can you take i buprofen', None)], '', 'обычный ключ'),
+    ]),
+    ('import car from uk', [
+        ('can i import cars from china to uk', [('i * import car from uk', None)], '', 'пару «i import» Google пишет и сам'),
+        ('can i import car from uk to india', [('import car from uk i', None), ('import car from uk india', None)], '', 'подтверждён запросом без этой буквы'),
+    ]),
+    ("best women's running shoes", [
+        ("big w women's running shoes", [("w * best women's running shoes", None)], '', 'разломанного слова в запросах нет — это название'),
+    ]),
+    ('solicitors london', [
+        ('m and s solicitors london', [('m * solicitors london', None), ('s * solicitors london', None)], '', 'букву ставит и Google'),
+        ('l and s solicitors', [('s * solicitors london', None)], '', 'разломанного слова в запросах нет'),
+    ]),
+]
+
+
+def shard_check(verbose: bool = False):
+    bad = total = 0
+    for seed, cases in SHARD_CASES:
+        toks, bmap = breakage_info(seed)
+        F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
+        R = {k: rec(q, types=('QUERY',), subtypes=(512,)) for k, q, _e, _n in cases}
+        R.setdefault(seed, rec([(seed + ' a', len(seed) + 2)], parsers=('suffix', 'prefix')))
+        F.run(R)
+        for k, _q, exp, note in cases:
+            got = (R[k]['action'] + ' ' + R[k]['rule']).strip()
+            total += 1
+            bad += got != exp
+            if verbose or got != exp:
+                print(f"{'ok ' if got == exp else 'НЕТ'} [осколок] «{k}» → {got or 'в работе'} (ожидалось: {exp or 'в работе'}; {note})")
+    return bad, total
+
+
 def main(verbose: bool = False) -> int:
     # bad = total = 0                                      (до pre_en_0.4)
-    bad, total = glue_check(verbose)
+    # bad, total = glue_check(verbose)                     (до pre_en_0.6)
+    bad, total = (x + y for x, y in zip(glue_check(verbose), shard_check(verbose)))
     for seed, cases in CASES:
         toks, bmap = breakage_info(seed)
         F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)

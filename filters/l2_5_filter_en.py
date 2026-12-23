@@ -56,6 +56,10 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
     • «Нет» судьи больше не отправляет ключ в мусор сразу (TRASH_MAX_SCORE = 0): вместе с мусором v2 понижает и часть
       годных («8kw air to water heat pump», «aeg heat pump»), поэтому последнее слово — за L3.
     Откат: JUDGE_PROMPT = "v1", TRASH_MAX_SCORE = 0.70.
+Версия l25_en_0.9 (23.12.2026, 03:10) — вопрос «how much …» считается уточнением о цене (price, cost), как в L0 0.6.
+    Было: «how much is rtx 3060» при сиде «rtx 3060 price» судья оценивал в 99, но код не видел слова price и отправлял
+    ключ в спорные; там часть таких ключей терялась («how much is rtx 3060», «how much rtx 3060» — в мусоре).
+    Откат: PRICE_QUESTION = "".
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -98,7 +102,8 @@ logger = logging.getLogger(__name__)
 # L25_EN_BUILD = "l25_en_0.5"    # уточнения сида проверяет код: сильная модель называет слова-уточнения, ключ без них — в спорные
 # L25_EN_BUILD = "l25_en_0.6"    # справку о сиде пишет GPT-6.3 Astra (Andrew, 22.12.2026, по итогам сверки авторов)
 # L25_EN_BUILD = "l25_en_0.7"    # ключ с тем же условием другими словами (пометка L1.5) не штрафуется за отсутствие слова-уточнения
-L25_EN_BUILD = "l25_en_0.8"      # инструкция судьи v2 (сверка со строкой «Другое»); «нет» судьи — всегда в спорные, мусор решает L3
+# L25_EN_BUILD = "l25_en_0.8"    # инструкция судьи v2 (сверка со строкой «Другое»); «нет» судьи — всегда в спорные, мусор решает L3
+L25_EN_BUILD = "l25_en_0.9"      # «how much …» — это уточнение о цене (как в L0 0.6)
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -609,6 +614,17 @@ def _parse_qualifiers(line: Optional[str], seed: str) -> Tuple[List[str], List[s
     return ok, dropped
 
 
+# 0.9: вопрос о цене. Оборот языка, а не слово ниши; список уточнений о цене тот же, что в L0 (PRICE_QUALIFIERS).
+PRICE_QUALIFIERS = frozenset({'price', 'prices', 'pricing', 'cost', 'costs'})
+PRICE_QUESTION = 'how much'
+
+
+def price_question(qualifier: str) -> bool:
+    """Уточнение сида — про цену: его заменяет вопрос «how much …»."""
+    t = _tokens(qualifier)
+    return bool(PRICE_QUESTION and t) and all(w in PRICE_QUALIFIERS for w in t)
+
+
 def missing_qualifier(keyword: str, qualifiers: List[str]) -> Optional[str]:
     """Первое уточнение сида, которого нет в ключе (None — все на месте). Сравнение по основам слов.
 
@@ -618,7 +634,10 @@ def missing_qualifier(keyword: str, qualifiers: List[str]) -> Optional[str]:
     if not qualifiers:
         return None
     have = {_stem(t) for t in _tokens(keyword)}
+    how_much = bool(PRICE_QUESTION) and f' {PRICE_QUESTION} ' in f" {' '.join(_tokens(keyword))} "     # 0.9
     for q in qualifiers:
+        if how_much and price_question(q):
+            continue
         toks = _tokens(q)
         need = [t for t in toks if len(t) >= 4] or toks
         if not all(_stem(t) in have for t in need):

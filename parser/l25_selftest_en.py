@@ -283,6 +283,11 @@ def main() -> int:
           and L.missing_qualifier('best running shoes', ['women s']) == 'women s')
     check('короткое уточнение проверяется целиком', L.missing_qualifier('new cars dublin', ['new']) is None
           and L.missing_qualifier('cars dublin', ['new']) == 'new')
+    # 0.9: «how much …» — уточнение о цене
+    check('«how much» заменяет price и cost', L.missing_qualifier('how much is rtx 3060', ['price']) is None
+          and L.missing_qualifier('how much to replace a boiler', ['cost']) is None and L.missing_qualifier('rtx 3060 how much', ['price']) is None)
+    check('«how much» не заменяет другое уточнение и не читается по частям', L.missing_qualifier('how much is car hire', ['no deposit']) == 'no deposit'
+          and L.missing_qualifier('how to get much from rtx 3060', ['price']) == 'price' and L.missing_qualifier('is rtx 3060 worth it', ['price']) == 'price')
     check('разбор строки уточнений', L._parse_qualifiers('Уточнения: no deposit, cheap, «car»', 'car hire no deposit') == (['no deposit', 'car'], ['cheap']))
     check('«нет» — пустой список', L._parse_qualifiers('Уточнения: нет.', 'iphone repair') == ([], [])
           and L._parse_qualifiers(None, 'iphone repair') == ([], []) and L._parse_qualifiers('Уточнения:', 'x') == ([], []))

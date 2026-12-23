@@ -51,7 +51,8 @@ _l3 = R0._load('l3_filter_en', os.path.join('filters', 'l3_filter_en.py'))
 _tails = R0._load('seed_tails_en', os.path.join('filters', 'seed_tails_en.py'))
 
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"      # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"    # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.3"      # «how much» в замены уточнения о цене (L3); справка и уточнения итога — в meta.json
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -367,6 +368,9 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             print(f"#W {slug} instead:{q.replace(' ', '_')} " + ' '.join(hh(x) for x in v))
         if td.get('other'):
             print(f"#W {slug} other " + ' '.join(hh(x) for x in td.get('other') or []))
+    for q in (card or {}).get('qualifiers') or []:            # 0.3: вопрос «how much …» — то же, что price / cost (L0 0.6, L2.5 0.9)
+        if _l25.price_question(q) and _l25.PRICE_QUESTION not in repl.get(q, []):
+            repl = {**repl, q: [_l25.PRICE_QUESTION] + list(repl.get(q, []))}
     j_letter, j_score, l3_ans = {}, {}, {}
     paid = set(job.get('paid') or [])
     result = {'keywords': list(accepted), 'keywords_grey': list(grey), 'anchors': [], 'seed_qualifier_replacements': repl}
@@ -431,6 +435,11 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
     with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
         for k in sorted(glue):
             f.write(json.dumps({'keyword': k, **glue[k]}, ensure_ascii=False) + '\n')
+
+    with open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8') as f:      # 0.3: с чем шли к моделям — для проверки вторым мнением
+        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, CHAIN_RUN_EN_BUILD],
+                   'card_lines': _l3.card_lines(card), 'qualifiers': list((card or {}).get('qualifiers') or []), 'replacements': repl,
+                   'job': job}, f, ensure_ascii=False, indent=1)
 
     if job.get('codes', True):
         print(f"#K {slug} {len(keys)} {R2.salt_of(keys)[:16]}")

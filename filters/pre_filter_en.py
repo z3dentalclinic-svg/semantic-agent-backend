@@ -22,7 +22,7 @@ pre_filter_en.py — английский пре-фильтр: правила R1
                   parser/prefilter_input_en.py; он же даёт breakage_map: слово поломки → слова сида за ним.
 
 ВЫХОД (в тех же записях)
-  "action"  '' (в работе) | 'брак' | 'дубль' | 'место' / 'хвост' (0.4–0.5: отложен, R16, R17)      "rule"  R1 … R17      "twin"  двойник для дубля
+  "action"  '' (в работе) | 'брак' | 'дубль' | 'место' / 'хвост' (0.4–0.5: отложен, R16, R17)      "rule"  R1 … R18      "twin"  двойник для дубля
   "mech"    класс механизма Google A / A2 / B / C / D / E / F
   "f"       оценка 0…1      "band"  'живой' | 'спорный' | 'синтетика'
 
@@ -43,7 +43,8 @@ from wordfreq import zipf_frequency as zf
 # PREFILTER_EN_BUILD = "pre_en_0.2"   # ← до 14.12.2026 19:56: без правил R14 и R15 (эхо слов сида)
 # PREFILTER_EN_BUILD = "pre_en_0.3"   # ← до 23.12.2026: без правила R16 (место подставил Google)
 # PREFILTER_EN_BUILD = "pre_en_0.4"   # ← 23.12.2026, 00:50: без правила R17 (хвост подставил Google)
-PREFILTER_EN_BUILD = "pre_en_0.5"
+# PREFILTER_EN_BUILD = "pre_en_0.5"   # ← 23.12.2026, 02:40: без правила R18 (осколок слова сида)
+PREFILTER_EN_BUILD = "pre_en_0.6"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -105,6 +106,18 @@ PREFILTER_EN_CHANGES = """
     Людям такие запросы не принадлежат, часть из них приклеена к нашим сломанным вариантам сида («mobile yre fitting
     near me tyres bray»). Проверка: на шести сидах просмотрены все 294 таких ключа — настоящих запросов среди них нет.
     Действие — «хвост», ключ откладывается так же, как в R16, и только если не пришёл как настоящий запрос (тип QUERY).
+12. (pre_en_0.6, 23.12.2026; решение Andrew 00:23: опечатки и поломки от наших проб — точно мусор) Правило R18 —
+    осколок слова сида. Проба ломает слово сида пополам («can you take i|buprofen»), Google чинит слово, а оторванную
+    букву оставляет: «can you take i ibuprofen with sudafed». Второй вид — от слова сида осталась одна первая буква на
+    его месте: «c you take ibuprofen on empty stomach». Прежние правила такой ключ пропускали: буква стоит в середине
+    и похожа на слово. Условия (все сразу):
+      • буква рядом со словом сида, которое с неё начинается, либо стоит на месте пропавшего слова сида;
+      • букву набрали мы — не меньше чем в 98% источников ключа, и ни разу ключ не пришёл на запрос, где слова сида
+        целы, а этой буквы нет;
+      • для первого вида — пара «буква + слово» доказана всей выдачей: хотя бы у половины ключей с этой парой среди
+        источников есть само разломанное слово, и ни один ключ с этой парой не подтверждён целым запросом.
+    Поэтому остаются «can i import cars from china to uk» (пару «i import» Google пишет сам), «big w women's running
+    shoes», «m and s solicitors london». Проверка на 13 сидах: снято 82 ключа ibuprofen и 5 чужих мусорных, годных — 0.
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1501,6 +1514,72 @@ class PreFilterEN:
         """pre_en_0.5, R17: хвост ключа дописал сам Google (подтип 671), настоящим запросом ключ не приходил."""
         return TAIL_GLUE_SUBTYPE in x['subtypes'] and 'QUERY' not in x['types']
 
+    # pre_en_0.6: осколок слова сида (R18)
+    SHARD_WORD_MIN = 4         # слово сида короче четырёх букв пополам не ломается заметно (car, uk)
+    SHARD_PAIR_SHARE = 0.5     # у какой доли ключей с парой «буква + слово» среди источников есть само разломанное слово
+
+    def _shard_sources(self, c: str, w: str, queries: Sequence[Tuple[str, Optional[int]]]) -> Tuple[int, bool, bool]:
+        """Что говорят наши запросы: (в скольких источниках буква набрана отдельно; был ли целый запрос без этой буквы;
+        был ли запрос с разломанным словом «i buprofen»)."""
+        has, whole, broken = 0, False, False
+        forms = self.FORMS.get(w, {w})
+        for q, cp in queries:
+            key = (q, cp, c, w)
+            r = self._shard_cache.get(key)
+            if r is None:
+                t = [y for y in re.findall(r"[a-z0-9'’]+", _nk(q.lower()))]
+                here = c in t
+                r = (here, (not here) and all(s in t for s in self.SW),
+                     here and any(t[i] == c and (c + t[i + 1]) in forms for i in range(len(t) - 1)))
+                self._shard_cache[key] = r
+            has += r[0]
+            whole = whole or r[1]
+            broken = broken or r[2]
+        return has, whole, broken
+
+    def seed_word_shards(self, R: Dict[str, dict]) -> List[str]:
+        """pre_en_0.6, R18: ключи, где от слова сида осталась оторванная нашей пробой буква (п. 12 в PREFILTER_EN_CHANGES)."""
+        self._shard_cache: Dict[tuple, tuple] = {}
+        pairs: Dict[tuple, List[tuple]] = collections.defaultdict(list)
+        out: List[str] = []
+        long_words = {}
+        for w in self.SW:
+            if len(w) >= self.SHARD_WORD_MIN and w.isalpha():
+                for v in self.FORMS.get(w, {w}):
+                    long_words.setdefault(v, w)
+        for k, x in R.items():
+            if x['action'] != '' or not x['queries']:
+                continue
+            K = self._ktoks(k)
+            for i, t in enumerate(K):
+                if len(t) != 1 or not t.isalpha() or t in self._seed_set:
+                    continue
+                nx, pv = (K[i + 1] if i + 1 < len(K) else ''), (K[i - 1] if i else '')
+                if nx in long_words and nx.startswith(t):
+                    pairs[(t, long_words[nx])].append((k, x))
+                    break
+                hit = None
+                for j, w in enumerate(self.SW):
+                    if len(w) < 2 or not w.startswith(t) or any(f in K for f in self.FORMS.get(w, {w})):
+                        continue
+                    if (j + 1 < len(self.SW) and nx and nx in self.FORMS.get(self.SW[j + 1], {self.SW[j + 1]})) or \
+                            (j and pv and pv in self.FORMS.get(self.SW[j - 1], {self.SW[j - 1]})):
+                        hit = w
+                        break
+                if hit:
+                    has, whole, _b = self._shard_sources(t, hit, x['queries'])
+                    if not whole and has / len(x['queries']) >= self.TYPED_MIN:
+                        out.append(k)
+                    break
+        for (c, w), ks in pairs.items():
+            info = [(k,) + self._shard_sources(c, w, x['queries']) + (len(x['queries']),) for k, x in ks]
+            if any(whole for _k, _h, whole, _b, _n in info):
+                continue                                        # Google пишет эту пару сам («can i import a car from uk»)
+            if sum(1 for y in info if y[3]) < self.SHARD_PAIR_SHARE * len(info):
+                continue                                        # разломанного слова в наших запросах не было
+            out.extend(k for k, has, _w, _b, n in info if has / n >= self.TYPED_MIN)
+        return out
+
     def band(self, v: float) -> str:
         return 'живой' if v >= self.LIVE_T else ('синтетика' if v < self.SYN_T else 'спорный')
 
@@ -1541,6 +1620,13 @@ class PreFilterEN:
                     n_glue[act[1]] += 1
             self.stats.setdefault('rules', {})['R16 место подставил Google'] = n_glue['R16']
             self.stats['rules']['R17 хвост подставил Google'] = n_glue['R17']
+            shards = self.seed_word_shards(R)                    # pre_en_0.6: R18 — осколок слова сида (п. 12)
+            for k in shards:
+                x = R[k]
+                bands[x['band']] -= 1
+                mech[x['mech']] -= 1
+                x['action'], x['rule'], x['band'] = 'брак', 'R18', ''
+            self.stats['rules']['R18 осколок слова сида'] = len(shards)
         self.stats.update({'build': PREFILTER_EN_BUILD, 'mode': self.mode, 'seed': self.seed, 'keys': len(R),
                            'bands': dict(bands), 'mech_in_work': dict(mech), 'f': info})
         return R
