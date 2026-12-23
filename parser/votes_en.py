@@ -12,7 +12,7 @@ votes_en.py — второе мнение: ключи готового итог�
     c — спор: судья L2.5 сказал «нет», а L3 оставил.
 disputed_with — спрашивать только ключи, где уже сохранённый ответ этой модели расходится с итогом цепочки (третий голос).
 Ответы хранятся там же, где ответы L3 (paid/<сид>.jsonl), с тем же отпечатком условий: уже спрошенное не оплачивается.
-Работа идёт порциями и сама останавливается по времени: следующий запуск продолжит с того же места.
+Ответы записываются по мере прихода; работа сама останавливается по времени, следующий запуск продолжит с того же места.
 
 На экран — числа и буквы: #O <сид> <модель> <строка> — по порядку сортировки всех ключей сида вместе с отложенными.
 """
@@ -23,14 +23,15 @@ import json
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from parser import chain_run_en as C                                                    # noqa: E402
 
-VOTES_EN_BUILD = "votes_en_0.2"      # 0.2: disputed_with — третий голос по расхождениям
-CHUNK = 1600                     # ключей в порции: после каждой порции ответы записываются
+# VOTES_EN_BUILD = "votes_en_0.2"    # 0.2: disputed_with — третий голос по расхождениям
+VOTES_EN_BUILD = "votes_en_0.3"      # 0.3: пачки идут сплошным потоком (раньше порция ждала самый медленный ответ), ответ пишется сразу
 RATE = dict(C.RATE_L3, **{"gpt-6.1-terra": 0.15, "gpt-6-luna": 0.02, "gpt-6.3-astra": 2.5})      # $ за 1 000 ключей, оценка до запуска
 
 
@@ -42,6 +43,34 @@ def class_of(r: dict) -> str:
     if r['label'] == 'GREY':
         return 'g'
     return 't0' if r.get('l3') is None else 't3'
+
+
+def ask_stream(seed, keys, card, repl, spec, prompt, store, ctx, deadline, threads=64, timeout=30, retries=4):
+    """Все пачки сплошным потоком; каждая пачка записывается, как только пришёл ответ; после deadline новые не начинаются.
+    → (сколько ключей получило ответ, расход $, ошибки)."""
+    L3 = C._l3
+    cfg = L3.L3ConfigEN(model_spec=spec, fallback_spec='', prompt=prompt, timeout=timeout)
+    order = sorted(keys, key=lambda k: C.sha('ord', k))
+    parts = [order[i:i + cfg.batch_size] for i in range(0, len(order), cfg.batch_size)]
+
+    def one(part):
+        if time.time() > deadline:
+            return part, None, {'cost': 0.0, 'err': ''}
+        user = L3.build_user_prompt(seed, part, card, card.get('qualifiers') or [], repl, cfg.region, cfg.language)
+        ans, u = L3._ask(spec, L3.PROMPTS[prompt], user, len(part), cfg, retries)
+        return part, ans, u
+
+    done, cost, errs = 0, 0.0, collections.Counter()
+    with ThreadPoolExecutor(max_workers=max(1, min(threads, len(parts) or 1))) as ex:
+        for f in as_completed([ex.submit(one, p) for p in parts]):
+            part, ans, u = f.result()
+            cost += u['cost']
+            if u.get('err'):
+                errs[u['err'][:80]] += 1
+            if ans is not None:
+                store.put(ctx, zip(part, ans))
+                done += len(part)
+    return done, cost, errs
 
 
 def main(argv=None) -> int:
@@ -84,25 +113,16 @@ def main(argv=None) -> int:
                 need = [k for k in ask if store.get(ctx, k) is None]
                 rate = RATE.get(model, 1.0)
                 budget.check(len(need) * rate / 1000.0, f'{slug} {spec}')
-                cfg = L3.L3ConfigEN(model_spec=spec, fallback_spec='', prompt=prompt, threads=int(job.get("threads") or 48), max_retries=3, timeout=60)
-                cost, errs, done, ts = 0.0, set(), 0, time.time()
-                # порядок — по отпечатку, чтобы в пачке стояли разные ключи
-                need.sort(key=lambda k: C.sha('ord', k))
-                for i in range(0, len(need), CHUNK):
-                    if time.time() - t0 > a.time:
-                        print(f"время вышло: осталось {len(need) - i} — следующий запуск продолжит")
-                        break
-                    part = need[i:i + CHUNK]
-                    got, st = L3.judge_keys(part, seed, card, None, meta['replacements'], cfg)
-                    store.put(ctx, zip(part, got))
-                    budget.add(st['cost_usd'], 'gemini' if model.startswith('gemini') else 'openai')
-                    cost += st['cost_usd']
-                    errs |= set(st['errors'])
-                    done += sum(1 for g in got if g is not None)
+                ts = time.time()
+                done, cost, errs = ask_stream(seed, need, card, meta['replacements'], spec, prompt, store, ctx, t0 + a.time,
+                                              int(job.get('threads') or 64), int(job.get('timeout') or 30))
+                budget.add(cost, 'gemini' if model.startswith('gemini') else 'openai')
+                if done < len(need):
+                    print(f"без ответа {len(need) - done}: время вышло или сбой — следующий запуск продолжит")
                 ans = {k: store.get(ctx, k) for k in ask}
                 n = collections.Counter((cl[k], '?' if v is None else v) for k, v in ans.items())
                 print(f"{spec} {prompt} ctx {ctx}: спрошено {done} из {len(need)}, готовых {len(ask) - len(need)}; ${cost:.4f}; {time.time() - ts:.0f} с; "
-                      f"{ {f'{c}={v}': m for (c, v), m in sorted(n.items(), key=str)} }; {sorted(errs)[:2] or ''}", flush=True)
+                      f"{ {f'{c}={v}': m for (c, v), m in sorted(n.items(), key=str)} }; {errs.most_common(2) or ''}", flush=True)
                 line = ''.join('.' if k not in ans else '?' if ans[k] is None else str(ans[k]) for k in keys)
                 C.out_lines('O', f"{slug} {spec}", line)
                 sys.stdout.flush()
