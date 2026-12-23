@@ -63,7 +63,8 @@ _tw = R0._load('twins_en', os.path.join('filters', 'twins_en.py'))
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.4"    # платный слой "control" — голосование моделей (filters/l3_control_en.py); строка #F — итог по ключам
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.5"    # платный слой "groups" — сверка групп (filters/group_check_en.py): темы с ответом 0 — в спорные
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.6"    # "rescue": true — возврат ключей с другим названием предмета или действия (filters/rescue_names_en.py)
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.7"      # "twins": true — ключи из одних и тех же слов в одну корзину (filters/twins_en.py), бесплатно
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.7"    # "twins": true — ключи из одних и тех же слов в одну корзину (filters/twins_en.py), бесплатно
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.8"      # полные наборы прогонов (23.12, 08:20): "new_rescue" дополняет прежний список других названий, а не заменяет его
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -318,6 +319,9 @@ def rescue_layer(seed: str, slug: str, full: dict, why15: dict, forms, geo, card
     d = json.load(open(path, encoding='utf-8')) if os.path.isfile(path) and not job.get('new_rescue') else None
     if d and d.get('build') != _res.RESCUE_EN_BUILD:           # другая редакция вопроса — спросить заново
         d = None
+    old = json.load(open(path, encoding='utf-8')) if d is None and os.path.isfile(path) else None      # 0.8: прежний список не теряется
+    if old and old.get('build') != _res.RESCUE_EN_BUILD:
+        old = None
     if d is None:
         sf = {t for w in seed.lower().split() for t in _tails._tok(w)} | {t for v in forms.values() for f in v for t in _tails._tok(f)}
         fw, neg, isp = R0._l0.FUNCTION_WORDS, R0._l0.NEGATIONS, place_test(geo)
@@ -329,6 +333,10 @@ def rescue_layer(seed: str, slug: str, full: dict, why15: dict, forms, geo, card
         budget.add(d.get('cost_usd') or 0.0, 'openai')
         if not d.get('ok'):
             raise SystemExit(f"другие названия не получены: {d.get('error')}")
+        if old:                                               # 0.8: новые ключи добавляют названия, старые решения остаются в силе
+            for part in ('object', 'action'):
+                d[part] = list(dict.fromkeys(list(old.get(part) or []) + list(d.get(part) or [])))
+            d['merged'] = True
         with open(path, 'w', encoding='utf-8') as f:
             json.dump(d, f, ensure_ascii=False, indent=1)
     objf = {t for w in _tails._tok(obj) for t in {w} | set(forms.get(w) or [])}

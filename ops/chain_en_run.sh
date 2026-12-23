@@ -52,5 +52,13 @@ systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BA
   "$SVC_PY" -m parser.chain_run_en --out-base "$BASE/out" 2>&1 \
   | grep -vE 'Warning|warn|Fetching|%\||^\s*$' || echo "прогон завершился с ошибкой"
 
+# 23.12.2026, 08:25 — выгрузка итога для Andrew: зашифрованные строки (#E…), прочитать их можно только закрытым ключом (parser/export_en.py)
+if grep -q '"export": true' ops/chain_en_job.json; then
+  systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
+    -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -E EN_EXTRA_SITE="$SITE" "${ENVV[@]}" \
+    -p Nice=15 -p IOSchedulingClass=idle -p OOMScoreAdjust=900 -p MemoryMax="$MEM_MAX" -p RuntimeMaxSec=150 -p UMask=0027 \
+    "$SVC_PY" -m parser.export_en --out-base "$BASE/out" 2>&1 | grep -E '^(==|   |#E|[A-Za-z.]*Error|Traceback)' || echo "выгрузка завершилась с ошибкой"
+fi
+
 echo "после: $(svc_state); место папки итогов: $(du -sh "$BASE/out" | cut -f1)"
 exit 0

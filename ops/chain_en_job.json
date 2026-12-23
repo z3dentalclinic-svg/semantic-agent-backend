@@ -4,12 +4,17 @@
   "import car from uk"
  ],
  "tag": "w7",
- "paid": [],
+ "paid": [
+  "l25",
+  "l3",
+  "control",
+  "groups"
+ ],
  "tails": true,
  "rescue": true,
  "twins": true,
- "new_rescue": false,
- "budget_usd": 0.0,
+ "new_rescue": true,
+ "budget_usd": 0.8,
  "scores": true,
- "stage": "pre"
+ "export": true
 }
