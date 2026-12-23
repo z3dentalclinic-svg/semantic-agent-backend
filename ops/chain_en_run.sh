@@ -45,12 +45,14 @@ done
 case " ${ENVV[*]:-}" in *" GEOBASE_PATH="*) ;; *) ENVV+=(-E "GEOBASE_PATH=/var/data/geobase.sqlite") ;; esac
 install -d -o fgs -g fgs -m 750 "$BASE/out"
 
+if grep -q '"only_export": true' ops/chain_en_job.json; then echo "только выгрузка готового итога"; else      # 23.12.2026, 08:40
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -E EN_EXTRA_SITE="$SITE" "${ENVV[@]}" \
   -p Nice=15 -p IOSchedulingClass=idle -p OOMScoreAdjust=900 -p MemoryMax="$MEM_MAX" -p RuntimeMaxSec="$TIME_MAX" -p UMask=0027 \
   "$SVC_PY" -m parser.chain_run_en --out-base "$BASE/out" 2>&1 \
   | grep -vE 'Warning|warn|Fetching|%\||^\s*$' || echo "прогон завершился с ошибкой"
+fi
 
 # 23.12.2026, 08:25 — выгрузка итога для Andrew: зашифрованные строки (#E…), прочитать их можно только закрытым ключом (parser/export_en.py)
 if grep -q '"export": true' ops/chain_en_job.json; then
