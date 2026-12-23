@@ -24,6 +24,7 @@ import argparse
 import array
 import collections
 import gc
+import glob
 import gzip
 import hashlib
 import inspect
@@ -53,12 +54,14 @@ _l3 = R0._load('l3_filter_en', os.path.join('filters', 'l3_filter_en.py'))
 _tails = R0._load('seed_tails_en', os.path.join('filters', 'seed_tails_en.py'))
 _ctl = R0._load('l3_control_en', os.path.join('filters', 'l3_control_en.py'))
 _grp = R0._load('group_check_en', os.path.join('filters', 'group_check_en.py'))
+_res = R0._load('rescue_names_en', os.path.join('filters', 'rescue_names_en.py'))
 
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"    # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.3"    # «how much» в замены уточнения о цене (L3); справка и уточнения итога — в meta.json
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.4"    # платный слой "control" — голосование моделей (filters/l3_control_en.py); строка #F — итог по ключам
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.5"      # платный слой "groups" — сверка групп (filters/group_check_en.py): темы с ответом 0 — в спорные
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.5"    # платный слой "groups" — сверка групп (filters/group_check_en.py): темы с ответом 0 — в спорные
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.6"      # "rescue": true — возврат ключей с другим названием предмета или действия (filters/rescue_names_en.py)
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -303,6 +306,31 @@ def place_test(geo):
     return lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0)
 
 
+def rescue_layer(seed: str, slug: str, full: dict, why15: dict, forms, geo, card: dict, job: dict, base: str, budget: Budget):
+    """Ключи L1.5 «нет предмета» / «нет действия», где предмет или действие названы другим словом. → ({ключ: слово}, ответ модели)."""
+    ko = [k for k, c in full.items() if c == 'o']
+    ka = [k for k, c in full.items() if c == 'a']
+    name = lambda ks: next((m[1] for k in ks for m in [re.search(r'«([^»]+)»', why15.get(k) or '')] if m), '')
+    obj, act = name(ko), name(ka)
+    path = os.path.join(base, 'cards', f'{slug}-rescue.json')
+    d = json.load(open(path, encoding='utf-8')) if os.path.isfile(path) and not job.get('new_rescue') else None
+    if d is None:
+        sf = {t for w in seed.lower().split() for t in _tails._tok(w)} | {t for v in forms.values() for f in v for t in _tails._tok(f)}
+        fw, neg, isp = R0._l0.FUNCTION_WORDS, R0._l0.NEGATIONS, place_test(geo)
+        to = _res.lost_terms(ko, sf, fw, isp, neg) if len(ko) >= _res.MIN_KEYS else []
+        ta = _res.lost_terms(ka, sf, fw, isp, neg) if len(ka) >= _res.MIN_KEYS else []
+        model, effort = _l25.CARD_MODEL, 'low'
+        budget.check(0.08, 'другие названия предмета и действия')
+        d = _res.make_names(seed, _l3.card_lines(card), obj, act, to, ta, _l25._call_openai, _l3.PRICES[model], model, effort)
+        budget.add(d.get('cost_usd') or 0.0, 'openai')
+        if not d.get('ok'):
+            raise SystemExit(f"другие названия не получены: {d.get('error')}")
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+    objf = {t for w in _tails._tok(obj) for t in {w} | set(forms.get(w) or [])}
+    return _res.rescue(ko, ka, d, objf), d
+
+
 def groups_layer(seed: str, slug: str, verdict: dict, card: dict, geo, job: dict, base: str, budget: Budget) -> dict:
     """Сверка групп с запасом ответов: те же группы и справка — второй раз не оплачиваются."""
     model, effort = job.get('groups_model') or _grp.MODEL, job.get('groups_effort') or _grp.EFFORT
@@ -314,11 +342,18 @@ def groups_layer(seed: str, slug: str, verdict: dict, card: dict, geo, job: dict
     path = os.path.join(base, 'cards', f'{slug}-groups-{ctx}.json')
     if os.path.isfile(path):
         return dict(json.load(open(path, encoding='utf-8')), reused=True)
-    est = len(G) * 0.0012 * prices[1] / 40                    # замер 23.12.2026: 412 групп — 42 цента, 98 — 10 центов
-    budget.check(est, f'сверка групп, {len(G)} групп')
-    r = _grp.check_groups(verdict, seed, _l3.card_lines(card), sf, fw, _l25._call_openai, prices, isp, neg, model, effort, min_keys=mk)
+    known = {}                                                # 0.6: решения по темам с прошлых прогонов (та же справка, модель, инструкция)
+    if not job.get('new_groups'):
+        for f in sorted(glob.glob(os.path.join(base, 'cards', f'{slug}-groups-*.json')), key=os.path.getmtime):
+            d = json.load(open(f, encoding='utf-8'))
+            if d.get('model') == f'{model}:{effort}' and d.get('build') in ('groups_en_0.2', 'groups_en_0.3') and d.get('card') in (None, _l3.card_lines(card)):
+                known.update({g['term']: g for g in d.get('groups') or [] if g.get('first') is not None})
+    n_new = sum(1 for g in G if g['term'] not in known or not _grp.same_group(g, known[g['term']]))
+    est = n_new * 0.0012 * prices[1] / 40                     # замер 23.12.2026: 412 групп — 42 цента, 98 — 10 центов
+    budget.check(est, f'сверка групп, {n_new} новых групп')
+    r = _grp.check_groups(verdict, seed, _l3.card_lines(card), sf, fw, _l25._call_openai, prices, isp, neg, model, effort, min_keys=mk, known=known)
     budget.add(r.get('cost_usd') or 0.0, 'openai')
-    r.update({'seed': seed, 'ctx': ctx, 'model': f'{model}:{effort}'})
+    r.update({'seed': seed, 'ctx': ctx, 'model': f'{model}:{effort}', 'card': _l3.card_lines(card)})
     if r.get('ok') and not r.get('errors'):
         with open(path, 'w', encoding='utf-8') as f:
             json.dump(r, f, ensure_ascii=False, indent=1)
@@ -418,6 +453,18 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             repl = {**repl, q: [_l25.PRICE_QUESTION] + list(repl.get(q, []))}
     j_letter, j_score, l3_ans = {}, {}, {}
     paid = set(job.get('paid') or [])
+    back, back_d = {}, None
+    if card and job.get('rescue'):                           # 0.6: «can you take nurofen…», «mobile puncture repair…» — из мусора в спорные
+        back, back_d = rescue_layer(seed, slug, full, why15, pre['forms'], geo, card, job, base, budget)
+        for k in back:
+            full[k] = 'N'
+        grey = [k for k in keys if full[k] not in 'VUS' and full[k] not in R2.TRASH_CODES]
+        line = ''.join(full[k] for k in keys)
+        hh = lambda x: hashlib.sha256(f'tail|{seed}|{x}'.encode('utf-8')).hexdigest()[:12]
+        print(f"возврат ({back_d.get('build')}, {back_d.get('model')}): предмет «{back_d.get('obj')}» — названий {len(back_d.get('object') or [])}, действие «{back_d.get('act')}» — "
+              f"{len(back_d.get('action') or [])}, отброшено {len(back_d.get('dropped') or [])}; из мусора в спорные {len(back)}; ${back_d.get('cost_usd', 0):.4f}; {back_d.get('error') or ''}", flush=True)
+        print(f"#W {slug} lost_object " + ' '.join(hh(x) for x in back_d.get('object') or []))
+        print(f"#W {slug} lost_action " + ' '.join(hh(x) for x in back_d.get('action') or []))
     result = {'keywords': list(accepted), 'keywords_grey': list(grey), 'anchors': [], 'seed_qualifier_replacements': repl}
     store = PaidStore(os.path.join(base, 'paid', slug + '.jsonl'))
 
@@ -493,7 +540,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         result['keywords_grey'] = list(result['keywords_grey']) + list(topic)
         n = collections.Counter(g['answer'] for g in gr['groups'])
         print(f"сверка групп ({gr['build']}, {gr.get('model')}): групп {len(gr['groups'])}, ответы {dict(n)}, в спорные {len(topic)} ключей; "
-              f"{'готовая' if gr['reused'] else 'новая'}; ${0.0 if gr['reused'] else gr.get('cost_usd', 0):.4f}; {gr.get('errors') or ''}", flush=True)
+              f"{'готовая' if gr['reused'] else 'из запаса ' + str(gr.get('reused_groups', 0)) + ' тем'}; ${0.0 if gr['reused'] else gr.get('cost_usd', 0):.4f}; {gr.get('errors') or ''}", flush=True)
         for g in gr['groups']:
             h = hashlib.sha256(f"tail|{seed}|{g['term']}".encode('utf-8')).hexdigest()[:12]
             print(f"#Q {slug} {h} {g['n_keep']} {g['n_cut']} {g['first'] or '-'}{g['second'] or '.'}")
@@ -511,7 +558,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
                 continue
             e = ev[k]
             f.write(json.dumps({'keyword': k, 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[final[k]], 'code': full[k],
-                                'reason': why15.get(k) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
+                                'reason': (f'возврат: другое название — {back[k]}' if k in back else why15.get(k)) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
                                 'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'), 'topic': topic.get(k),
                                 'f': e['f'], 'band': e['band'], 'mech': e['mech'],
                                 'parsers': e['parsers'], 'types': e['types'], 'subtypes': e['subtypes']}, ensure_ascii=False) + '\n')
@@ -520,7 +567,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             f.write(json.dumps({'keyword': k, **glue[k]}, ensure_ascii=False) + '\n')
 
     with open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8') as f:      # 0.3: с чем шли к моделям — для проверки вторым мнением
-        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, _grp.GROUPS_EN_BUILD, CHAIN_RUN_EN_BUILD],
+        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, _grp.GROUPS_EN_BUILD, _res.RESCUE_EN_BUILD, CHAIN_RUN_EN_BUILD],
                    'card_lines': _l3.card_lines(card), 'qualifiers': list((card or {}).get('qualifiers') or []), 'replacements': repl,
                    'job': job, 'groups': (gr or {}).get('groups')}, f, ensure_ascii=False, indent=1)
 

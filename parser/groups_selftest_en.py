@@ -68,6 +68,17 @@ def main() -> int:
     check('«?» — решения по ключам остаются', not r['cut'] and not r['back'])
     check('расход считается', r['cost_usd'] > 0)
 
+    # 0.3: решения по темам помнятся
+    r, log = run({'mode': '0', 'jobs': '0', 'screen': '1'}, {'mode': '0', 'screen': '1'})
+    known = {g['term']: g for g in r['groups']}
+    call, log = fake([{'mode': '1', 'jobs': '1', 'screen': '0'}])
+    r2 = G.check_groups(V, 'iphone repair', [], SF, FW, call, (8.0, 40.0), api_key='x', known=known)
+    check('повторный прогон: темы те же — модель не спрашивается, итог тот же', not log and r2['cut'] == r['cut'] and r2['back'] == r['back'] and r2['cost_usd'] == 0)
+    known['mode'] = dict(known['mode'], n_keep=40)
+    call, log = fake([{'mode': '1'}, {'mode': '1'}])
+    r3 = G.check_groups(V, 'iphone repair', [], SF, FW, call, (8.0, 40.0), api_key='x', known=known)
+    check('тема заметно изменилась — спрашивается заново, остальные нет', len(log) == 2 and '. mode |' in log[0] and 'screen |' not in log[0] and not r3['cut'])
+
     def broken(*a, **k):
         raise Exception('сбой')
     G.time.sleep = lambda s: None

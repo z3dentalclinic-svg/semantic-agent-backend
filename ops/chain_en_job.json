@@ -1,8 +1,9 @@
 {
  "seeds": [
-  "iphone repair"
+  "can you take ibuprofen",
+  "mobile tyre fitting near me"
  ],
- "tag": "w4",
+ "tag": "w5",
  "paid": [
   "l25",
   "l3",
@@ -10,6 +11,7 @@
   "groups"
  ],
  "tails": true,
- "budget_usd": 1.6,
+ "rescue": true,
+ "budget_usd": 0.9,
  "scores": true
 }
