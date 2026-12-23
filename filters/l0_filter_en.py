@@ -46,6 +46,14 @@ l0_filter_en.py — английский L0: раскладывает ключи
     result["anchors"]       += TRASH с пометкой [L0]
     result["_l0_trace"]      → запись на каждый ключ: keyword, tail, label, reason, signals
 
+Версия l0_en_0.7 (23.12.2026, решение Andrew). Решения L0 не менялись, добавлена пометка «двойной ключ» — метод double_link.
+    Двойной ключ — наш предмет стоит вместе с другим: «iphone and laptop repair», «can you donate blood after taking ibuprofen».
+    Судья L2.5 на таких ключах видит второй предмет и ставит «нет», хотя наш в ключе тоже есть. Пометку читает L2.5 (0.10):
+    «нет» судьи отправляет двойной ключ не в мусор, а в спорные, к L3. Признак считает код: сид найден, есть связка
+    (and, or, &, than, vs, with, after, before, between, while, during, if), и она соединяет слова сида с чужим словом. Связки — служебные
+    слова языка, списков под тему нет. Отрицание и замена (can't, not, without, instead of, other than) пометку снимают:
+    там наш предмет не вместе с другим, а вместо него.
+
 Модуль ничего не знает о географии сам: названия мест даёт вызывающий код (geo — объект с методом
 population(name) → число жителей или None). Модуль не обращается к сети и не меняет ключи.
 """
@@ -62,7 +70,8 @@ from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 # L0_EN_BUILD = "l0_en_0.3"   # 20.12.2026: точка между буквами внутри слова — TRASH (резало и адреса сайтов: apple.com)
 # L0_EN_BUILD = "l0_en_0.4"   # 20.12.2026: адрес сайта (apple.com) — не склейка; слова, склеенные плюсом, проходили в GREY
 # L0_EN_BUILD = "l0_en_0.5"   # 20.12.2026: уточнитель сида (price, cost) был необязательным — принимались «rtx 3060 12gb» при сиде «rtx 3060 price»
-L0_EN_BUILD = "l0_en_0.6"
+# L0_EN_BUILD = "l0_en_0.6"   # 20–23.12.2026: уточнитель сида обязателен, «how much» заменяет price / cost
+L0_EN_BUILD = "l0_en_0.7"     # 23.12.2026: пометка «двойной ключ» (double_link); решения L0 не изменились
 
 # ── общий код с пре-фильтром (формы слов сида, язык слова) ──────────────────────────────────────────
 try:                                                     # обычный импорт внутри пакета filters
@@ -581,6 +590,74 @@ class L0FilterEN:
             out.append(('R', me, _strip_pos(P[i + 1])))
         return out
 
+    # ── 0.7: пометка «двойной ключ» — наш предмет вместе с другим. На решение L0 не влияет ───────────────────
+    LINK_AND = frozenset(('and', 'or', '&', 'than', 'vs', 'versus'))             # перечисление и сравнение: чужое слово — сосед слова сида
+    LINK_WITH = frozenset(('with', 'after', 'before', 'between', 'while', 'during'))
+    LINK_IF = frozenset(('if',))                                                 # только «… if you take ibuprofen»: сразу после if — слова сида
+    LINK_ADV = frozenset(('together',))                                          # наречие после слов сида — не чужое название
+    NUM_WORDS = frozenset("two three four five six seven eight nine ten".split())
+    RX_INSTEAD = re.compile(r"\binstead\b|\b(?:other|rather) than\b|\bin place of\b|\bbesides\b|\bexcept\b")
+
+    def double_link(self, key: str) -> Optional[str]:
+        """Связка двойного ключа («and», «after» …) или None.
+
+        Ключ двойной, если сид найден и связка соединяет наш предмет с чужим словом:
+          • and / or / than / vs — по обе стороны ближайшие содержательные слова: одно — слово сида, другое — чужое;
+          • with / after / before … — сразу после связки слова сида («after taking ibuprofen»), а чужое слово есть в ключе;
+            либо чужое стоит после связки, а сид целиком — по другую сторону («ibuprofen a few hours after taking naproxen»);
+          • if — сразу после него слова сида («get a tattoo if you take ibuprofen»).
+        Слова сида, за которыми сразу идёт чужое слово, — часть чужого названия («ibuprofen allergy», «repair kit»), это не наш предмет.
+        Отрицание и замена (can't, without, instead of, other than) — не двойной ключ: наш предмет там исключён."""
+        a = self._parsed.get(key)
+        if a is None:
+            a = self.parse(key)
+            a['geo'] = self._geo_spans(a['T'])
+            a['kind'] = self._kinds(a)
+        if not a['found']:
+            return None
+        W = [_strip_pos(p) for p in a['P']]
+        n = len(W)
+        if self.RX_INSTEAD.search(' '.join(W)):
+            return None
+        body = lambda j: self.ROLE_AT[j] not in ('func', 'neg')
+        kind: List[str] = []                               # own — содержательное слово сида, other — чужое, '' — служебное, число, место
+        for i, w in enumerate(W):
+            prev, mine = W[i - 1] if i else '', a['seed_of'][i]
+            if not mine and (w in NEGATIONS or w.endswith("n't") or (w in FUNCTION_WORDS and w.endswith('nt'))
+                             or (w == 't' and (prev.endswith('n') or prev == 'can'))):
+                return None                                # отрицание: «if you can't take ibuprofen»
+            if any(body(j) for j in mine) or (not mine and w.endswith('en') and any(body(j) for j in self.tok2seed.get(w[:-1], ()))):
+                kind.append('own')                         # taken, given — форма слова сида
+            elif not mine and a['kind'].get(i) in ('word', 'spec') and w not in self.NUM_WORDS:
+                kind.append('other')
+            else:
+                kind.append('')
+        need = {j for j in self.CORE_IDX if body(j)}
+        full = lambda lo, hi: need <= set().union(set(), *a['seed_of'][lo:hi])         # на этом отрезке сид целиком
+        near = lambda i, step: next((j for j in range(i + step, n if step > 0 else -1, step) if kind[j]), None)
+
+        def ours(j: int) -> bool:                          # цепочка слов сида с места j не продолжается чужим словом
+            while j < n and (kind[j] == 'own' or W[j].isdigit() or W[j] in self.NUM_WORDS):
+                j += 1
+            return j >= n or kind[j] != 'other' or W[j] in self.LINK_ADV
+
+        for i, w in enumerate(W):
+            left, right = near(i, -1), near(i, 1)
+            if right is None:
+                continue
+            if w in self.LINK_AND:
+                if left is not None and {kind[left], kind[right]} == {'own', 'other'} and (kind[right] == 'other' or ours(right)):
+                    return 'and' if w == '&' else w
+            elif w in self.LINK_WITH or w in self.LINK_IF:
+                if kind[right] == 'own' and ours(right):
+                    if 'other' in kind:
+                        return w
+                elif w in self.LINK_WITH:
+                    o = next((j for j in range(i + 1, n) if kind[j] == 'other'), None)
+                    if o is not None and (full(0, i) or full(o + 1, n)):
+                        return w
+        return None
+
     # ── решение по ключу ─────────────────────────────────────────────────────────────────────────────
     def classify(self, key: str) -> dict:
         """Решение l0_en_0.2 + правило точки (l0_en_0.3, уточнено в l0_en_0.4). L0 решает сам, вердикт пре-фильтра («живой» или «спорный») не используется.
@@ -892,6 +969,7 @@ def apply_l0_filter_en(result: Dict[str, Any], seed: str, evidence: Optional[Dic
         if not k:
             continue
         r = flt.classify(k)
+        r['double'] = flt.double_link(k) if r['label'] != 'TRASH' else None                       # 0.7: пометка для L2.5
         trace.append(r)
         if r['label'] == 'VALID':
             valid.append(it)

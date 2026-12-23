@@ -35,10 +35,17 @@ def main() -> int:
             bad += 1
             print('НЕ ПРОШЛО:', name)
 
-    # ── 0. версия 0.8 (23.12.2026): инструкция судьи v2, в мусор L2.5 сам не отправляет ───────────────
-    for ms, ps, want in [(100, 0.95, 'VALID'), (90, 0.62, 'VALID'), (100, 0.61, 'GREY'), (50, 0.95, 'GREY'), (0, 0.31, 'GREY'), (0, 0.95, 'GREY'),
-                         (10, 0.0, 'GREY'), (None, 0.9, 'GREY')]:
-        check(f'0.8: decide({ms}, {ps}) = {want}', L.decide(ms, ps)[0] == want)
+    # ── 0. версия 0.10 (23.12.2026): «нет» судьи при слабой оценке парсинга — мусор, двойной ключ — в спорные; инструкция судьи v2 (0.8) ───
+    # for ms, ps, want in [(100, 0.95, 'VALID'), (90, 0.62, 'VALID'), (100, 0.61, 'GREY'), (50, 0.95, 'GREY'), (0, 0.31, 'GREY'), (0, 0.95, 'GREY'),
+    #                      (10, 0.0, 'GREY'), (None, 0.9, 'GREY')]:                              (0.8–0.9: в мусор L2.5 сам не отправлял)
+    #     check(f'0.8: decide({ms}, {ps}) = {want}', L.decide(ms, ps)[0] == want)
+    for ms, ps, want, wantd in [(100, 0.95, 'VALID', 'VALID'), (90, 0.62, 'VALID', 'VALID'), (100, 0.61, 'GREY', 'GREY'), (50, 0.95, 'GREY', 'GREY'),
+                                (0, 0.31, 'TRASH', 'GREY'), (10, 0.0, 'TRASH', 'GREY'), (0, 0.6999, 'TRASH', 'GREY'), (0, 0.70, 'GREY', 'GREY'),
+                                (0, 0.95, 'GREY', 'GREY'), (11, 0.31, 'GREY', 'GREY'), (None, 0.31, 'GREY', 'GREY'), (0, None, 'GREY', 'GREY')]:
+        check(f'0.10: decide({ms}, {ps}) = {want}', L.decide(ms, ps)[0] == want)
+        check(f'0.10: двойной ключ, decide({ms}, {ps}) = {wantd}', L.decide(ms, ps, double='and')[0] == wantd)
+    check('0.10: причина называет связку', 'двойной' in L.decide(0, 0.31, double='after')[1] and 'after' in L.decide(0, 0.31, double='after')[1])
+    check('0.10: исключение выключается', L.decide(0, 0.31, L.L2_5JudgeConfig(keep_double=False), double='and')[0] == 'TRASH')
     check('0.8: работает инструкция v2', L.L2_5JudgeConfig().judge_prompt == 'v2' and L.JUDGE_PROMPT == 'v2')
     check('0.8: v1 — прежний текст слово в слово', L.JUDGE_PROMPTS['v1'] == L.SYSTEM_PROMPT_JUDGE_RU)
     d1, d2 = L.JUDGE_PROMPTS['v1'].splitlines(), L.JUDGE_PROMPTS['v2'].splitlines()
@@ -378,7 +385,8 @@ def main() -> int:
     check('русская инструкция V3.2 не тронута', L.SYSTEM_PROMPT_RU.startswith('Проверь список ключевых слов. Дан SEED.')
           and 'вынеси вердикт: 1 (валид) или 0 (невалид)' in L.SYSTEM_PROMPT_RU)
 
-    # 0.8 целиком: «нет» судьи при низкой оценке парсинга — в спорные, запрос уходит с инструкцией v2
+    # 0.8–0.9 целиком: «нет» судьи при низкой оценке парсинга — в спорные, запрос уходит с инструкцией v2
+    # 0.10 целиком: то же «нет» — в мусор; двойной ключ — в спорные; пометка берётся из аргумента или из записей L0
     L.L2_5JudgeConfig = _Base
     sys_seen = set()
 
@@ -388,8 +396,19 @@ def main() -> int:
             {'prompt_tokens': 1, 'output_tokens': 1, 'thinking_tokens': 0}
     L._call_openai = fake8
     r = L.apply_l2_5_filter_en({'keywords': [{'keyword': 'seed words junk low', 'f': 0.31}, {'keyword': 'seed words ok', 'f': 0.9}]}, seed, card=card)
-    check('0.8: низкая оценка и «нет» судьи — спорный, не мусор', [x['keyword'] for x in r['keywords_grey']] == ['seed words junk low'] and r['anchors'] == []
-          and [x['keyword'] for x in r['keywords']] == ['seed words ok'] and sys_seen == {L.JUDGE_PROMPTS['v2']})
+    # check('0.8: низкая оценка и «нет» судьи — спорный, не мусор', [x['keyword'] for x in r['keywords_grey']] == ['seed words junk low'] and r['anchors'] == []
+    #       and [x['keyword'] for x in r['keywords']] == ['seed words ok'] and sys_seen == {L.JUDGE_PROMPTS['v2']})          (до 0.10)
+    check('0.10: низкая оценка и «нет» судьи — мусор', r['keywords_grey'] == [] and [x['keyword'] for x in r['anchors']] == ['seed words junk low']
+          and [x['keyword'] for x in r['keywords']] == ['seed words ok'] and sys_seen == {L.JUDGE_PROMPTS['v2']} and r['l2_5_stats']['l2_5_double_saved'] == 0)
+    three = lambda: {'keywords': [{'keyword': 'seed and junk words', 'f': 0.31}, {'keyword': 'seed words junk low', 'f': 0.31}, {'keyword': 'junk and seed words', 'f': 0.9}]}
+    r = L.apply_l2_5_filter_en(three(), seed, card=card, double_keys={'seed and junk words': 'and', 'junk and seed words': 'and'})
+    tr = {t['keyword']: t for t in r['_l2_5_trace']}
+    check('0.10: двойной ключ — в спорных, обычный — в мусоре', [x['keyword'] for x in r['keywords_grey']] == ['seed and junk words', 'junk and seed words']
+          and [x['keyword'] for x in r['anchors']] == ['seed words junk low'])
+    check('0.10: спасённым считается только тот, что ушёл бы в мусор', r['l2_5_stats']['l2_5_double_saved'] == 1 and tr['seed and junk words'].get('double_saved') is True
+          and 'double_saved' not in tr['junk and seed words'] and tr['junk and seed words'].get('double') == 'and' and 'double' not in tr['seed words junk low'])
+    r = L.apply_l2_5_filter_en({**three(), '_l0_trace': [{'keyword': 'seed and junk words', 'double': 'and'}, {'keyword': 'seed words junk low', 'double': None}]}, seed, card=card)
+    check('0.10: пометка читается из записей L0', [x['keyword'] for x in r['keywords_grey']] == ['seed and junk words', 'junk and seed words'] and r['l2_5_stats']['l2_5_double_saved'] == 1)
 
     print(f"самопроверка L2.5 EN ({L.L25_EN_BUILD}): пройдено {ok} из {ok + bad}")
     return 0 if bad == 0 else 1

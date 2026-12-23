@@ -139,7 +139,8 @@ def chain(seed: str, ev: dict, forms, quals, geo, sim=None, seed_quals=None, que
     part['l15']['stats'].pop('condition_evidence', None)                       # фразы из ключей в сводку не идут — они в строках #G отпечатками
     # return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec}                       (до 0.5)
     # return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond}          (до 0.7)
-    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond,
+    double = {k: m for k in ev if res0[k]['label'] != 'TRASH' for m in [flt.double_link(k)] if m}         # l0_en_0.7: двойные ключи — для L2.5
+    return code, part, {'res0': res0, 'why15': why15, 'l2rec': l2rec, 'cond': cond, 'double': double,
                         'evidence': (result.get('_l1_5_en_stats') or {}).get('condition_evidence') or [],
                         'replacements': result.get('seed_qualifier_replacements') or {}}
 

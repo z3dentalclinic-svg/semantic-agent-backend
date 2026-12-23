@@ -60,6 +60,14 @@ Andrew 20.12.2026. Любая правка сначала вносится в р
     Было: «how much is rtx 3060» при сиде «rtx 3060 price» судья оценивал в 99, но код не видел слова price и отправлял
     ключ в спорные; там часть таких ключей терялась («how much is rtx 3060», «how much rtx 3060» — в мусоре).
     Откат: PRICE_QUESTION = "".
+Версия l25_en_0.10 (23.12.2026, 13:16, решение Andrew) — возвращено прежнее правило мусора, с одним исключением.
+    • TRASH_MAX_SCORE снова 0.70: «нет» судьи при слабой оценке парсинга — сразу мусор, L3 такие ключи не проверяет.
+      Правку 0.8 (любое «нет» — в спорные) Andrew не одобрил: в L3 уходил лишний мусор (487 ключей на 13 сидах, годных среди них 115).
+    • Исключение — двойной ключ: наш предмет стоит вместе с другим («iphone and laptop repair», «can you donate blood after
+      taking ibuprofen»). Судья видит второй предмет и ставит «нет», поэтому такой ключ идёт в спорные, к L3. Пометку ставит
+      L0 (0.7, double_link) по служебным словам языка, без моделей и без списков под тему. Инструкция судьи не менялась.
+      Замер на тех же 487 ключах: помечено 83, из них годных 68.
+    Откат к 0.9: TRASH_MAX_SCORE = 0.0. Правило без исключения: KEEP_DOUBLE = False.
 В цепочку сервиса по-прежнему НЕ подключён. Код версии 0.1 оставлен ниже без изменений (им пользуется
 стенд parser/l25_cmp_en.py); прежняя функция применения переименована в apply_l2_5_filter_en_v01.
 
@@ -103,7 +111,8 @@ logger = logging.getLogger(__name__)
 # L25_EN_BUILD = "l25_en_0.6"    # справку о сиде пишет GPT-6.3 Astra (Andrew, 22.12.2026, по итогам сверки авторов)
 # L25_EN_BUILD = "l25_en_0.7"    # ключ с тем же условием другими словами (пометка L1.5) не штрафуется за отсутствие слова-уточнения
 # L25_EN_BUILD = "l25_en_0.8"    # инструкция судьи v2 (сверка со строкой «Другое»); «нет» судьи — всегда в спорные, мусор решает L3
-L25_EN_BUILD = "l25_en_0.9"      # «how much …» — это уточнение о цене (как в L0 0.6)
+# L25_EN_BUILD = "l25_en_0.9"    # «how much …» — это уточнение о цене (как в L0 0.6)
+L25_EN_BUILD = "l25_en_0.10"     # «нет» судьи при слабой оценке парсинга — снова мусор; двойной ключ (пометка L0 0.7) — в спорные
 
 # Модель по умолчанию — та же, что в русской версии. Замена — только по решению Andrew после сверки.
 MODEL = "gemini-3.1-flash-lite"
@@ -475,8 +484,9 @@ CARD_TIMEOUT = 60
 YES_MIN = 90                 # оценка модели не ниже — «да»
 NO_MAX = 10                  # оценка модели не выше — «нет»; между ними — сомнение, ключ идёт в спорные
 VALID_MIN_SCORE = 0.62       # «да» + оценка парсинга не ниже → валид
-# TRASH_MAX_SCORE = 0.70     # «нет» + оценка парсинга ниже → мусор (0.70 — граница «живой / спорный» в пре-фильтре)   (до 0.8)
-TRASH_MAX_SCORE = 0.0        # 0.8: в мусор L2.5 сам не отправляет — любое «нет» судьи уходит в спорные, решает L3
+# TRASH_MAX_SCORE = 0.0      # 0.8–0.9: в мусор L2.5 сам не отправлял — любое «нет» судьи уходило в спорные, решал L3
+TRASH_MAX_SCORE = 0.70       # «нет» + оценка парсинга ниже → мусор (0.70 — граница «живой / спорный» в пре-фильтре); до 0.8 и с 0.10
+KEEP_DOUBLE = True           # 0.10: двойной ключ (наш предмет вместе с другим, пометка L0) по «нет» судьи идёт в спорные, а не в мусор
 
 # Инструкция судьи. Основа — русский текст V3.2 (Andrew, 27.07.2026). Отличия, проверенные в сверке 21.12.2026:
 #   • пятое условие «про другой объект или другое действие» (условие Andrew от 20.12.2026 с уточнением);
@@ -667,6 +677,7 @@ class L2_5JudgeConfig:
     language: str = LANGUAGE_RU
     check_qualifiers: bool = True        # 0.5: ключ без слова-уточнения сида не может стать валидом (False — как в 0.3)
     accept_same_condition: bool = True   # 0.7: пометка L1.5 «то же условие» снимает этот запрет (False — как в 0.6)
+    keep_double: bool = KEEP_DOUBLE      # 0.10: двойной ключ по «нет» судьи — в спорные (False — в мусор, как до 0.8)
 
 
 def make_seed_card(seed: str, api_key: Optional[str] = None, model: str = CARD_MODEL,
@@ -852,15 +863,19 @@ def judge_keys(keys: List[str], seed: str, card_text: str = "",
 
 # def decide(model_score: Optional[int], parse_score: Optional[float],
 #            config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None) -> Tuple[str, str]:      (до 0.7)
+# def decide(model_score: Optional[int], parse_score: Optional[float],
+#            config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None,
+#            same_condition: bool = False) -> Tuple[str, str]:                                              (до 0.10)
 def decide(model_score: Optional[int], parse_score: Optional[float],
            config: Optional[L2_5JudgeConfig] = None, missing: Optional[str] = None,
-           same_condition: bool = False) -> Tuple[str, str]:
+           same_condition: bool = False, double: Optional[str] = None) -> Tuple[str, str]:
     """Корзина ключа и причина. Правило целиком здесь — модель в решении не участвует.
 
     missing — уточнение сида, которого нет в ключе (0.5): такой ключ валидом не становится, идёт в спорные.
     same_condition (0.7) — в ключе то же условие другими словами (пометка L1.5): такой ключ в мусор не уходит.
         Замер 22.12.2026: одному и тому же ключу «car hire … no credit card» судья в разных прогонах ставит то 100,
         то 0 (13 нулей из 49), а по решению Andrew это валид — поэтому «нет» судьи отправляет его в спорные, к L3.
+    double (0.10) — связка двойного ключа (пометка L0: наш предмет вместе с другим): «нет» судьи отправляет его в спорные.
     """
     cfg = config or L2_5JudgeConfig()
     if model_score is None:
@@ -877,6 +892,8 @@ def decide(model_score: Optional[int], parse_score: Optional[float],
         if parse_score < cfg.trash_max_score:
             if same_condition:                                                                   # 0.7
                 return "GREY", "модель «нет», но в ключе то же условие другими словами"
+            if double and cfg.keep_double:                                                       # 0.10
+                return "GREY", f"модель «нет», но ключ двойной: наш предмет вместе с другим («{double}»)"
             return "TRASH", "модель «нет», оценка парсинга низкая"
         return "GREY", "модель «нет», но ключ живой по парсингу"
     return "GREY", "модель сомневается"
@@ -898,10 +915,15 @@ def _parse_score_of(orig: Any, kw: str, parse_scores: Optional[Dict[str, float]]
 # def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
 #                          config: Optional[L2_5JudgeConfig] = None, card: Optional[Dict[str, Any]] = None,
 #                          parse_scores: Optional[Dict[str, float]] = None) -> Dict[str, Any]:           (до 0.7)
+# def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
+#                          config: Optional[L2_5JudgeConfig] = None, card: Optional[Dict[str, Any]] = None,
+#                          parse_scores: Optional[Dict[str, float]] = None,
+#                          condition_same: Optional[Any] = None) -> Dict[str, Any]:                     (до 0.10)
 def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = True,
                          config: Optional[L2_5JudgeConfig] = None, card: Optional[Dict[str, Any]] = None,
                          parse_scores: Optional[Dict[str, float]] = None,
-                         condition_same: Optional[Any] = None) -> Dict[str, Any]:
+                         condition_same: Optional[Any] = None,
+                         double_keys: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Раскладывает result["keywords"] (принятые) на три корзины.
 
     ВАЛИД остаётся в result["keywords"]; СПОРНЫЕ переходят в result["keywords_grey"] (их разберёт L3);
@@ -912,6 +934,7 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     parse_scores — оценки парсинга {ключ: f}; если не переданы, берутся из самих ключей (f или pre.f).
     condition_same (0.7) — ключи, у которых L1.5 нашёл то же условие другими словами («no credit card» при сиде с
                    «no deposit»). Не переданы — берутся из result["_l1_5_diag"] (пометка condition_zone == "same").
+    double_keys (0.10) — двойные ключи {ключ: связка}, пометка L0 (double_link). Не переданы — берутся из result["_l0_trace"].
     Нет ключа OpenAI или ни у одного ключа нет оценки парсинга — фильтр пропускается, результат не меняется.
     """
     if not enable_l2_5:
@@ -957,6 +980,12 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
             same = {d.get("keyword") for d in (result.get("_l1_5_diag") or [])
                     if isinstance(d, dict) and (d.get("diag") or {}).get("condition_zone") == "same"}
 
+    # 0.10: двойные ключи — наш предмет вместе с другим (пометка L0)
+    norm = lambda k: " ".join(str(k).strip().lower().split())
+    if double_keys is None:
+        double_keys = {d.get("keyword"): d.get("double") for d in (result.get("_l0_trace") or []) if isinstance(d, dict) and d.get("double")}
+    doubles = {norm(k): v for k, v in dict(double_keys or {}).items()}
+
     scores, stats = judge_keys(kws, seed, card_text, cfg)
 
     result.setdefault("anchors", [])
@@ -964,7 +993,8 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     trace: List[Dict[str, Any]] = []
     kept: List[Any] = []
     n = {"VALID": 0, "GREY": 0, "TRASH": 0}
-    n_miss = n_held = n_same = 0
+    # n_miss = n_held = n_same = 0                                                              (до 0.10)
+    n_miss = n_held = n_same = n_double = 0
     for orig, kw, ms, ps in zip(valids, kws, scores, pscores):
         # bucket, reason = decide(ms, ps, cfg)                                                   (до 0.5)
         miss = missing_qualifier(kw, qualifiers)
@@ -973,11 +1003,18 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
             miss = None
             n_same += 1
         # bucket, reason = decide(ms, ps, cfg, miss)                                             (до 0.7)
-        bucket, reason = decide(ms, ps, cfg, miss, same_condition=same_cond)
+        # bucket, reason = decide(ms, ps, cfg, miss, same_condition=same_cond)                   (до 0.10)
+        double = doubles.get(norm(kw))
+        bucket, reason = decide(ms, ps, cfg, miss, same_condition=same_cond, double=double)
         n[bucket] += 1
         mark = {"label": bucket, "model_score": ms, "parse_score": ps, "reason": reason, "source": cfg.judge_model}
         if same_cond:
             mark["qualifier_same_condition"] = True
+        if double:                                                                               # 0.10
+            mark["double"] = double
+            if bucket == "GREY" and decide(ms, ps, cfg, miss, same_condition=same_cond)[0] == "TRASH":
+                mark["double_saved"] = True                  # без исключения ушёл бы в мусор
+                n_double += 1
         if miss:
             mark["qualifier_missing"] = miss
             n_miss += 1
@@ -997,7 +1034,7 @@ def apply_l2_5_filter_en(result: Dict[str, Any], seed: str, enable_l2_5: bool = 
     stats.update({"l2_5_valid": n["VALID"], "l2_5_grey": n["GREY"], "l2_5_trash": n["TRASH"],
                   "l2_5_no_score": sum(1 for x in scores if x is None),
                   "qualifiers": qualifiers, "l2_5_no_qualifier": n_miss, "l2_5_held_by_qualifier": n_held,
-                  "l2_5_same_condition": n_same,
+                  "l2_5_same_condition": n_same, "l2_5_double_saved": n_double,
                   "card": {"ok": bool(card.get("ok")), "inline": card_inline, "model": card.get("model"),
                            "sec": card.get("sec"), "cost_usd": card.get("cost_usd", 0.0), "error": card.get("error", "")},
                   "cost_total_usd": round(stats["cost_usd"] + (card.get("cost_usd", 0.0) or 0.0), 6),

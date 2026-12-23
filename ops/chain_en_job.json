@@ -1,19 +1,19 @@
 {
- "seeds": [
-  "samsung galaxy s21 screen repair"
- ],
- "tag": "w8",
+ "tag": "w9",
  "paid": [
   "l25",
-  "l3",
-  "control",
-  "groups"
+  "l3"
  ],
  "tails": true,
  "rescue": true,
- "twins": true,
  "new_rescue": false,
+ "twins": false,
+ "l3_again": 2,
  "budget_usd": 0.4,
  "scores": true,
- "export": true
+ "export": true,
+ "seeds": [
+  "best women's running shoes",
+  "what is a heat pump"
+ ]
 }

@@ -208,12 +208,53 @@ CASES = [
 ]
 
 
+# 0.7: пометка «двойной ключ» (double_link) — фразы написаны вручную; None — ключ не двойной
+DOUBLE = {
+    "iphone repair": {"iphone and laptop repair": 'and', "iphone & ipad repair photos": 'and', "iphone sales and repair near me": 'and', "iphone repair or replacement": 'or',
+                      "iphone repair vs android repair": 'vs', "iphone repair after water damage": 'after',
+                      "iphone repair": None, "iphone and repairs": None, "iphone screen and repair kit": None, "iphone case repair": None, "iphone repair portland or": None,
+                      "iphone screen repair without losing data": None, "laptop and tablet repair": None, "iphone screen and battery": None},
+    "can you take ibuprofen": {"can you donate blood after taking ibuprofen": 'after', "can you take ibuprofen or aspirin": 'or', "how to take paracetamol and ibuprofen together": 'and',
+                               "can you get a tattoo if you take ibuprofen": 'if', "can you take ubrelvy if you have taken ibuprofen": 'if', "can you take tylenol if you've had ibuprofen": 'if',
+                               "can you take ibuprofen a few hours after taking naproxen": 'after', "how long after taking mefenamic acid can you take ibuprofen": 'after',
+                               "how long after taking ibuprofen can you take naproxen": 'after', "can you take more paracetamol than ibuprofen": 'than', "can you take senna with ibuprofen": 'with',
+                               "can you take naproxen with an ibuprofen allergy": None, "can you take naproxen if you have ibuprofen allergy": None, "can you take aspirin if allergic to ibuprofen": None,
+                               "what can you take if you can t take ibuprofen": None, "can you take tylenol if you can't take ibuprofen": None, "what can you take if you cannot take ibuprofen or tylenol": None,
+                               "what can you take instead of tylenol or ibuprofen": None, "what can you take other than ibuprofen": None, "can you take tylenol if ibuprofen doesn t work": None,
+                               "can you take and ibuprofen": None, "can you take with ibuprofen": None, "if you take an ibuprofen": None, "can you take ibuprofen": None},
+    "best women's running shoes": {"best women's running and gym shoes": 'and', "best women's hiking and running shoes": 'and', "best shoes for weightlifting and running women": 'and',
+                                   "best women's running shoes for flat feet": None, "best insoles for women's running shoes": None},
+    "car hire no deposit": {"car and van hire no deposit": 'and', "car hire no deposit and no credit card": 'and', "car hire no deposit": None, "cheap car hire no deposit dublin": None},
+    "what is a heat pump": {"what is a heat pump vs gas boiler": 'vs', "what is a heat pump and how does it work": 'and', "pump before or after heat exchanger": None, "what is a heat pump": None},
+}
+
+
+def doubles():
+    n, bad = 0, []
+    for seed, rows in DOUBLE.items():
+        f = l0.L0FilterEN(seed, geo=GEO, keys_for_forms=list(rows), qualifiers=QUAL)
+        f.prepare(list(rows))
+        for k, want in rows.items():
+            n += 1
+            got = f.double_link(k)
+            if got != want:
+                bad.append(f"  двойной ключ, сид «{seed}»: «{k}» → {got}; ждали {want}")
+    r = l0.apply_l0_filter_en({'keywords': ["iphone and laptop repair", "iphone case repair", "iphone repair and"]}, "iphone repair", geo=GEO, qualifiers=QUAL)
+    n += 1
+    if [t.get('double') for t in r['_l0_trace']] != ['and', None, None]:
+        bad.append(f"  пометка в записях L0: {[t.get('double') for t in r['_l0_trace']]}")
+    return n, bad
+
+
 def main() -> int:
     total, bad = 0, []
     for seed, rows in CASES:
         n, b = case(seed, rows)
         total += n
         bad += b
+    n, b = doubles()                                        # 0.7
+    total += n
+    bad += b
     print(f"L0 EN {l0.L0_EN_BUILD}: случаев {total}, не сошлось {len(bad)}")
     for b in bad:
         print(b)

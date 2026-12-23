@@ -23,6 +23,7 @@ chain_run_en.py — сквозной запуск английской цепо�
 import argparse
 import array
 import collections
+import dataclasses
 import gc
 import glob
 import gzip
@@ -64,7 +65,8 @@ _tw = R0._load('twins_en', os.path.join('filters', 'twins_en.py'))
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.5"    # платный слой "groups" — сверка групп (filters/group_check_en.py): темы с ответом 0 — в спорные
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.6"    # "rescue": true — возврат ключей с другим названием предмета или действия (filters/rescue_names_en.py)
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.7"    # "twins": true — ключи из одних и тех же слов в одну корзину (filters/twins_en.py), бесплатно
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.8"      # полные наборы прогонов (23.12, 08:20): "new_rescue" дополняет прежний список других названий, а не заменяет его
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.8"    # полные наборы прогонов (23.12, 08:20): "new_rescue" дополняет прежний список других названий, а не заменяет его
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.9"      # двойные ключи (пометка L0 0.7) передаются в L2.5 0.10
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -493,14 +495,15 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         _l25.judge_keys = with_store(orig, store, ctx, budget, RATE_L25.get(cfg.judge_model, 0.05), 'openai', 'L2.5')
         try:
             same = {k for k, c in rec['cond'].items() if c[0] == 'same'}
-            result = _l25.apply_l2_5_filter_en(result, seed, config=cfg, card=card, parse_scores={k: ev[k]['f'] for k in accepted}, condition_same=same)
+            # result = _l25.apply_l2_5_filter_en(result, seed, config=cfg, card=card, parse_scores={k: ev[k]['f'] for k in accepted}, condition_same=same)   (до 0.9)
+            result = _l25.apply_l2_5_filter_en(result, seed, config=cfg, card=card, parse_scores={k: ev[k]['f'] for k in accepted}, condition_same=same, double_keys=rec['double'])
         finally:
             _l25.judge_keys = orig
         for tr in result['_l2_5_trace']:
             j_letter[tr['keyword']] = {'VALID': 'v', 'GREY': 'g', 'TRASH': 't'}[tr['label']] if tr['model_score'] is not None else 'n'
             j_score[tr['keyword']] = tr['model_score']
         st = result['l2_5_stats']
-        print(f"L2.5 ({_l25.L25_EN_BUILD}, {cfg.judge_model}, {cfg.judge_prompt}, ctx {ctx}): валид {st['l2_5_valid']}, спорные {st['l2_5_grey']}, мусор {st['l2_5_trash']}, "
+        print(f"L2.5 ({_l25.L25_EN_BUILD}, {cfg.judge_model}, {cfg.judge_prompt}, ctx {ctx}): валид {st['l2_5_valid']}, спорные {st['l2_5_grey']} (из них двойных вместо мусора {st['l2_5_double_saved']}), мусор {st['l2_5_trash']}, "
               f"без оценки {st['l2_5_no_score']}; спрошено {st.get('asked')}, готовых {st.get('reused')}; ${st['cost_usd']:.4f}; {time.time() - t:.0f} с; {st.get('errors') or ''}", flush=True)
 
     if 'l3' in paid and result['keywords_grey']:
@@ -523,6 +526,21 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         print(f"L3 ({_l3.L3_EN_BUILD}, {cfg3.model_spec}, {cfg3.prompt}, ctx {ctx}): на входе {st.get('input_grey')}, оставлено {st.get('l3_valid')}, "
               f"удалено {st.get('l3_trash')}, без ответа {st.get('l3_error')}; спрошено {st.get('asked')}, готовых {st.get('reused')}; "
               f"${st.get('cost_usd', 0):.4f}; {time.time() - t:.0f} с; запасная модель {st.get('fallback_batches', 0)} пачек; {st.get('errors') or ''}", flush=True)
+
+    again = {}
+    if job.get('l3_again') and 'l3' in paid:                 # 0.9: проверка — двойные ключи спрашиваются у L3 заново, без запаса ответов
+        part_d = [tr['keyword'] for tr in result.get('_l2_5_trace') or [] if tr.get('double_saved')]
+        budget.check(len(part_d) * int(job['l3_again']) * RATE_L3.get(model, 1.0) / 1000.0, 'повтор L3')
+        cost_a = 0.0
+        for i in range(int(job['l3_again'])):                # в каждом повторе другой размер пачки — другое соседство ключей
+            got, sa = _l3.judge_keys(part_d, seed, card, None, repl, dataclasses.replace(cfg3, batch_size=max(3, cfg3.batch_size // (i + 1))))
+            cost_a += sa.get('cost_usd') or 0.0
+            for k, v in zip(part_d, got):
+                again.setdefault(k, []).append(v)
+        budget.add(cost_a, 'gemini' if model.startswith('gemini') else 'openai')
+        first_l3 = {k: l3_ans.get(k) for k in part_d}
+        print(f"двойные ключи, которые без исключения ушли бы в мусор: {len(part_d)}; L3 оставил {sum(v == 1 for v in first_l3.values())}, удалил {sum(v == 0 for v in first_l3.values())}; "
+              f"повторы: оставил {[sum(a[i] == 1 for a in again.values()) for i in range(int(job['l3_again']))]}, ответ каждый раз тот же у {sum(len({first_l3[k], *a}) == 1 for k, a in again.items())}; ${cost_a:.4f}", flush=True)
 
     ctl = {}
     if 'control' in paid:                                    # 0.4: голосование — второе мнение по всем ключам, арбитры на расхождениях
@@ -587,7 +605,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             f.write(json.dumps({'keyword': k, 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[final[k]], 'code': full[k],
                                 'reason': (f'возврат: другое название — {back[k]}' if k in back else why15.get(k)) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
                                 'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'), 'topic': topic.get(k), 'twin': (twin.get(k) or {}).get('twin'),
-                                'f': e['f'], 'band': e['band'], 'mech': e['mech'],
+                                'f': e['f'], 'band': e['band'], 'mech': e['mech'], 'double': rec['double'].get(k), 'l3_again': again.get(k),
                                 'parsers': e['parsers'], 'types': e['types'], 'subtypes': e['subtypes']}, ensure_ascii=False) + '\n')
     with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
         for k in sorted(glue):

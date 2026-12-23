@@ -33,7 +33,8 @@ sys.path.insert(0, ROOT)
 from parser.raw_count_en import KW, RUNS_ENV, run_dirs, slug_of                          # noqa: E402
 
 # EXPORT_EN_BUILD = "export_en_0.1"    # base64: GitHub закрывал звёздочками случайное совпадение трёх букв с одним из своих секретов
-EXPORT_EN_BUILD = "export_en_0.2"      # шестнадцатеричная запись — такие совпадения невозможны
+# EXPORT_EN_BUILD = "export_en_0.2"    # шестнадцатеричная запись — такие совпадения невозможны
+EXPORT_EN_BUILD = "export_en_0.3"      # + связка двойного ключа и повторные ответы L3
 BIT = {'suffix': 1, 'prefix': 2, 'infix': 4, 'missed': 8}
 WIDTH = 3000
 
@@ -113,7 +114,7 @@ def main(argv=None) -> int:
             for line in f:
                 o = json.loads(line)
                 rec.append([o['keyword'], {'VALID': 'V', 'GREY': 'G', 'TRASH': 'T'}[o['label']], o.get('code'), src(o['keyword']), o.get('l25'), o.get('l25_score'), o.get('l3'), o.get('votes'),
-                            o.get('topic'), o.get('twin'), o.get('f'), o.get('band'), o.get('mech'), o.get('types'), o.get('subtypes'), (o.get('reason') or '')[:160]])
+                            o.get('topic'), o.get('twin'), o.get('f'), o.get('band'), o.get('mech'), o.get('types'), o.get('subtypes'), (o.get('reason') or '')[:160], o.get('double'), o.get('l3_again')])
         with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'rt', encoding='utf-8') as f:
             for line in f:
                 o = json.loads(line)
