@@ -1,7 +1,7 @@
 {
- "seeds": ["best women's running shoes", "how much does it cost to replace a boiler"],
+ "seeds": ["solicitors london", "can you take ibuprofen", "what is a heat pump"],
  "tag": "n1",
- "paid": ["l25", "l3"],
- "budget_usd": 1.5,
- "scores": true
+ "stage": "pre",
+ "paid": [],
+ "budget_usd": 0
 }
