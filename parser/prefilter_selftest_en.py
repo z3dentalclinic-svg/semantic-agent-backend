@@ -232,12 +232,63 @@ def digit_check(verbose: bool = False):
     return bad, total
 
 
+# pre_en_0.9 (п. 15): запросы людей, по которым раньше били R12 и R1–R3; рядом — похожие ключи, которые сниматься обязаны
+def names_check(verbose: bool = False):
+    Q = lambda *t: [(q, None) for q in t]
+    A = dict(types=('QUERY',), subtypes=(7, 8, 13, 22, 30))
+    sets = [('can you take ibuprofen', [
+        ('how many ibuprofens can you take in an hour', Q('can you take ibuprofens : s ', 'can you take ibuprofens * i'), A, '', 'форма слова сида, которой нет в словаре'),
+        ('how many ibuprofens can you take at once', Q('can you take ibuprofens * a'), A, '', 'то же'),
+        ('can you take three ibuprofens at once', Q('can you take ibuprofens * a'), A, '', 'то же'),
+        ('can you take ibuprofenq at once', Q('can you take ibuprofenq * a'), A, 'R12', 'не окончание — поломка'),
+        ('can you take d mannose with ibuprofen', Q('can you take d * ibuprofen'), A, '', 'take d — не разорванное «taked»'),
+        ('can you take ibuprofen with vitamin d', Q('can you take ibuprofen * d', 'can you take ibuprofen d *', 'can you take ibuprofen d'), A, '', 'vitamin написал Google'),
+        ('can you take ibuprofen with vitamin c', Q('can you take ibuprofen * c', 'can you take ibuprofen c *'), A, '', 'то же'),
+        ('can you take ibuprofen with vitamin e', Q('can you take ibuprofen e * '), A, '', 'то же'),
+        ('can you take ibuprofen with vitamin k', Q('can you take ibuprofen * k '), A, '', 'то же'),
+        ('can you take ibuprofen after taking vitamin b', Q('can you take ibuprofen b *'), A, '', 'то же'),
+        ('can you take ibuprofen with f', Q('can you take ibuprofen f ', 'can you take ibuprofen * f'), A, 'R1', 'перед буквой служебное слово'),
+        ('can you take ibuprofen with g', Q('can you take ibuprofen g *'), A, 'R1', 'то же'),
+        ('can you take ibuprofen with r', Q('can you take ibuprofen * r '), A, 'R1', 'то же'),
+        ('can you take ibuprofen with n', Q('can you take ibuprofen * n'), A, 'R1', 'то же'),
+        ('can you take ibuprofen s', Q('can you take ibuprofen s *'), A, 'R1', 'буква после слова сида'),
+        ('how often can you take ibuprofen.l', Q('can you take ibuprofen * l '), A, 'R1', 'буква после слова сида'),
+        ('can you take ibuprofen with vitamin z', Q('can you take ibuprofen * z'), dict(types=('TAIL',), subtypes=(160, 579)), 'R1', 'не запрос людей'),
+        ('can u take ibuprofen with z pack', Q('cans you take ibuprofen z * '), A, '', 'буква z — не та, на которую указало правило'),
+        ('can u take ibuprofen after c section', Q('can uou take ibuprofen * c '), A, '', 'то же'),
+        ('can u take ibuprofen and vitamin c together', Q('can uou take ibuprofen * c '), A, '', 'то же'),
+        ('can h take ibuprofen and tylenol', Q('can you 7 h take ibuprofen'), A, 'R3', 'опечатка от нашей пробы'),
+        ('can l take ibuprofen with statins', Q('can you l take ibuprofen'), A, 'R3', 'опечатка от нашей пробы'),
+        ('can j take ibuprofen with naproxen', Q('j * without can you take ibuprofen'), A, 'R3', 'опечатка от нашей пробы'),
+        ('can k take ibuprofen', Q('can you k take ibuprofen'), A, 'R3', 'опечатка от нашей пробы'),
+    ]), ('what is a heat pump', [
+        ('f&p heat pump', Q('f * what is a heat pump', 'f what is a heat pump *'), A, '', 'буквы через &, знак поставил Google'),
+        ('f heat pump', Q('f * what is a heat pump', 'f what is a heat pump *'), A, 'R2', 'наша буква перед словом сида'),
+        ('e heat pump', Q('e * what is a heat pump', 'e what is a heat pump *'), A, 'R2', 'то же'),
+    ])]
+    bad = total = 0
+    for seed, cases in sets:
+        toks, bmap = breakage_info(seed)
+        F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
+        R = {k: rec(q, **kw) for k, q, kw, _e, _n in cases}
+        R.setdefault(seed, rec([(seed + ' a', len(seed) + 2)], parsers=('suffix', 'prefix')))
+        F.apply_rules(R)
+        for k, _q, _kw, exp, note in cases:
+            got = R[k]['rule']
+            total += 1
+            bad += got != exp
+            if verbose or got != exp:
+                print(f"{'ok ' if got == exp else 'НЕТ'} [запрос людей] «{k}» → {got or 'в работе'} (ожидалось: {exp or 'в работе'}; {note})")
+    return bad, total
+
+
 def main(verbose: bool = False) -> int:
     # bad = total = 0                                      (до pre_en_0.4)
     # bad, total = glue_check(verbose)                     (до pre_en_0.6)
     # bad, total = (x + y for x, y in zip(glue_check(verbose), shard_check(verbose)))      (до pre_en_0.7)
     # bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose)))      (до pre_en_0.8)
-    bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose), digit_check(verbose)))
+    # bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose), digit_check(verbose)))      (до pre_en_0.9)
+    bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose), digit_check(verbose), names_check(verbose)))
     for seed, cases in CASES:
         toks, bmap = breakage_info(seed)
         F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)

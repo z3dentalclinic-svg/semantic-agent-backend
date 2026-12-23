@@ -46,7 +46,8 @@ from wordfreq import zipf_frequency as zf
 # PREFILTER_EN_BUILD = "pre_en_0.5"   # ← 23.12.2026, 02:40: без правила R18 (осколок слова сида)
 # PREFILTER_EN_BUILD = "pre_en_0.6"   # ← 23.12.2026, 08:30: оценка f снимала и настоящие запросы (importing car from uk)
 # PREFILTER_EN_BUILD = "pre_en_0.7"   # ← 23.12.2026, 08:55: R11 снимал запросы людей с цифрой (…ibuprofen 4 hours after tylenol)
-PREFILTER_EN_BUILD = "pre_en_0.8"
+# PREFILTER_EN_BUILD = "pre_en_0.8"   # ← 23.12.2026, 09:10: R12 и R1–R3 снимали запросы людей (how many ibuprofens…, …with vitamin d)
+PREFILTER_EN_BUILD = "pre_en_0.9"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -132,6 +133,18 @@ PREFILTER_EN_CHANGES = """
     же месте, и считало ключ эхом; на полном наборе прогонов так пропадала вся семья «… 4 / 5 hours after …». Эхо цифры —
     это ключ, к которому Google ничего не добавил. Если же Google дописал к цифре свои слова и сам пометил ключ как запрос
     людей (класс A), цифра настоящая. Буквы не трогаются: там перебор a…z даёт и помеченные «запросы» («e heat pump»).
+15. (pre_en_0.9, 23.12.2026) Просмотрены все запросы людей (класс A), снятые правилами на полных наборах: ibuprofen — 224,
+    ещё пять сидов — 1 380. Четыре случая, где правило било по настоящему запросу; все правки — только для класса A:
+      а) R12, форма слова сида. Формой считалось слово, которое есть в частотном словаре; у названий лекарств и марок
+         формы там нет, поэтому «how many ibuprofens can you take in 24 hours» (97 ключей) шли как наша поломка. Теперь
+         формой считается и «слово сида + обычное окончание», если оно стоит в 3+ запросах людей;
+      б) R12, разрыв слова. «take d mannose» принималось за разорванное «taked». Если первая часть сама — целое слово
+         сида, разрыва нет;
+      в) R1–R3. Решение принимается по той букве, на которую указало правило, а не по любой другой одиночной букве
+         ключа: «can u take ibuprofen with z pack», «can u take ibuprofen after c section»;
+      г) R1. Последняя буква после значимого слова, которое написал сам Google, — часть названия, а не наш перебор:
+         «can you take ibuprofen with vitamin d», «…after taking vitamin c». После служебных слов и слов сида — как раньше
+         («can you take ibuprofen with f» снимается). Сюда же — буквы через &, которого мы не набирали («f&p heat pump»).
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -143,6 +156,7 @@ _ZW = re.compile(r'[​-‏⁠﻿]')
 _CONF = str.maketrans({'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j',
                        'ѕ': 's', 'ԁ': 'd', 'ο': 'o', 'ρ': 'p', 'α': 'a', 'ν': 'v', 'κ': 'k', 'τ': 't', 'ι': 'i'})
 _LETTER = re.compile(r'^[^a-z0-9]*([a-z])[^a-z0-9]*$')          # одна буква, символы вокруг не в счёт
+_AMP = re.compile(r'(?<![a-z0-9])([a-z])\s?&\s?([a-z])(?![a-z0-9])')          # pre_en_0.9: две буквы через &
 _OTHER_LANGS = ['de', 'fr', 'es', 'it', 'nl', 'pt', 'pl', 'sv', 'da', 'nb', 'tr', 'fi', 'cs', 'ro', 'hu', 'id', 'ms',
                 'vi', 'fil', 'ca', 'sh', 'sk', 'sl', 'lt', 'lv']
 GOOD_SUBTYPES = {7, 8, 13, 30, 512}
@@ -386,11 +400,13 @@ class PreFilterEN:
     COLLOC_MIN_KEYS = 3         # v1: сочетание «слово + символ» настоящее, если Google сам написал его в 3+ ключах…
     COLLOC_MIN_SHARE = 0.10     # v1: …и это не меньше 10% ключей с таким сочетанием
     ECHO_DIVERSITY = 4          # v1: 4+ разных букв в одном месте рядом с одним словом — след перебора (для цифр не применяется)
+    NAME_MAX_ZIPF = 6.0         # v1 (pre_en_0.9): значимое слово — реже этой частоты (тот же порог, что у слов сида: with 7,0; vitamin 4,6)
     WORD_LETTER_ZIPF = 6.5      # одиночная буква — самостоятельное слово языка (a: 7,4; i: 7,1; остальные ≤ 5,9)
     NOTE_OWN_LETTER = 'буква наша, эхо не доказано'   # v1 (pre_en_0.2): пометка ключа с нашей буквой в конце
     CURSOR_SPLITS_WORD = True   # v1: курсор внутри слова запроса делит его на два (i|phone → i, phone). False — не делит
     FORM_ENDINGS = ('s', 'es', 'ed', 'ing', 'er', 'ers')   # v1: окончания форм слова сида (грамматика, не список слов)
     FORM_ENDINGS_E = ('d', 'r', 'rs')                      # v1: …после конечной e (hire → hired, hirer)
+    FORM_MIN_LIVE = 3        # v1 (pre_en_0.9): …или «слово сида + окончание» стоит в стольких запросах людей (класс A)
     FORM_MIN_ZIPF = 3.0      # v1: «настоящее английское слово» для форм короче слова сида (solicitor, panel, shoe)
 
     def __init__(self, seed: str, breakage_tokens: Iterable[str], mode: str = "v1",
@@ -437,6 +453,7 @@ class PreFilterEN:
             self._seed_run[self.SW[_i]] = max(self._seed_run.get(self.SW[_i], 1), _j - _i + 1)
             _i = _j + 1
         self._sym: Dict[str, Dict[int, tuple]] = {}
+        self._live_tok: Dict[str, int] = {}                          # pre_en_0.9: слово → в скольких запросах людей (класс A) стоит
         self.COLLOC: Set[tuple] = set()
         self.DIV: Dict[tuple, int] = {}
         self._near = self.near if mode == 'baseline' else self.near_v1
@@ -460,8 +477,9 @@ class PreFilterEN:
             for k in keys:
                 toks.update(k.split())
             for s in self.SEEDW:
+                # and t.isalpha() and zf(t, 'en') > 0}          (до pre_en_0.9)
                 self.FORMS[s] = {s} | {t for t in toks if t != s and t.startswith(s) and len(t) <= len(s) + 3
-                                       and t.isalpha() and zf(t, 'en') > 0}
+                                       and t.isalpha() and (zf(t, 'en') > 0 or self._live_form(t, s))}
         self.ALLF = set().union(*self.FORMS.values()) if self.FORMS else set()
 
     # ── R1–R3, R7, R10 (apply_rules.py) ──────────────────────────────────────
@@ -523,6 +541,11 @@ class PreFilterEN:
                 return True
         return False
 
+    def _live_form(self, t: str, s: str) -> bool:
+        """pre_en_0.9 (п. 15а): «слово сида + обычное окончание» стоит в 3+ запросах людей — это форма слова (ibuprofens)."""
+        ends = self.FORM_ENDINGS + (self.FORM_ENDINGS_E if s.endswith('e') else ())
+        return t[len(s):] in ends and self._live_tok.get(t, 0) >= self.FORM_MIN_LIVE
+
     def foreign_strong(self, k: str) -> bool:
         return any(token_lang(t)[0] in ('script', 'pure') for t in k.split() if t not in self.SEEDISH)
 
@@ -560,7 +583,9 @@ class PreFilterEN:
         этого слова в ключе нет. → ключ с правильным словом на месте искажения, иначе None."""
         return self._breakage_q(key, set(_nk(query.lower()).replace('*', ' ').split()))
 
-    def _breakage_q(self, key: str, q: Set[str], intact: Optional[Set[str]] = None, q_all: Optional[Set[str]] = None) -> Optional[str]:
+    # def _breakage_q(self, key, q, intact=None, q_all=None):          (до pre_en_0.9)
+    def _breakage_q(self, key: str, q: Set[str], intact: Optional[Set[str]] = None, q_all: Optional[Set[str]] = None,
+                    live: bool = False) -> Optional[str]:
         """q — слова, которые набрали мы (в архиве — слова запроса-примера, в v1 — слова всех источников).
         intact (v1) — слова сида, которые хотя бы в одном источнике мы набрали целыми: если Google и на целое
         слово вернул ключ без него, замена — его собственная, а не след нашей поломки."""
@@ -577,6 +602,8 @@ class PreFilterEN:
             F = self.FORMS[s]
             for i, t in enumerate(w[:-1]):
                 if (t + w[i + 1]) in F and t in qa and w[i + 1] in qa:
+                    if live and t in F:                      # pre_en_0.9 (п. 15б): слово сида целое — «take d mannose»
+                        continue
                     hits.append((i, i + 2, s))
                     break
             if any(t in F for t in w):
@@ -1058,6 +1085,22 @@ class PreFilterEN:
             return True
         return ds is not None and not c.isdigit() and self.DIV.get((ds, False), 0) >= self.ECHO_DIVERSITY
 
+    def _google_name(self, K: List[str], i: int, x: dict) -> bool:
+        """pre_en_0.9 (п. 15г): перед последней буквой стоит значимое слово, которое написал сам Google (vitamin d, hepatitis b)."""
+        if i < 1:
+            return False
+        w = K[i - 1]
+        if len(w) < 3 or not w.isalpha() or self._sw(w) or self._seedish(w) or not 0 < zf(w, 'en') < self.NAME_MAX_ZIPF:
+            return False
+        return any(w not in q.lower() for q, _cp in x['queries'])
+
+    @staticmethod
+    def _amp_name(k: str, c: str, x: dict) -> bool:
+        """pre_en_0.9 (п. 15г): буква стоит в паре через &, а мы этот знак не набирали (f&p, m & s)."""
+        if not any(c in m.groups() for m in _AMP.finditer(k)):
+            return False
+        return bool(x['queries']) and not any('&' in q for q, _cp in x['queries'])
+
     def _seedish(self, t: str) -> bool:
         return t in self.SEEDISH or plain(t) in self.SEEDISH
 
@@ -1232,13 +1275,23 @@ class PreFilterEN:
 
         v1 = self.mode != 'baseline'
         if v1:
+            self._live_tok = collections.Counter(t for k, x in R.items() if mech_class(x['types'], x['subtypes']) == 'A' for t in set(k.split()))
             self._build_forms_v1(R.keys())
             self._collect_symbols(R)
             for rid, fn in (('R1', self.r1_v1), ('R2', self.r2_v1), ('R3', self.r3_v1)):
                 for k, x in work():
                     K = self._ktoks(k)
                     hit = fn(K)
-                    if hit and (self._is_echo(k, K, hit[0], x) or self.echo_symbol_v1(k, x)):
+                    # if hit and (self._is_echo(k, K, hit[0], x) or self.echo_symbol_v1(k, x)):          (до pre_en_0.9)
+                    if not hit:
+                        continue
+                    live = mech_class(x['types'], x['subtypes']) == 'A'
+                    if not (self._is_echo(k, K, hit[0], x) or (not live and self.echo_symbol_v1(k, x))):
+                        continue
+                    if live and ((rid == 'R1' and self._google_name(K, hit[0], x)) or self._amp_name(k, hit[1], x)):      # pre_en_0.9 (п. 15г)
+                        st['буква — часть названия'] += 1
+                        continue
+                    if True:
                         mark(k, 'брак', rid)
         else:
             for rid, fn in (('R1', self.r1), ('R2', self.r2), ('R3', self.r3)):
@@ -1303,7 +1356,8 @@ class PreFilterEN:
         for k, x in work():
             if v1:
                 typed[k] = self._typed(x)
-                tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1])
+                # tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1])          (до pre_en_0.9)
+                tw = self._breakage_q(k, typed[k][0], typed[k][2], typed[k][1], live=mech_class(x['types'], x['subtypes']) == 'A')
                 is_echo = self.echo(k, self._ktoks(k)) and self.echo_symbol_v1(k, x)
             else:
                 tw = self.breakage(k, self.example_query(x))

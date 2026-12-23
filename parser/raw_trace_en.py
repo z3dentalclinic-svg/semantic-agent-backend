@@ -55,6 +55,23 @@ def main(argv=None) -> int:
     load = lambda n: json.load(open(os.path.join(ROOT, 'ops', n), encoding='utf-8'))
     table, job = load('chain_en_seeds.json')['seeds'], load('raw_trace_en_job.json')
     dirs, t0 = {p: run_dirs(p) for p in RUNS_ENV}, time.time()
+    if job.get('only_side'):                                  # подсказки боковых блоков, которых нет в файлах ключей, — в зашифрованном виде
+        import hashlib
+        from parser.export_en import WIDTH, seal
+        rows = []
+        for seed in job['seeds']:
+            side, union = set(), set()
+            for r in table[seed]:
+                p, _, name = r.partition('=')
+                side |= side_blocks(dirs[p][name]); union |= keys_of(dirs[p][name])
+            rows += [[k, seed] for k in sorted(side - union)]
+            print(f'== {slug_of(seed)}: в боковых блоках {len(side)}, нет в файлах ключей {len(side - union)}; {time.time() - t0:.0f} с', flush=True)
+        data = gzip.compress(json.dumps({'keys': rows, 'raw_union': 0, 'records': 0}, ensure_ascii=False).encode('utf-8'))
+        z = seal(data, os.path.join(ROOT, 'ops', 'export_pub.pem'))
+        print(f"#EK side {hashlib.sha256(data).hexdigest()} {len(data)} {z['key']}")
+        for i in range(0, len(z['data']), WIDTH):
+            print(f"#ED side {z['data'][i:i + WIDTH]}")
+        return 0
     for seed in job['seeds']:
         tot, side, union = [0, 0, 0, 0], set(), set()
         for r in table[seed]:
