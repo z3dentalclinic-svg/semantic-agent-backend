@@ -1,0 +1,53 @@
+{
+ "note": "Полные наборы прогонов (все четыре парсера) для восьми сидов, у которых в chain_en_seeds.json взяты не все прогоны. Без повторного парсинга.",
+ "seeds": {
+  "rtx 3060 price": [
+   "suffix=20261206-142003-rtx-3060-price",
+   "prefix=20261207-002311-rtx-3060-price",
+   "infix=20261208-233542-rtx-3060-price",
+   "missed=20261209-132641-rtx-3060-price"
+  ],
+  "can you take ibuprofen": [
+   "suffix=20261206-125816-can-you-take-ibuprofen",
+   "prefix=20261207-000739-can-you-take-ibuprofen",
+   "infix=20261208-231309-can-you-take-ibuprofen",
+   "missed=20261209-115413-can-you-take-ibuprofen"
+  ],
+  "epson et 2850 driver download": [
+   "suffix=20261206-144546-epson-et-2850-driver-download",
+   "prefix=20261207-003837-epson-et-2850-driver-download",
+   "infix=20261208-235701-epson-et-2850-driver-download",
+   "missed=20261209-141004-epson-et-2850-driver-download"
+  ],
+  "samsung galaxy s21 screen repair": [
+   "suffix=20261206-151724-samsung-galaxy-s21-screen-repair",
+   "prefix=20261207-005402-samsung-galaxy-s21-screen-repair",
+   "infix=20261209-000856-samsung-galaxy-s21-screen-repair",
+   "missed=20261209-152603-samsung-galaxy-s21-screen-repair"
+  ],
+  "is it worth getting solar panels": [
+   "suffix=20261206-192120-is-it-worth-getting-solar-panels",
+   "prefix=20261207-025721-is-it-worth-getting-solar-panels",
+   "infix=20261209-040846-is-it-worth-getting-solar-panels",
+   "missed=20261210-020607-is-it-worth-getting-solar-panels"
+  ],
+  "how much does it cost to replace a boiler": [
+   "suffix=20261206-180443-how-much-does-it-cost-to-replace-a-boile",
+   "prefix=20261207-015716-how-much-does-it-cost-to-replace-a-boile",
+   "infix=20261209-012629-how-much-does-it-cost-to-replace-a-boile",
+   "missed=20261209-203614-how-much-does-it-cost-to-replace-a-boile"
+  ],
+  "import car from uk": [
+   "suffix=20261206-183549-import-car-from-uk",
+   "prefix=20261207-022720-import-car-from-uk",
+   "infix=20261209-025745-import-car-from-uk",
+   "missed=20261210-001937-import-car-from-uk"
+  ],
+  "what is a heat pump": [
+   "suffix=20261206-185848-what-is-a-heat-pump",
+   "prefix=20261207-024222-what-is-a-heat-pump",
+   "infix=20261209-032935-what-is-a-heat-pump",
+   "missed=20261210-011050-what-is-a-heat-pump"
+  ]
+ }
+}
