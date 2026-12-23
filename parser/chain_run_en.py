@@ -66,7 +66,8 @@ _tw = R0._load('twins_en', os.path.join('filters', 'twins_en.py'))
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.6"    # "rescue": true — возврат ключей с другим названием предмета или действия (filters/rescue_names_en.py)
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.7"    # "twins": true — ключи из одних и тех же слов в одну корзину (filters/twins_en.py), бесплатно
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.8"    # полные наборы прогонов (23.12, 08:20): "new_rescue" дополняет прежний список других названий, а не заменяет его
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.9"      # двойные ключи (пометка L0 0.7) передаются в L2.5 0.10
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.9"    # двойные ключи (пометка L0 0.7) передаются в L2.5 0.10
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.10"     # "extra": "planner" — ключи планировщика Google проходят те же слои; к моделям идут только они
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -227,6 +228,22 @@ def with_store(orig, store: PaidStore, ctx: str, budget: Budget, rate: float, pr
         st['asked'], st['reused'] = len(need), len(keys) - len(need)
         return have, st
     return judge
+
+
+def planner_extra(seed: str, slug: str, base: str, ev: dict) -> dict:
+    """Ключи планировщика (файл parser/planner_en.py), которых в сырье парсера нет даже в другом написании: {ключ: сведения для L0–L2.5}.
+    Это готовые запросы Google, следов нашего перебора в них нет — первая чистка им не нужна, оценка парсинга — как у живого ключа."""
+    path = os.path.join(base, 'planner', slug + '.json.gz')
+    d = json.load(gzip.open(path, 'rt', encoding='utf-8'))
+    have, out = {canon(k) for k in ev}, {}
+    for name, rows in (d.get('ideas') or {}).items():
+        for k, _v in rows:
+            k = ' '.join(str(k).lower().split())
+            c = canon(k)
+            if c and c not in have:
+                have.add(c)
+                out[k] = {'band': 'живой', 'f': 0.95, 'mech': 'G', 'parsers': 0, 'sources': 0, 'note': 'планировщик Google', 'lone': 0.0, 'types': [], 'subtypes': []}
+    return out
 
 
 def google_instead(seed: str, forms, geo, quals, without: dict, accepted, grey, ql, sim) -> dict:
@@ -406,6 +423,12 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         order0 = {k: i for i, k in enumerate(pre['qlog'][1])}
         ev = {k: v for k, v in sorted({**ev, **pre['glue_ev']}.items(), key=lambda x: order0.get(x[0], 0))}
         glue = {}
+    extra = {}
+    if job.get('extra') == 'planner':                       # 0.10: ключи планировщика — рядом с ключами парсера (L2 считает хвосты по всем вместе)
+        extra = planner_extra(seed, slug, base, ev)
+        glue = {k: v for k, v in glue.items() if k not in extra}
+        ev = {**ev, **extra}
+        print(f"ключей планировщика, которых нет у парсера: {len(extra)}", flush=True)
     keys = sorted(set(ev) | set(glue))
     t1 = time.time()
     print(f"== {slug}: после пре-фильтра {len(keys)}, из них отложено с подставленным местом {sum(1 for g in glue.values() if g.get('rule') == 'R16')}, с подставленным хвостом {sum(1 for g in glue.values() if g.get('rule') == 'R17')}; "
@@ -483,6 +506,9 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
               f"{len(back_d.get('action') or [])}, отброшено {len(back_d.get('dropped') or [])}; из мусора в спорные {len(back)}; ${back_d.get('cost_usd', 0):.4f}; {back_d.get('error') or ''}", flush=True)
         print(f"#W {slug} lost_object " + ' '.join(hh(x) for x in back_d.get('object') or []))
         print(f"#W {slug} lost_action " + ' '.join(hh(x) for x in back_d.get('action') or []))
+    if extra:                                                # 0.10: ключи парсера уже решены прошлым прогоном — модели видят только новые
+        accepted, grey = [k for k in accepted if k in extra], [k for k in grey if k in extra]
+        print(f"ключи планировщика после L0–L2: валид {len(accepted)}, спорные {len(grey)}, мусор {len(extra) - len(accepted) - len(grey)}", flush=True)
     result = {'keywords': list(accepted), 'keywords_grey': list(grey), 'anchors': [], 'seed_qualifier_replacements': repl}
     store = PaidStore(os.path.join(base, 'paid', slug + '.jsonl'))
 
@@ -591,6 +617,24 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         print(f"двойники ({_tw.TWINS_EN_BUILD}): {dict(collections.Counter(now[k] + '→' + m['to'] for k, m in twin.items()))}", flush=True)
 
     valid, left = set(result['keywords']), set(result['keywords_grey'])
+    if extra:                                                # 0.10: итог — только по ключам планировщика; ключи уходят зашифрованной выгрузкой
+        from parser.export_en import WIDTH, seal
+        rows = [[k, 'V' if k in valid else 'G' if k in left else 'T', full[k], j_score.get(k), l3_ans.get(k), rec['double'].get(k),
+                 ((f'возврат: {back[k]}' if k in back else why15.get(k)) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']) or '')[:160]] for k in sorted(extra)]
+        out = os.path.join(base, f"{job.get('tag') or 'planner'}-{slug}")
+        os.makedirs(out, exist_ok=True)
+        with gzip.open(os.path.join(out, 'result.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
+            for r in rows:
+                f.write(json.dumps({'keyword': r[0], 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[r[1]], 'code': r[2], 'l25_score': r[3], 'l3': r[4], 'double': r[5], 'reason': r[6]}, ensure_ascii=False) + '\n')
+        nf = collections.Counter(r[1] for r in rows)
+        print(f"ИТОГ {slug}, ключи планировщика: валид {nf['V']}, спорных {nf['G']}, мусор {nf['T']}; всего {len(rows)}; {time.time() - t0:.0f} с; память {rss()} МБ")
+        data = gzip.compress(json.dumps({'keys': rows, 'raw_union': 0, 'records': 0, 'seed': seed, 'card': _l3.card_lines(card)}, ensure_ascii=False).encode('utf-8'), 9)
+        z = seal(data, os.path.join(ROOT, 'ops', 'export_pub.pem'))
+        print(f"#EK {slug} {hashlib.sha256(data).hexdigest()} {len(data)} {z['key']}")
+        for i in range(0, len(z['data']), WIDTH):
+            print(f"#ED {slug} {z['data'][i:i + WIDTH]}")
+        sys.stdout.flush()
+        return
     final = {k: ('S' if full[k] == 'S' else 'V' if k in valid else 'G' if k in left else 'T') for k in keys}
     nf = collections.Counter(final.values())
     print(f"ИТОГ {slug}: валид {nf['V']}, осталось спорных {nf['G']}, мусор {nf['T']}, отложено {nf['S']}; всего {len(keys)}; {time.time() - t0:.0f} с; память {rss()} МБ")
