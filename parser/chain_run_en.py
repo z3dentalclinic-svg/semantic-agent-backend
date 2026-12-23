@@ -314,6 +314,8 @@ def rescue_layer(seed: str, slug: str, full: dict, why15: dict, forms, geo, card
     obj, act = name(ko), name(ka)
     path = os.path.join(base, 'cards', f'{slug}-rescue.json')
     d = json.load(open(path, encoding='utf-8')) if os.path.isfile(path) and not job.get('new_rescue') else None
+    if d and d.get('build') != _res.RESCUE_EN_BUILD:           # другая редакция вопроса — спросить заново
+        d = None
     if d is None:
         sf = {t for w in seed.lower().split() for t in _tails._tok(w)} | {t for v in forms.values() for f in v for t in _tails._tok(f)}
         fw, neg, isp = R0._l0.FUNCTION_WORDS, R0._l0.NEGATIONS, place_test(geo)
