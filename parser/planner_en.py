@@ -23,7 +23,8 @@ from parser.export_en import WIDTH, seal                                        
 from parser.raw_count_en import slug_of                                                   # noqa: E402
 
 # PLANNER_EN_BUILD = 'planner_en_0.1'                     # только частота списка ключей
-PLANNER_EN_BUILD = 'planner_en_0.2'                       # + режим «ideas»: приходят ли ключи в ответ планировщика на сам сид
+# PLANNER_EN_BUILD = 'planner_en_0.2'                     # + режим «ideas»: приходят ли ключи в ответ планировщика на сам сид
+PLANNER_EN_BUILD = 'planner_en_0.3'                       # ответ планировщика сохраняется на сервере (для цепочки); режим «volume» — частота всех ключей сида
 NO_MAX, WEAK = 10, 0.70                                   # граница правки L2.5 0.8 (см. filters/l2_5_filter_en.py)
 MAX_WORDS, MAX_CHARS = 10, 80                             # пределы Google Ads на один ключ
 BAD = re.compile(r"[^\w\s&'’$#+\-/.]", re.U)              # знаки, которые Google Ads не принимает
@@ -68,6 +69,11 @@ async def ideas(a, job, mod):
     ответ выгружается целиком (зашифрованно, с порядком и частотой), сверка с ключами — уже на месте."""
     mod.IDEAS_MAX_PAGES = job.get('pages', 12)
     t0, out, stats = time.time(), {}, {}
+    if job.get('probe'):                                  # фразы, написанные вручную: отвечает ли планировщик на саму тему
+        m, _st, bad = await ask(mod, job['probe'], '')
+        for q in job['probe']:
+            r = await mod.planner_ideas(q, '', 'en')
+            print(f"проба «{q}»: частота {(m.get(q) or {}).get('volume')}, идей {len(r.get('ideas') or [])}, страниц {(r.get('stats') or {}).get('pages')}{'; ошибка ' + str(r.get('error'))[:120] if r.get('error') else ''}", flush=True)
     for name, code in COUNTRIES:
         for seed in job['seeds']:
             if time.time() - t0 > job.get('limit_s', 330):
@@ -81,7 +87,56 @@ async def ideas(a, job, mod):
             stats.setdefault(seed, {})[name] = {**{k: st.get(k) for k in ('ideas', 'pages', 'geo', 'language', 'api_version')}, 'error': r.get('error')}
             err = re.sub(r'\d[\d-]{5,}', '…', r.get('error') or '')[:160]
             print(f"{name}, сид {job['seeds'].index(seed) + 1}: идей {len(out[seed][name])}, страниц {st.get('pages')}, {st.get('wall')} с{'; ошибка ' + err if err else ''}", flush=True)
+    if job.get('save'):                                   # 0.3: закрытый файл на сервере — вход для цепочки фильтров (chain_run_en, "extra": "planner")
+        d = os.path.join(a.out_base, 'planner')
+        os.makedirs(d, exist_ok=True)
+        for seed, by in out.items():
+            f = os.path.join(d, slug_of(seed) + '.json.gz')
+            with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
+                json.dump({'seed': seed, 'when': time.strftime('%Y-%m-%d %H:%M'), 'build': PLANNER_EN_BUILD, 'ideas': by}, g, ensure_ascii=False)
+            os.replace(f + '.tmp', f)
+        print(f"сохранено на сервере: {len(out)} сидов, разных ключей {sum(len({k for v in by.values() for k, _ in v}) for by in out.values())}")
     send({'keys': [], 'raw_union': 0, 'records': 0, 'ideas': out, 'stats': stats})
+    return 0
+
+
+async def volume(a, job, mod):
+    """Режим «volume»: частота всех годных и спорных ключей сида (итог прогона job['tag']) и ключей, которых в нём нет, но они нужны
+    (job['want'] — отпечатки: мусор, отложенные, снятые первой чисткой). На экран — числа, ключи — зашифрованной выгрузкой."""
+    names = job.get('countries') or [n for n, _ in COUNTRIES]
+    want, rows, orig = set(job.get('want') or []), {}, {}
+    hh = lambda s, k: hashlib.sha256(f'want|{s}|{k}'.encode('utf-8')).hexdigest()[:12]
+    for seed in job['seeds']:
+        base = os.path.join(a.out_base, f"{job['tag']}-{slug_of(seed)}")
+        got = set()
+        with gzip.open(os.path.join(base, 'result.jsonl.gz'), 'rt', encoding='utf-8') as f:
+            for x in f:
+                o = json.loads(x)
+                if o['label'] in ('VALID', 'GREY') or hh(seed, o['keyword']) in want:
+                    got.add(o['keyword'])
+        with gzip.open(os.path.join(base, 'glue.jsonl.gz'), 'rt', encoding='utf-8') as f:
+            got |= {k for x in f for k in [json.loads(x)['keyword']] if hh(seed, k) in want}
+        rows[seed] = {k: {} for k in sorted(got)}
+        for k in got:
+            q = clean(k)
+            if fits(q):
+                orig.setdefault(q, []).append((seed, k))
+    keys = sorted(orig)
+    print(f"сидов {len(rows)}, ключей {sum(map(len, rows.values()))}, к запросу разных {len(keys)}", flush=True)
+    n_asked = {s: 0 for s in rows}
+    for q, L in orig.items():
+        for s, _k in L:
+            n_asked[s] += 1
+    for name in names:
+        code, t0 = dict(COUNTRIES)[name], time.time()
+        m, st, bad = await ask(mod, keys, code)
+        for q, x in m.items():
+            for s, k in orig.get(q, ()):
+                rows[s][k][name] = x.get('volume') or 0
+        print(f"{name}: ответ по {len(m)} из {len(keys)}, с частотой {sum(1 for x in m.values() if x.get('volume'))}; ошибки {bad or 'нет'}; {time.time() - t0:.0f} с", flush=True)
+    order = [n for n, _ in COUNTRIES if n in names]
+    pack = {s: {k: [v.get(n) for n in order] for k, v in d.items()} for s, d in rows.items()}
+    send({'keys': [], 'raw_union': 0, 'records': 0, 'countries': order, 'volume': pack, 'asked': n_asked})
     return 0
 
 
@@ -94,6 +149,8 @@ async def work(a):
     print(f"{PLANNER_EN_BUILD}: модуль планировщика {mod.BUILD}, настроен: {'да' if mod.is_configured() else 'нет'}")
     if job.get('mode') == 'ideas':
         return await ideas(a, job, mod)
+    if job.get('mode') == 'volume':
+        return await volume(a, job, mod)
     rows, skipped = [], 0
     for seed in job['seeds']:
         with gzip.open(os.path.join(a.out_base, f"{job['tag']}-{slug_of(seed)}", 'result.jsonl.gz'), 'rt', encoding='utf-8') as f:
