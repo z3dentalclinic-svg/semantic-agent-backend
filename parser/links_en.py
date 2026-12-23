@@ -25,7 +25,7 @@ sys.path.insert(0, ROOT)
 from parser.merge_en import canon                                                         # noqa: E402
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                               # noqa: E402
 
-LINKS_EN_BUILD = 'links_en_0.5'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид); 0.5: "marks" — наборы с порогом на каждом сиде
+LINKS_EN_BUILD = 'links_en_0.6'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид); 0.5: "marks" — наборы с порогом на каждом сиде; 0.6: "check" — проверка набора на незнакомом сиде
 norm = lambda s: ' '.join(str(s).lower().split())
 
 
@@ -359,6 +359,84 @@ def struct_map(base, seeds, marks, limit_s):
     return {'maps': out, 'seeds': seeds, 'valid': N, 'everything': everything}
 
 
+def pick(own, req, base_n, N, use, T, drop=()):
+    """жадный набор: порог T% на каждом сиде из use (без удаления лишних)"""
+    need = {s: -(-N[s] * T // 100) for s in use}
+    done, have, chosen = {s: 0 for s in use}, {s: 0 for s in use}, []
+    heap = []
+    for i in range(len(own)):
+        if i in drop or not req[i]:
+            continue
+        v = sum(base_n[i][s] / N[s] for s in use if base_n[i][s])
+        if v:
+            heap.append((-v / req[i], i))
+    heapq.heapify(heap)
+    while heap and any(have[s] < need[s] for s in use):
+        _, i = heapq.heappop(heap)
+        v = 0.0
+        for s in use:
+            if have[s] < need[s] and own[i][s]:
+                v += _count(own[i][s] & ~done[s]) / N[s]
+        if not v:
+            continue
+        v = -v / req[i]
+        if heap and v > heap[0][0]:
+            heapq.heappush(heap, (v, i))
+            continue
+        chosen.append(i)
+        for s in use:
+            if own[i][s]:
+                done[s] |= own[i][s]
+                have[s] = _count(done[s])
+    return chosen
+
+
+def struct_check(base, seeds, T, limit_s):
+    """1) сколько ключей держат агенты и парсеры по отдельности и вместе; 2) проверка на незнакомом сиде: набор собран по остальным сидам, а считается на отложенном"""
+    t0, D = time.time(), [struct_seed(base, seed) for seed in seeds]
+    names = sorted(set().union(*D))
+    own = [[int(d[n][2], 16) if n in d else 0 for d in D] for n in names]
+    n1 = [[_count(b) for b in x] for x in own]
+    S = range(len(seeds))
+    alls = [0] * len(seeds)
+    for x in own:
+        for s, b in enumerate(x):
+            alls[s] |= b
+    N = [max(1, _count(b)) for b in alls]
+    for lvl, pos in (('агент', 1), ('парсер', 0)):
+        B, R = {}, collections.Counter()
+        for i, n in enumerate(names):
+            k = n.split('\t')[pos]
+            b = B.setdefault(k, [0] * len(seeds))
+            for s in S:
+                b[s] |= own[i][s]
+            R[k] += sum(d[n][0] for d in D if n in d)
+        have, order, left = [0] * len(seeds), [], set(B)
+        while left:
+            k = max(sorted(left), key=lambda k: sum(_count(have[s] | B[k][s]) / N[s] for s in S))
+            left.discard(k)
+            have = [have[s] | B[k][s] for s in S]
+            c = [100.0 * _count(have[s]) / N[s] for s in S]
+            order.append(f"+{k or '—'} ({R[k]} запр.): всего {100.0 * sum(map(_count, have)) / sum(N):.2f}%, худший сид {min(c):.1f}%")
+        print(f'{lvl} по очереди: ' + '; '.join(order), flush=True)
+    res = []
+    for s in S:
+        if time.time() - t0 > limit_s:
+            print('время вышло'); break
+        use = [x for x in S if x != s]
+        req = [sum(D[x][n][0] for x in use if n in D[x]) for n in names]
+        ch = pick(own, req, n1, N, use, T)
+        b = 0
+        for i in ch:
+            b |= own[i][s]
+        cost = sum(D[s][names[i]][0] for i in ch if names[i] in D[s])
+        res.append((100.0 * _count(b) / N[s], cost))
+        print(f'незнакомый сид {slug_of(seeds[s])}: набор {T}% по остальным 12 сидам — структур {len(ch)}; здесь держит {res[-1][0]:.1f}% ключей за {cost} запросов (сейчас {sum(x[0] for x in D[s].values())}); {time.time() - t0:.0f} с', flush=True)
+    if res:
+        print(f'в среднем на незнакомом сиде: {sum(a for a, _ in res) / len(res):.1f}% ключей, запросов {sum(b for _, b in res) // len(res)}; худший {min(a for a, _ in res):.1f}%')
+    return None
+
+
 def _once(B) -> int:
     a = b = 0                                                 # a — встретился хотя бы раз, b — хотя бы два раза
     for x in B:
@@ -399,7 +477,7 @@ def main(argv=None) -> int:
     os.makedirs(os.path.join(a.out_base, 'links'), exist_ok=True)
     if job.get('struct'):
         from parser.export_en import WIDTH, seal
-        r = struct_map(a.out_base, job['seeds'], job['marks'], a.limit) if job.get('marks') else struct_total(a.out_base, job['seeds'], a.limit)
+        r = struct_check(a.out_base, job['seeds'], job['check'], a.limit) if job.get('check') else struct_map(a.out_base, job['seeds'], job['marks'], a.limit) if job.get('marks') else struct_total(a.out_base, job['seeds'], a.limit)
         if r is None:
             return 0
         data = gzip.compress(json.dumps({'keys': [], 'raw_union': 0, 'records': 0, **r}, ensure_ascii=False).encode('utf-8'), 9)
