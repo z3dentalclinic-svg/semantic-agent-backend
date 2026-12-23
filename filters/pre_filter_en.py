@@ -44,7 +44,8 @@ from wordfreq import zipf_frequency as zf
 # PREFILTER_EN_BUILD = "pre_en_0.3"   # ← до 23.12.2026: без правила R16 (место подставил Google)
 # PREFILTER_EN_BUILD = "pre_en_0.4"   # ← 23.12.2026, 00:50: без правила R17 (хвост подставил Google)
 # PREFILTER_EN_BUILD = "pre_en_0.5"   # ← 23.12.2026, 02:40: без правила R18 (осколок слова сида)
-PREFILTER_EN_BUILD = "pre_en_0.6"
+# PREFILTER_EN_BUILD = "pre_en_0.6"   # ← 23.12.2026, 08:30: оценка f снимала и настоящие запросы (importing car from uk)
+PREFILTER_EN_BUILD = "pre_en_0.7"
 
 # Правки режима v1 против исследования 13.12 (план согласован с Andrew 13.12.2026; откат — mode="baseline"):
 PREFILTER_EN_CHANGES = """
@@ -118,6 +119,13 @@ PREFILTER_EN_CHANGES = """
         источников есть само разломанное слово, и ни один ключ с этой парой не подтверждён целым запросом.
     Поэтому остаются «can i import cars from china to uk» (пару «i import» Google пишет сам), «big w women's running
     shoes», «m and s solicitors london». Проверка на 13 сидах: снято 82 ключа ibuprofen и 5 чужих мусорных, годных — 0.
+13. (pre_en_0.7, 23.12.2026; Andrew 08:19: «собрать из всех источников… это очень важно») Ключ, на котором Google не
+    оставил ни одного признака достройки, синтетикой не бывает. Оценка f — среднее по соседям, и настоящий запрос тонул
+    среди своих же склеенных продолжений: «importing car from uk» (тип QUERY, 281 источник) получал f 0,03 из-за сотен
+    «importing car from uk to …», «mobile tyre fittings near me» — 0,002, а «car hire 0 deposit», «how much to ship a car
+    from uk to ireland» — 0, потому что их нашёл только один парсер. Такой ключ не ниже полосы «спорный»: дальше его судят
+    фильтры цепочки. Условие: класс A (запрос людей по меткам Google) либо класс A2, E, F без типа TAIL и без подтипов
+    10, 21, 160, 402, 579, 671. Проверка на пяти сидах: вернулось 17, 22, 24, 28 и 15 ключей, склеек среди них нет.
 """
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -137,6 +145,7 @@ PLACE_GLUE_ACTION = 'место'
 TAIL_GLUE_SUBTYPE = 671             # pre_en_0.5: к нашему запросу Google дописал хвост популярного рядом запроса
 TAIL_GLUE_ACTION = 'хвост'
 GLUE_ACTIONS = (PLACE_GLUE_ACTION, TAIL_GLUE_ACTION)      # отложенные ключи: в работу не идут, складываются отдельно
+SYNTH_SUBTYPES = {10, 21, 160, 402, 579, 671}             # pre_en_0.7: следы достройки ключа самим Google
 
 
 # слова нашего запроса: звёздочка — отдельное слово; знаки-разделители делят слово, апостроф — нет
@@ -1583,6 +1592,11 @@ class PreFilterEN:
     def band(self, v: float) -> str:
         return 'живой' if v >= self.LIVE_T else ('синтетика' if v < self.SYN_T else 'спорный')
 
+    @staticmethod
+    def no_synth_sign(x: dict) -> bool:
+        """pre_en_0.7 (п. 13): Google не оставил на ключе ни одного признака достройки — это чей-то запрос."""
+        return x['mech'] == 'A' or (x['mech'] in ('A2', 'E', 'F') and 'TAIL' not in x['types'] and not (set(x['subtypes']) & SYNTH_SUBTYPES))
+
     # ── всё вместе ───────────────────────────────────────────────────────────
 
     def run(self, records: Dict[str, dict]) -> Dict[str, dict]:
@@ -1593,12 +1607,16 @@ class PreFilterEN:
         f, head, info = self.solve(R, p0, f_prev)
         bands = collections.Counter()
         mech = collections.Counter()
+        n_floor = 0                                              # pre_en_0.7
         for k, x in R.items():
             v = round(f[k], 4)
             x['f'] = v
             x['head'] = head.get(k, '')
             if x['action'] == '':
                 x['band'] = self.band(v)
+                if self.mode != 'baseline' and x['band'] == 'синтетика' and self.no_synth_sign(x):      # pre_en_0.7 (п. 13)
+                    x['band'] = 'спорный'
+                    n_floor += 1
                 if x.get('note') and x['band'] == 'живой':      # pre_en_0.2: ключ с пометкой «живым» не называется
                     x['band'] = 'спорный'
                 bands[x['band']] += 1
@@ -1627,6 +1645,7 @@ class PreFilterEN:
                 mech[x['mech']] -= 1
                 x['action'], x['rule'], x['band'] = 'брак', 'R18', ''
             self.stats['rules']['R18 осколок слова сида'] = len(shards)
+            self.stats['rules']['не синтетика: признаков достройки нет'] = n_floor
         self.stats.update({'build': PREFILTER_EN_BUILD, 'mode': self.mode, 'seed': self.seed, 'keys': len(R),
                            'bands': dict(bands), 'mech_in_work': dict(mech), 'f': info})
         return R

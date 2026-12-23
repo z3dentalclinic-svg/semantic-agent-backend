@@ -1,6 +1,7 @@
 {
  "seeds": [
-  "mobile tyre fitting near me"
+  "import car from uk",
+  "car hire no deposit"
  ],
  "tag": "w7",
  "paid": [
@@ -13,7 +14,7 @@
  "rescue": true,
  "twins": true,
  "new_rescue": false,
- "budget_usd": 0.4,
+ "budget_usd": 0.5,
  "scores": true,
  "export": true
 }

@@ -162,10 +162,52 @@ def shard_check(verbose: bool = False):
     return bad, total
 
 
+# pre_en_0.7 (п. 13): настоящий запрос среди склеенных продолжений синтетикой не становится, склейка остаётся синтетикой
+FLOOR_CASES = [
+    ('import car from uk', [
+        ('importing car from uk', ('QUERY',), (7, 13, 22, 30, 512), ('infix', 'suffix'), 'спорный', 'QUERY, 281 источник'),
+        ('importing a vehicle from uk to ireland', (), (546, 649), ('suffix',), 'спорный', 'нашёл один парсер, достройки нет'),
+        ('importing car from uk to jaxx', ('TAIL',), (160, 579), ('suffix',), 'синтетика', 'хвост дописал Google'),
+        ('importing car from uk to jayy', (), (160,), ('suffix',), 'синтетика', 'хвост дописал Google'),
+        ('importing car from uk zzz', ('TAIL',), (10,), ('missed',), 'синтетика', 'обрывок'),
+    ]),
+    ('mobile tyre fitting near me', [
+        ('mobile tyre fittings near me', ('QUERY',), (7, 13, 22, 30, 457, 726), ('infix', 'suffix'), 'спорный', 'QUERY, 140 источников'),
+        ('mobile tyre fittings near me xqz', (), (160,), ('suffix',), 'синтетика', 'хвост дописал Google'),
+    ]),
+]
+
+
+def floor_check(verbose: bool = False):
+    bad = total = 0
+    for seed, cases in FLOOR_CASES:
+        toks, bmap = breakage_info(seed)
+        F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
+        R = {}
+        for k, ty, st, ps, _e, _n in cases:
+            R[k] = rec([(' '.join(k.split()[:-1]) + ' ' + k.split()[-1][:1], None)], types=ty, subtypes=st, parsers=ps)
+        head = cases[0][0]
+        for i in range(60):                                   # склеенные продолжения тянут оценку головы вниз
+            w = 'q' + chr(97 + i % 26) + chr(97 + i // 26) + 'v'
+            R[f'{head} {w}'] = rec([(f'{head} {w[:2]}', None)], types=('TAIL',), subtypes=(160, 579), parsers=('suffix',))
+        R.setdefault(seed, rec([(seed + ' a', len(seed) + 2)], parsers=('suffix', 'prefix')))
+        F.run(R)
+        for k, _ty, _st, _ps, exp, note in cases:
+            x = R[k]
+            got = x['band'] or (x['action'] + ' ' + x['rule']).strip()
+            ok = got == exp or (exp == 'спорный' and got == 'живой')
+            total += 1
+            bad += not ok
+            if verbose or not ok:
+                print(f"{'ok ' if ok else 'НЕТ'} [не синтетика] «{k}» → {got} f {x['f']} (ожидалось: {exp}; {note})")
+    return bad, total
+
+
 def main(verbose: bool = False) -> int:
     # bad = total = 0                                      (до pre_en_0.4)
     # bad, total = glue_check(verbose)                     (до pre_en_0.6)
-    bad, total = (x + y for x, y in zip(glue_check(verbose), shard_check(verbose)))
+    # bad, total = (x + y for x, y in zip(glue_check(verbose), shard_check(verbose)))      (до pre_en_0.7)
+    bad, total = (sum(x) for x in zip(glue_check(verbose), shard_check(verbose), floor_check(verbose)))
     for seed, cases in CASES:
         toks, bmap = breakage_info(seed)
         F = PreFilterEN(seed, toks, mode='v1', breakage_map=bmap)
