@@ -64,7 +64,7 @@ def main(argv=None) -> int:
             isp = place_test(seed, geo)
             sf = seed_forms_of(seed, V)
             G = _g.groups_of(V, sf, C.R0._l0.FUNCTION_WORDS, isp, C.R0._l0.NEGATIONS)
-            est = len(G) * 75 * prices[0] / 1e6 * 2 + (len(G) / _g.BATCH + 1) * 1500 * prices[1] / 1e6 * 1.5
+            est = len(G) * 0.0012 * prices[1] / 40                # замер 23.12.2026: 412 групп — 42 цента, 98 — 10 центов
             print(f"== {slug}: ключей от моделей {len(V)}, групп {len(G)}, оценка ${est:.3f}", flush=True)
             budget.check(est, slug)
             r = _g.check_groups(V, seed, meta['card_lines'], sf, C.R0._l0.FUNCTION_WORDS, C._l25._call_openai, prices, isp, C.R0._l0.NEGATIONS,

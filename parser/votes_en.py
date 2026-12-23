@@ -30,7 +30,7 @@ sys.path.insert(0, ROOT)
 from parser import chain_run_en as C                                                    # noqa: E402
 
 VOTES_EN_BUILD = "votes_en_0.2"      # 0.2: disputed_with — третий голос по расхождениям
-CHUNK = 2400                     # ключей в порции: после каждой порции ответы записываются
+CHUNK = 1600                     # ключей в порции: после каждой порции ответы записываются
 RATE = dict(C.RATE_L3, **{"gpt-6.1-terra": 0.15, "gpt-6-luna": 0.02, "gpt-6.3-astra": 2.5})      # $ за 1 000 ключей, оценка до запуска
 
 
@@ -48,7 +48,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--job', default=os.path.join(ROOT, 'ops', 'votes_en_job.json'))
     ap.add_argument('--out-base', required=True)
-    ap.add_argument('--time', type=int, default=370)
+    ap.add_argument('--time', type=int, default=310)
     a = ap.parse_args(argv)
     t0 = time.time()
     job = json.load(open(a.job, encoding='utf-8'))
@@ -84,7 +84,7 @@ def main(argv=None) -> int:
                 need = [k for k in ask if store.get(ctx, k) is None]
                 rate = RATE.get(model, 1.0)
                 budget.check(len(need) * rate / 1000.0, f'{slug} {spec}')
-                cfg = L3.L3ConfigEN(model_spec=spec, fallback_spec='', prompt=prompt, threads=int(job.get('threads') or 48), max_retries=2)
+                cfg = L3.L3ConfigEN(model_spec=spec, fallback_spec='', prompt=prompt, threads=int(job.get("threads") or 48), max_retries=3, timeout=60)
                 cost, errs, done, ts = 0.0, set(), 0, time.time()
                 # порядок — по отпечатку, чтобы в пачке стояли разные ключи
                 need.sort(key=lambda k: C.sha('ord', k))
@@ -105,6 +105,7 @@ def main(argv=None) -> int:
                       f"{ {f'{c}={v}': m for (c, v), m in sorted(n.items(), key=str)} }; {sorted(errs)[:2] or ''}", flush=True)
                 line = ''.join('.' if k not in ans else '?' if ans[k] is None else str(ans[k]) for k in keys)
                 C.out_lines('O', f"{slug} {spec}", line)
+                sys.stdout.flush()
     finally:
         print(f"РАСХОД: ${budget.spent:.4f} " + ' '.join(f"{k} ${v:.4f}" for k, v in budget.by.items()))
     return 0

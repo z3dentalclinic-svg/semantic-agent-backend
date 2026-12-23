@@ -1,8 +1,16 @@
 {
  "tag": "w3",
- "seeds": ["solicitors london", "iphone repair"],
- "classes": ["v25", "v3", "t3"],
- "specs": ["gpt-6.1-terra:medium"],
- "budget_usd": 4.5,
+ "seeds": [
+  "iphone repair"
+ ],
+ "classes": [
+  "v25",
+  "v3",
+  "t3"
+ ],
+ "specs": [
+  "gpt-6.1-terra:medium"
+ ],
+ "budget_usd": 3.5,
  "threads": 64
 }
