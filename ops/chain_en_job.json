@@ -1,13 +1,15 @@
 {
  "seeds": [
-  "iphone repair"
+  "car hire no deposit",
+  "mobile tyre fitting near me"
  ],
- "tag": "w3",
+ "tag": "w4",
  "paid": [
   "l25",
-  "l3"
+  "l3",
+  "control"
  ],
  "tails": true,
- "budget_usd": 3.2,
+ "budget_usd": 0.4,
  "scores": true
 }
