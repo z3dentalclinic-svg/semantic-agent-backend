@@ -1,27 +1,18 @@
 {
- "tag": "w4",
+ "tag": "w7a",
  "seeds": [
-  "rtx 3060 price",
-  "is it worth getting solar panels",
-  "how much does it cost to replace a boiler",
-  "can you take ibuprofen",
-  "import car from uk",
-  "what is a heat pump",
-  "epson et 2850 driver download",
-  "samsung galaxy s21 screen repair",
-  "car hire no deposit",
-  "best women's running shoes",
-  "solicitors london",
-  "mobile tyre fitting near me",
-  "iphone repair"
+  "can you take ibuprofen"
  ],
  "classes": [
-  "t0"
+  "v25",
+  "v3",
+  "c",
+  "t3"
  ],
  "specs": [
   "gpt-6.1-terra:medium"
  ],
- "budget_usd": 2.2,
+ "budget_usd": 1.8,
  "threads": 96,
  "pool": true,
  "timeout": 60
