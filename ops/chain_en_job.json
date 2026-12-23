@@ -1,7 +1,6 @@
 {
  "seeds": [
-  "what is a heat pump",
-  "samsung galaxy s21 screen repair"
+  "iphone repair"
  ],
  "tag": "w4",
  "paid": [
@@ -11,6 +10,6 @@
   "groups"
  ],
  "tails": true,
- "budget_usd": 1.0,
+ "budget_usd": 1.6,
  "scores": true
 }
