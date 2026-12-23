@@ -25,7 +25,7 @@ sys.path.insert(0, ROOT)
 from parser.merge_en import canon                                                         # noqa: E402
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                               # noqa: E402
 
-LINKS_EN_BUILD = 'links_en_0.4'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид)
+LINKS_EN_BUILD = 'links_en_0.5'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид); 0.5: "marks" — наборы с порогом на каждом сиде
 norm = lambda s: ' '.join(str(s).lower().split())
 
 
@@ -287,6 +287,78 @@ def struct_total(base, seeds, limit_s):
     return {'rows': rows, 'curve_own': c1, 'curve_all': c2, 'groups': groups, 'seeds': seeds, 'per_seed': tot}
 
 
+def struct_map(base, seeds, marks, limit_s):
+    """Наборы структур, при которых каждый сид (а не среднее) сохраняет не меньше порога годных ключей, которых у Google нет: сиды весят одинаково"""
+    t0, D = time.time(), [struct_seed(base, seed) for seed in seeds]
+    names = sorted(set().union(*D))
+    own = [[int(d[n][2], 16) if n in d else 0 for d in D] for n in names]
+    req = [sum(d[n][0] for d in D if n in d) for n in names]
+    alls = [0] * len(seeds)
+    for x in own:
+        for s, b in enumerate(x):
+            alls[s] |= b
+    N = [_count(b) for b in alls]
+    everything = sum(req)
+    print(f'структур {len(names)}, запросов {everything}, на сид {everything // len(seeds)}; годных по сидам {N}; {time.time() - t0:.0f} с', flush=True)
+    base_n = [[_count(b) for b in x] for x in own]
+    out = {}
+    for T in marks:
+        if time.time() - t0 > limit_s:
+            print('время вышло'); break
+        need = [-(-n * T // 100) for n in N]
+        done, have, chosen = [0] * len(seeds), [0] * len(seeds), []
+        heap = [(-sum(c / n for c, n in zip(base_n[i], N) if n) / req[i], i) for i in range(len(names)) if any(base_n[i])]
+        heapq.heapify(heap)
+        while heap and any(h < w for h, w in zip(have, need)):
+            _, i = heapq.heappop(heap)
+            v = 0.0
+            for s, b in enumerate(own[i]):
+                if b and have[s] < need[s]:
+                    v += _count(b & ~done[s]) / N[s]
+            if not v:
+                continue
+            v = -v / req[i]
+            if heap and v > heap[0][0]:
+                heapq.heappush(heap, (v, i))
+                continue
+            chosen.append(i)
+            for s, b in enumerate(own[i]):
+                if b:
+                    done[s] |= b
+                    have[s] = _count(done[s])
+        # лишние: структура, без которой порог держится на каждом сиде; сначала самые дорогие
+        for i in sorted(chosen, key=lambda i: -req[i]):
+            rest = [j for j in chosen if j != i]
+            ok = True
+            for s in range(len(seeds)):
+                if own[i][s]:
+                    b = 0
+                    for j in rest:
+                        b |= own[j][s]
+                    if _count(b) < need[s]:
+                        ok = False
+                        break
+            if ok:
+                chosen = rest
+        cov = []
+        for s in range(len(seeds)):
+            b = 0
+            for j in chosen:
+                b |= own[j][s]
+            cov.append(round(100.0 * _count(b) / max(1, N[s]), 1))
+        cost = sum(req[i] for i in chosen)
+        by = {}
+        for lvl, pos in (('парсер', 0), ('агент', 1)):
+            c = collections.Counter()
+            for i in chosen:
+                c[names[i].split('\t')[pos]] += req[i]
+            by[lvl] = dict(c.most_common())
+        per = [sum(D[s][names[i]][0] for i in chosen if names[i] in D[s]) for s in range(len(seeds))]
+        out[T] = {'structures': [names[i] for i in chosen], 'requests': cost, 'per_seed': per, 'coverage': cov, 'by': by}
+        print(f'не меньше {T}% на каждом сиде: структур {len(chosen)}, запросов {cost} ({100.0 * cost / everything:.2f}%), на сид в среднем {cost // len(seeds)}, от {min(per)} до {max(per)}; покрытие {min(cov)}–{max(cov)}%; {by}; {time.time() - t0:.0f} с', flush=True)
+    return {'maps': out, 'seeds': seeds, 'valid': N, 'everything': everything}
+
+
 def _once(B) -> int:
     a = b = 0                                                 # a — встретился хотя бы раз, b — хотя бы два раза
     for x in B:
@@ -327,7 +399,7 @@ def main(argv=None) -> int:
     os.makedirs(os.path.join(a.out_base, 'links'), exist_ok=True)
     if job.get('struct'):
         from parser.export_en import WIDTH, seal
-        r = struct_total(a.out_base, job['seeds'], a.limit)
+        r = struct_map(a.out_base, job['seeds'], job['marks'], a.limit) if job.get('marks') else struct_total(a.out_base, job['seeds'], a.limit)
         if r is None:
             return 0
         data = gzip.compress(json.dumps({'keys': [], 'raw_union': 0, 'records': 0, **r}, ensure_ascii=False).encode('utf-8'), 9)
