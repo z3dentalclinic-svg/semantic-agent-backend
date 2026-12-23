@@ -1,8 +1,7 @@
 {
- "seeds": ["car hire no deposit"],
- "tag": "n0",
- "paid": [],
- "keep_glue": true,
- "budget_usd": 0.1,
+ "seeds": ["car hire no deposit", "mobile tyre fitting near me"],
+ "tag": "n1",
+ "paid": ["l25", "l3"],
+ "budget_usd": 1.5,
  "scores": true
 }
