@@ -1,16 +1,15 @@
 {
  "seeds": [
-  "can you take ibuprofen"
+  "rtx 3060 price",
+  "import car from uk"
  ],
- "tag": "w7a",
- "paid": [
-  "l25",
-  "l3"
- ],
+ "tag": "w7",
+ "paid": [],
  "tails": true,
  "rescue": true,
  "twins": true,
- "new_rescue": true,
- "budget_usd": 2.5,
- "scores": true
+ "new_rescue": false,
+ "budget_usd": 0.0,
+ "scores": true,
+ "stage": "pre"
 }
