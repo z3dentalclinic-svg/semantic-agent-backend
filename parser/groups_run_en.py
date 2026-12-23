@@ -13,14 +13,12 @@ import gzip
 import hashlib
 import json
 import os
-import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from parser import chain_run_en as C                                                    # noqa: E402 — он же подключает папку с wordfreq
-from wordfreq import zipf_frequency as zf                                              # noqa: E402
 
 _g = C.R0._load('group_check_en', os.path.join('filters', 'group_check_en.py'))
 
@@ -28,20 +26,6 @@ _g = C.R0._load('group_check_en', os.path.join('filters', 'group_check_en.py'))
 def verdicts(rows) -> dict:
     """{ключ: 1 оставлен / 0 убран} — только ключи, которые видела хотя бы одна модель."""
     return {r['keyword']: int(r['label'] == 'VALID') for r in rows if r.get('l25_score') is not None or r.get('l3') is not None}
-
-
-def seed_forms_of(seed: str, keys) -> set:
-    """Слова сида и их формы, какие встретились в ключах (одна основа). Слова на -er (heater, runners, fitter) — не форма
-    слова сида, а отдельное слово: оно само составляет группу."""
-    own = set(C._tails._tok(seed))
-    st = {C._l25._stem(t) for t in own}
-    er = lambda t: re.search(r'(er|ers|or|ors)$', t) is not None
-    return {t for k in keys for t in C._tails._tok(k) if C._l25._stem(t) in st and not er(t)} | own
-
-
-def place_test(seed: str, geo):
-    names = getattr(geo, 'names', None) or {}
-    return lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0)
 
 
 def main(argv=None) -> int:
@@ -61,8 +45,8 @@ def main(argv=None) -> int:
             rows = [json.loads(x) for x in gzip.open(os.path.join(d, 'result.jsonl.gz'), 'rt', encoding='utf-8')]
             V = verdicts(rows)
             geo, _i = C.R0.make_geo(job.get('geo') or 'mixed', list(V))
-            isp = place_test(seed, geo)
-            sf = seed_forms_of(seed, V)
+            isp = C.place_test(geo)
+            sf = C.seed_forms_of(seed, V)
             G = _g.groups_of(V, sf, C.R0._l0.FUNCTION_WORDS, isp, C.R0._l0.NEGATIONS)
             est = len(G) * 0.0012 * prices[1] / 40                # замер 23.12.2026: 412 групп — 42 цента, 98 — 10 центов
             print(f"== {slug}: ключей от моделей {len(V)}, групп {len(G)}, оценка ${est:.3f}", flush=True)

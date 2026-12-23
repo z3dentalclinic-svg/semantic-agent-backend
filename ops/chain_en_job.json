@@ -7,9 +7,10 @@
  "paid": [
   "l25",
   "l3",
-  "control"
+  "control",
+  "groups"
  ],
  "tails": true,
- "budget_usd": 0.4,
+ "budget_usd": 0.8,
  "scores": true
 }

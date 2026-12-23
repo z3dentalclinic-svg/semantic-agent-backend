@@ -10,7 +10,9 @@ l3_control_en.py — контроль после L3: голосование мо
        Инструкция, справка и уточнения — те же, что у L3.
     2. Совпала с прежним решением — решение остаётся. Разошлись — спрашиваются остальные модели (ARBITERS): Hydrogen, если
        он этот ключ ещё не видел, и Astra.
-    3. Голоса складываются: больше «оставить» — валид; больше «удалить» — мусор; поровну — спорный.
+    3. Голоса складываются. Решение, с которым ключ пришёл, отменяется, только если против него на два голоса больше
+       (3:1 и сильнее); если перевес против в один голос или голоса поровну — ключ спорный; если большинство за прежнее
+       решение — оно остаётся.
 Голос судьи L2.5 считается, только если в ключе есть все уточнения сида: про уточнения судья не знает, их проверяет код.
 Ключи, срезанные бесплатными слоями (L0–L2), сюда не попадают. Нет ответа модели — нет голоса.
 
@@ -18,7 +20,12 @@ l3_control_en.py — контроль после L3: голосование мо
 с её возражением арбитры подтвердили как мусор 105 (насосы для горячей воды и сушилки, «6 what is the purpose of…»,
 «samsung s21 screen type»), спорными оставили 62. Цена — 12 центов за 1 000 ключей.
 
-Версия control_en_0.1 (23.12.2026, 03:20) — первая сборка. В цепочку сервиса НЕ подключён.
+Версия control_en_0.1 (23.12.2026, 03:20) — первая сборка: решало простое большинство.
+Версия control_en_0.2 (23.12.2026, 03:50) — перевеса в один голос мало, чтобы отменить решение: такие ключи идут в
+    спорные. Просмотрены все 191 такой ключ на 12 сидах: среди удалённых 2:1 были «does avis require a deposit to rent a
+    car» и «how does ibuprofen relieve inflammation», среди возвращённых 2:1 — «centra ibuprofen» и «solar panels navan»
+    (в разметке такие — спорные). Откат: MARGIN = 1.
+В цепочку сервиса НЕ подключён.
 """
 import collections
 import logging
@@ -27,11 +34,13 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 logger = logging.getLogger(__name__)
 
-CONTROL_EN_BUILD = "control_en_0.1"
+# CONTROL_EN_BUILD = "control_en_0.1"    # простое большинство
+CONTROL_EN_BUILD = "control_en_0.2"      # отменить решение может только перевес в MARGIN голосов
 
 SECOND_SPEC = "gpt-6.1-terra:medium"                                   # второе мнение: все ключи
 ARBITERS: Tuple[str, ...] = ("gemini-4-hydrogen:low", "gpt-6.3-astra:low")   # третье и четвёртое: только расхождения
 JUDGE = "судья L2.5"
+MARGIN = 2                   # на сколько голосов больше должно быть против прежнего решения, чтобы его отменить (0.1 — 1)
 
 # ask(ключи, модель) → (ответы 1 / 0 / None в том же порядке, учёт {"cost_usd": …, "errors": […]})
 Ask = Callable[[List[str], str], Tuple[List[Optional[int]], Dict[str, Any]]]
@@ -41,12 +50,16 @@ Ask = Callable[[List[str], str], Tuple[List[Optional[int]], Dict[str, Any]]]
 class ControlConfigEN:
     second_spec: str = SECOND_SPEC
     arbiters: Tuple[str, ...] = field(default_factory=lambda: ARBITERS)
+    margin: int = MARGIN
 
 
-def count_votes(votes: Iterable[int]) -> str:
+def count_votes(votes: Iterable[int], before: str = 'VALID', margin: int = 0) -> str:
+    """Итог голосования. before — решение, с которым ключ пришёл (VALID или TRASH)."""
     v = [x for x in votes if x in (0, 1)]
     yes, no = sum(v), len(v) - sum(v)
-    return 'VALID' if yes > no else 'TRASH' if no > yes else 'GREY'
+    # return 'VALID' if yes > no else 'TRASH' if no > yes else 'GREY'      (до 0.2)
+    pro, con, other = (yes, no, 'TRASH') if before == 'VALID' else (no, yes, 'VALID')
+    return before if pro > con else other if con - pro >= max(1, margin or MARGIN) else 'GREY'
 
 
 def _kw(item: Any) -> str:
@@ -85,7 +98,7 @@ def apply_control_en(result: Dict[str, Any], ask: Ask, first: Dict[str, Dict[str
 
     label = dict(before)
     for k in split:
-        label[k] = count_votes(votes[k].values())
+        label[k] = count_votes(votes[k].values(), before[k], cfg.margin)
     moved = collections.Counter(f'{before[k]}→{label[k]}' for k in split)
     result['keywords'] = [x for x in result.get('keywords') or [] if label.get(_kw(x)) == 'VALID'] + [k for k in keys if before[k] == 'TRASH' and label[k] == 'VALID']
     result['keywords_grey'] = list(result.get('keywords_grey') or []) + [k for k in keys if label[k] == 'GREY']

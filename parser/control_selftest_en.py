@@ -32,7 +32,10 @@ def main() -> int:
             print('НЕТ:', name)
 
     J = L.JUDGE
-    check('счёт голосов', [L.count_votes(x) for x in ([1, 1, 0], [0, 0, 1], [1, 0], [1], [1, None], [])] == ['VALID', 'TRASH', 'GREY', 'VALID', 'VALID', 'GREY'])
+    # check('счёт голосов', [L.count_votes(x) for x in ([1, 1, 0], [0, 0, 1], [1, 0], [1], [1, None], [])] == ['VALID', 'TRASH', 'GREY', 'VALID', 'VALID', 'GREY'])   (до 0.2)
+    check('принятый ключ: 2:1 за — валид, 1:2 и 2:2 — спорный, 1:3 — мусор', [L.count_votes(x, 'VALID') for x in ([1, 1, 0], [1, 0, 0], [1, 1, 0, 0], [1, 0, 0, 0])] == ['VALID', 'GREY', 'GREY', 'TRASH'])
+    check('удалённый ключ: 2:1 за удаление — мусор, 1:2 и 2:2 — спорный, 1:3 — возвращён', [L.count_votes(x, 'TRASH') for x in ([0, 0, 1], [0, 1, 1], [0, 0, 1, 1], [0, 1, 1, 1])] == ['TRASH', 'GREY', 'GREY', 'VALID'])
+    check('MARGIN = 1 — простое большинство, как в 0.1', L.count_votes([1, 0, 0], 'VALID', 1) == 'TRASH' and L.count_votes([1, 0], 'VALID', 1) == 'GREY')
     # согласие второй модели — арбитры не нужны
     r, asked = run(['a'], ['b'], {'a': {J: 1}, 'b': {H: 0}}, {T: {'a': 1, 'b': 0}})
     check('мнения совпали: решение то же, арбитров не спрашивали', r['keywords'] == ['a'] and not r['keywords_grey'] and H not in asked and A not in asked
@@ -45,10 +48,11 @@ def main() -> int:
     # оставленный L3: Hydrogen уже голосовал — второй раз не спрашивается
     r, asked = run(['a', 'b'], [], {'a': {H: 1}, 'b': {J: 0, H: 1}}, {T: {'a': 0, 'b': 0}, A: {'a': 0, 'b': 1}})
     check('Hydrogen не спрашивается повторно', H not in asked and asked[A] == ['a', 'b'])
-    check('2:1 против — мусор; 2:2 — спорный', not r['keywords'] and r['keywords_grey'] == ['b'])
+    # check('2:1 против — мусор; 2:2 — спорный', not r['keywords'] and r['keywords_grey'] == ['b'])   (до 0.2)
+    check('перевес в один голос и 2:2 — спорные', not r['keywords'] and r['keywords_grey'] == ['a', 'b'])
     # удалённый L3 возвращается, если за него большинство
-    r, _ = run([], ['a', 'b', 'c'], {'a': {H: 0}, 'b': {H: 0}, 'c': {J: 0, H: 0}}, {T: {'a': 1, 'b': 1, 'c': 1}, A: {'a': 1, 'b': 0, 'c': 1}})
-    check('удалённый возвращён большинством, при равенстве — спорный', r['keywords'] == ['a'] and r['keywords_grey'] == ['c']
+    r, _ = run([], ['a', 'b', 'c'], {'a': {J: 1, H: 0}, 'b': {H: 0}, 'c': {H: 0}}, {T: {'a': 1, 'b': 1, 'c': 1}, A: {'a': 1, 'b': 0, 'c': 1}})
+    check('удалённый возвращён при 3:1, при 2:1 — спорный', r['keywords'] == ['a'] and r['keywords_grey'] == ['c']
           and sorted(x['keyword'] for x in r['anchors']) == ['b', 'свой'])
     # нет ответа второй модели — решение прежнее
     r, asked = run(['a'], ['b'], {'a': {J: 1}, 'b': {H: 0}}, {})

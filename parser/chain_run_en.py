@@ -1,6 +1,7 @@
 """
 chain_run_en.py — сквозной запуск английской цепочки по одному сиду на готовых прогонах парсеров:
-    пре-фильтр → L0 → L1.5 → L2 → L2.5 (справка о сиде, судья Luna) → L3 (сильная модель на спорных) → контроль (голосование).
+    пре-фильтр → L0 → L1.5 → L2 → L2.5 (справка о сиде, судья Luna) → L3 (сильная модель на спорных) → контроль (голосование)
+    → сверка групп (темы целиком).
 
 Ничего не парсит и не трогает работающий сервис: читает файлы ключей прогонов (keywords.jsonl.gz) и пишет в свою
 закрытую папку. Задание — файл JSON (по умолчанию ops/chain_en_job.json), сиды и их прогоны — ops/chain_en_seeds.json.
@@ -29,6 +30,7 @@ import inspect
 import json
 import os
 import pickle
+import re
 import resource
 import sys
 import time
@@ -50,11 +52,13 @@ _l25 = R0._load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
 _l3 = R0._load('l3_filter_en', os.path.join('filters', 'l3_filter_en.py'))
 _tails = R0._load('seed_tails_en', os.path.join('filters', 'seed_tails_en.py'))
 _ctl = R0._load('l3_control_en', os.path.join('filters', 'l3_control_en.py'))
+_grp = R0._load('group_check_en', os.path.join('filters', 'group_check_en.py'))
 
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"    # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.3"    # «how much» в замены уточнения о цене (L3); справка и уточнения итога — в meta.json
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.4"      # платный слой "control" — голосование моделей (filters/l3_control_en.py); строка #F — итог по ключам
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.4"    # платный слой "control" — голосование моделей (filters/l3_control_en.py); строка #F — итог по ключам
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.5"      # платный слой "groups" — сверка групп (filters/group_check_en.py): темы с ответом 0 — в спорные
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
@@ -283,6 +287,44 @@ def tails_card(seed: str, slug: str, accepted, grey, forms, geo, card: dict, job
     return d
 
 
+def seed_forms_of(seed: str, keys) -> set:
+    """Слова сида и их формы, какие встретились в ключах (одна основа). Слова на -er (heater, runners, fitter) — не форма
+    слова сида, а отдельное слово: оно само составляет группу."""
+    own = set(_tails._tok(seed))
+    st = {_l25._stem(t) for t in own}
+    er = lambda t: re.search(r'(er|ers|or|ors)$', t) is not None
+    return {t for k in keys for t in _tails._tok(k) if _l25._stem(t) in st and not er(t)} | own
+
+
+def place_test(geo):
+    """Название места (кроме частых английских слов) группой не считается: города проверяют L0–L2."""
+    from wordfreq import zipf_frequency as zf
+    names = getattr(geo, 'names', None) or {}
+    return lambda t: t in names and (' ' in t or zf(t, 'en') < 4.0)
+
+
+def groups_layer(seed: str, slug: str, verdict: dict, card: dict, geo, job: dict, base: str, budget: Budget) -> dict:
+    """Сверка групп с запасом ответов: те же группы и справка — второй раз не оплачиваются."""
+    model, effort = job.get('groups_model') or _grp.MODEL, job.get('groups_effort') or _grp.EFFORT
+    prices = _l3.PRICES[model]
+    fw, neg, isp, sf = R0._l0.FUNCTION_WORDS, R0._l0.NEGATIONS, place_test(geo), seed_forms_of(seed, verdict)
+    mk = int(job.get('groups_min_keys') or _grp.MIN_KEYS)
+    G = _grp.groups_of(verdict, sf, fw, isp, neg, mk)
+    ctx = _grp.groups_ctx(G, _l3.card_lines(card), model, effort)
+    path = os.path.join(base, 'cards', f'{slug}-groups-{ctx}.json')
+    if os.path.isfile(path):
+        return dict(json.load(open(path, encoding='utf-8')), reused=True)
+    est = len(G) * 0.0012 * prices[1] / 40                    # замер 23.12.2026: 412 групп — 42 цента, 98 — 10 центов
+    budget.check(est, f'сверка групп, {len(G)} групп')
+    r = _grp.check_groups(verdict, seed, _l3.card_lines(card), sf, fw, _l25._call_openai, prices, isp, neg, model, effort, min_keys=mk)
+    budget.add(r.get('cost_usd') or 0.0, 'openai')
+    r.update({'seed': seed, 'ctx': ctx, 'model': f'{model}:{effort}'})
+    if r.get('ok') and not r.get('errors'):
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(r, f, ensure_ascii=False, indent=1)
+    return dict(r, reused=False)
+
+
 def two(x, scale=99) -> str:
     return '..' if x is None else f"{max(0, min(99, int(round(float(x) * scale)))):02d}"
 
@@ -441,6 +483,21 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
         print(f"контроль ({st['build']}, {st['second']}): проверено {st['checked']}, разошлись {st['split']}, {st['moved']}; спрошено {st['asked']}; "
               f"${st['cost_usd']:.4f}; {time.time() - t:.0f} с; {st['errors'] or ''}", flush=True)
 
+    topic, gr = {}, None
+    if 'groups' in paid:                                     # 0.5: одинаковые запросы — одно решение; тема с ответом 0 идёт в спорные
+        kept, grey_now = set(result['keywords']), set(result['keywords_grey'])
+        verdict = {k: int(k in kept) for k in keys if (j_letter.get(k) or k in l3_ans) and k not in grey_now}
+        gr = groups_layer(seed, slug, verdict, card, geo, job, base, budget)
+        topic = {k: t for k, t in gr['cut'].items() if k in kept}
+        result['keywords'] = [k for k in result['keywords'] if k not in topic]
+        result['keywords_grey'] = list(result['keywords_grey']) + list(topic)
+        n = collections.Counter(g['answer'] for g in gr['groups'])
+        print(f"сверка групп ({gr['build']}, {gr.get('model')}): групп {len(gr['groups'])}, ответы {dict(n)}, в спорные {len(topic)} ключей; "
+              f"{'готовая' if gr['reused'] else 'новая'}; ${0.0 if gr['reused'] else gr.get('cost_usd', 0):.4f}; {gr.get('errors') or ''}", flush=True)
+        for g in gr['groups']:
+            h = hashlib.sha256(f"tail|{seed}|{g['term']}".encode('utf-8')).hexdigest()[:12]
+            print(f"#Q {slug} {h} {g['n_keep']} {g['n_cut']} {g['first'] or '-'}{g['second'] or '.'}")
+
     valid, left = set(result['keywords']), set(result['keywords_grey'])
     final = {k: ('S' if full[k] == 'S' else 'V' if k in valid else 'G' if k in left else 'T') for k in keys}
     nf = collections.Counter(final.values())
@@ -455,7 +512,7 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             e = ev[k]
             f.write(json.dumps({'keyword': k, 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[final[k]], 'code': full[k],
                                 'reason': why15.get(k) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
-                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'),
+                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'), 'topic': topic.get(k),
                                 'f': e['f'], 'band': e['band'], 'mech': e['mech'],
                                 'parsers': e['parsers'], 'types': e['types'], 'subtypes': e['subtypes']}, ensure_ascii=False) + '\n')
     with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
@@ -463,9 +520,9 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             f.write(json.dumps({'keyword': k, **glue[k]}, ensure_ascii=False) + '\n')
 
     with open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8') as f:      # 0.3: с чем шли к моделям — для проверки вторым мнением
-        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, CHAIN_RUN_EN_BUILD],
+        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, _grp.GROUPS_EN_BUILD, CHAIN_RUN_EN_BUILD],
                    'card_lines': _l3.card_lines(card), 'qualifiers': list((card or {}).get('qualifiers') or []), 'replacements': repl,
-                   'job': job}, f, ensure_ascii=False, indent=1)
+                   'job': job, 'groups': (gr or {}).get('groups')}, f, ensure_ascii=False, indent=1)
 
     if job.get('codes', True):
         print(f"#K {slug} {len(keys)} {R2.salt_of(keys)[:16]}")
