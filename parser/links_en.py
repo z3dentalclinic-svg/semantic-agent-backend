@@ -16,6 +16,7 @@ import hashlib
 import heapq
 import json
 import os
+import re
 import sys
 import time
 
@@ -24,7 +25,7 @@ sys.path.insert(0, ROOT)
 from parser.merge_en import canon                                                         # noqa: E402
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                               # noqa: E402
 
-LINKS_EN_BUILD = 'links_en_0.3'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам
+LINKS_EN_BUILD = 'links_en_0.4'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам; 0.4: структуры без номера слова, цифры и места внутри сида (их сотни тысяч на сид)
 norm = lambda s: ' '.join(str(s).lower().split())
 
 
@@ -169,16 +170,36 @@ def _count(x: int) -> int:
     return bin(x).count('1')
 
 
+_WORD = re.compile(r'_(?:w|b|p|g|c)\d+(?=$|_|:)')
+
+
+def coarse(r: str) -> str:
+    """имя структуры без того, что зависит от сида или само перебирается: номер слова в поломке, цифра, место курсора внутри сида"""
+    p, agent, t, st, cp = r.split('\t')[:5]
+    if p == 'missed' and st.count(':') >= 2:                  # sfx:sp_mid_w1:cp1 → sfx:sp_mid:cp1
+        side, tag, b = st.split(':', 2)
+        st = f'{side}:{_WORD.sub("", tag)}:{b}'
+    elif t.startswith(('IBRK', 'M_', 'PM_', 'IM_')) and ':' in st:
+        tag, b = st.split(':', 1)
+        st = f'{_WORD.sub("", tag)}:{b}'
+    elif t in ('SD', 'SDL', 'PSD', 'PSDL', 'ISD', 'ISDL') and ':' in st:
+        st = '#:' + st.split(':', 1)[1]
+    if t.endswith('_num') or t in ('MS_num', 'MP_num'):
+        st = re.sub(r'\d+', '#', st)
+    st = re.sub(r'seed\+\d+', 'seed+#', st)
+    return '\t'.join((p, agent, t, st, re.sub(r'seed\+\d+', 'seed+#', cp)))
+
+
 def struct_seed(base, seed):
     """out/links/<сид>.json.gz (связки по значениям) → out/links/<сид>.struct.json.gz: структура → [запросов, из них с годными, годные «только у парсера», годные «есть у Google»]"""
-    src, dst = (os.path.join(base, 'links', slug_of(seed) + x) for x in ('.json.gz', '.struct.json.gz'))
+    src, dst = (os.path.join(base, 'links', slug_of(seed) + x) for x in ('.json.gz', '.struct4.json.gz'))
     if os.path.isfile(dst) and os.path.getmtime(dst) > os.path.getmtime(src):
         return json.load(gzip.open(dst, 'rt', encoding='utf-8'))
     d = json.load(gzip.open(src, 'rt', encoding='utf-8'))['links']
     S = {}
     while d:
         r, (c, own, goo) = d.popitem()
-        x = S.setdefault(r.rsplit('\t', 1)[0], [0, 0, set(), set()])
+        x = S.setdefault(coarse(r), [0, 0, set(), set()])
         x[0] += c
         x[1] += 1 if own or goo else 0
         x[2].update(own)
