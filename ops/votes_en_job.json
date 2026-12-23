@@ -1,5 +1,5 @@
 {
- "tag": "w3",
+ "tag": "w4",
  "seeds": [
   "rtx 3060 price",
   "is it worth getting solar panels",
@@ -16,15 +16,11 @@
   "iphone repair"
  ],
  "classes": [
-  "v25",
-  "v3",
-  "t3"
+  "t0"
  ],
  "specs": [
-  "gemini-4-hydrogen:low",
-  "gpt-6.3-astra:low"
+  "gpt-6.1-terra:medium"
  ],
- "disputed_with": "gpt-6.1-terra:medium",
- "budget_usd": 2.0,
- "threads": 32
+ "budget_usd": 2.2,
+ "threads": 64
 }
