@@ -24,7 +24,9 @@ from parser.raw_count_en import slug_of                                         
 
 # PLANNER_EN_BUILD = 'planner_en_0.1'                     # только частота списка ключей
 # PLANNER_EN_BUILD = 'planner_en_0.2'                     # + режим «ideas»: приходят ли ключи в ответ планировщика на сам сид
-PLANNER_EN_BUILD = 'planner_en_0.3'                       # ответ планировщика сохраняется на сервере (для цепочки); режим «volume» — частота всех ключей сида
+# PLANNER_EN_BUILD = 'planner_en_0.3'                     # ответ планировщика сохраняется на сервере (для цепочки); режим «volume» — частота всех ключей сида
+PLANNER_EN_BUILD = 'planner_en_0.4'                       # по фразе «iphone repair» Google данных не даёт (ни идей, ни частоты), по «iphone repairs» — даёт:
+#                                                           job["instead"] — какой формой спросить идеи, job["swap"] — какое слово заменить в ключе для частоты
 NO_MAX, WEAK = 10, 0.70                                   # граница правки L2.5 0.8 (см. filters/l2_5_filter_en.py)
 MAX_WORDS, MAX_CHARS = 10, 80                             # пределы Google Ads на один ключ
 BAD = re.compile(r"[^\w\s&'’$#+\-/.]", re.U)              # знаки, которые Google Ads не принимает
@@ -79,7 +81,7 @@ async def ideas(a, job, mod):
             if time.time() - t0 > job.get('limit_s', 330):
                 print(f'!! не успел: {name}, сид {job["seeds"].index(seed) + 1} из {len(job["seeds"])}')
                 continue
-            r = await mod.planner_ideas(seed, code, 'en')
+            r = await mod.planner_ideas((job.get('instead') or {}).get(seed) or seed, code, 'en')
             if r.get('skipped'):
                 raise SystemExit('планировщик на сервере выключен')
             st = r.get('stats') or {}
@@ -93,7 +95,7 @@ async def ideas(a, job, mod):
         for seed, by in out.items():
             f = os.path.join(d, slug_of(seed) + '.json.gz')
             with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
-                json.dump({'seed': seed, 'when': time.strftime('%Y-%m-%d %H:%M'), 'build': PLANNER_EN_BUILD, 'ideas': by}, g, ensure_ascii=False)
+                json.dump({'seed': seed, 'asked': (job.get('instead') or {}).get(seed) or seed, 'when': time.strftime('%Y-%m-%d %H:%M'), 'build': PLANNER_EN_BUILD, 'ideas': by}, g, ensure_ascii=False)
             os.replace(f + '.tmp', f)
         print(f"сохранено на сервере: {len(out)} сидов, разных ключей {sum(len({k for v in by.values() for k, _ in v}) for by in out.values())}")
     send({'keys': [], 'raw_union': 0, 'records': 0, 'ideas': out, 'stats': stats})
@@ -119,6 +121,11 @@ async def volume(a, job, mod):
         rows[seed] = {k: {} for k in sorted(got)}
         for k in got:
             q = clean(k)
+            if seed in (job.get('swap') or {}):               # 0.4: число слова меняет только запрос к Google; близкие формы он считает одной строкой
+                a_, b_ = job['swap'][seed]
+                if a_ not in q.split():
+                    continue
+                q = ' '.join(b_ if w == a_ else w for w in q.split())
             if fits(q):
                 orig.setdefault(q, []).append((seed, k))
     keys = sorted(orig)

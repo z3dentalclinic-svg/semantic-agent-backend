@@ -1,24 +1,11 @@
 {
  "mode": "ideas",
- "save": false,
- "pages": 5,
- "limit_s": 1,
- "probe": [
-  "iphones repair",
-  "repair iphones",
-  "iphone repairs",
-  "repair iphone",
-  "iphones repairs near me",
-  "iphone repair shop",
-  "iphone repair service",
-  "iphone repair cost",
-  "iphone repair dublin",
-  "iphone fix",
-  "mobile phone repair",
-  "iphone repairing",
-  "apple iphone repair",
-  "iphone back glass repair"
- ],
+ "save": true,
+ "pages": 15,
+ "limit_s": 330,
+ "instead": {
+  "iphone repair": "iphone repairs"
+ },
  "seeds": [
   "iphone repair"
  ]
