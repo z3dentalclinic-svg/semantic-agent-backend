@@ -1,6 +1,6 @@
 """
 chain_run_en.py — сквозной запуск английской цепочки по одному сиду на готовых прогонах парсеров:
-    пре-фильтр → L0 → L1.5 → L2 → L2.5 (справка о сиде, судья Luna) → L3 (сильная модель на спорных).
+    пре-фильтр → L0 → L1.5 → L2 → L2.5 (справка о сиде, судья Luna) → L3 (сильная модель на спорных) → контроль (голосование).
 
 Ничего не парсит и не трогает работающий сервис: читает файлы ключей прогонов (keywords.jsonl.gz) и пишет в свою
 закрытую папку. Задание — файл JSON (по умолчанию ops/chain_en_job.json), сиды и их прогоны — ops/chain_en_seeds.json.
@@ -49,14 +49,17 @@ _l15, _l2 = R2._l15, R2._l2
 _l25 = R0._load('l2_5_filter_en', os.path.join('filters', 'l2_5_filter_en.py'))
 _l3 = R0._load('l3_filter_en', os.path.join('filters', 'l3_filter_en.py'))
 _tails = R0._load('seed_tails_en', os.path.join('filters', 'seed_tails_en.py'))
+_ctl = R0._load('l3_control_en', os.path.join('filters', 'l3_control_en.py'))
 
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.1"
 # CHAIN_RUN_EN_BUILD = "chain_run_en_0.2"    # вторая часть справки — слова из сбора (filters/seed_tails_en.py), задание "tails": true
-CHAIN_RUN_EN_BUILD = "chain_run_en_0.3"      # «how much» в замены уточнения о цене (L3); справка и уточнения итога — в meta.json
+# CHAIN_RUN_EN_BUILD = "chain_run_en_0.3"    # «how much» в замены уточнения о цене (L3); справка и уточнения итога — в meta.json
+CHAIN_RUN_EN_BUILD = "chain_run_en_0.4"      # платный слой "control" — голосование моделей (filters/l3_control_en.py); строка #F — итог по ключам
 
 # оценка цены до запуска, $ за 1 000 ключей (замеры 21–22.12.2026)
 RATE_L25 = {"gpt-6-luna": 0.03}
-RATE_L3 = {"gemini-4-hydrogen": 0.40, "gpt-6.1-terra": 0.45, "gpt-6-luna": 0.05, "gpt-6.2-sol": 0.9, "gemini-4-neon": 1.2}
+# RATE_L3 = {"gemini-4-hydrogen": 0.40, "gpt-6.1-terra": 0.45, "gpt-6-luna": 0.05, "gpt-6.2-sol": 0.9, "gemini-4-neon": 1.2}   (до 0.4)
+RATE_L3 = {"gemini-4-hydrogen": 0.40, "gpt-6.1-terra": 0.13, "gpt-6-luna": 0.05, "gpt-6.2-sol": 0.9, "gemini-4-neon": 1.2, "gpt-6.3-astra": 0.6}
 
 
 def slug_of(seed: str) -> str:
@@ -416,6 +419,28 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
               f"удалено {st.get('l3_trash')}, без ответа {st.get('l3_error')}; спрошено {st.get('asked')}, готовых {st.get('reused')}; "
               f"${st.get('cost_usd', 0):.4f}; {time.time() - t:.0f} с; запасная модель {st.get('fallback_batches', 0)} пачек; {st.get('errors') or ''}", flush=True)
 
+    ctl = {}
+    if 'control' in paid:                                    # 0.4: голосование — второе мнение по всем ключам, арбитры на расхождениях
+        t = time.time()
+        qs = list((card or {}).get('qualifiers') or [])
+        same = {k for k, c in rec['cond'].items() if c[0] == 'same'}
+        first = _ctl.first_votes(result.get('_l2_5_trace'), result.get('_l3_trace'), _l25.YES_MIN, _l25.NO_MAX,
+                                 missing=lambda k: bool(_l25.missing_qualifier(k, qs)) and k not in same)
+        ql3 = _l3.qualifier_line(qs, repl)
+
+        def ask(part, spec):
+            c = _l3.L3ConfigEN(model_spec=spec, fallback_spec='', threads=int(job.get('control_threads') or 48))
+            cx = 'l3:' + sha(spec, _l3.PROMPTS[c.prompt], '\n'.join(_l3.card_lines(card)), ql3, c.region, c.language)[:12]
+            m = spec.partition(':')[0]
+            return with_store(_l3.judge_keys, store, cx, budget, RATE_L3.get(m, 1.0), 'gemini' if m.startswith('gemini') else 'openai', 'контроль')(
+                part, seed, card, None, repl, c)
+
+        result = _ctl.apply_control_en(result, ask, first, _ctl.ControlConfigEN(**(job.get('control') or {})))
+        ctl = {tr['keyword']: tr for tr in result['_control_trace']}
+        st = result['control_stats']
+        print(f"контроль ({st['build']}, {st['second']}): проверено {st['checked']}, разошлись {st['split']}, {st['moved']}; спрошено {st['asked']}; "
+              f"${st['cost_usd']:.4f}; {time.time() - t:.0f} с; {st['errors'] or ''}", flush=True)
+
     valid, left = set(result['keywords']), set(result['keywords_grey'])
     final = {k: ('S' if full[k] == 'S' else 'V' if k in valid else 'G' if k in left else 'T') for k in keys}
     nf = collections.Counter(final.values())
@@ -430,14 +455,15 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             e = ev[k]
             f.write(json.dumps({'keyword': k, 'label': {'V': 'VALID', 'G': 'GREY', 'T': 'TRASH'}[final[k]], 'code': full[k],
                                 'reason': why15.get(k) or (l2rec[k]['decision'] if k in l2rec else res0[k]['reason']),
-                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'f': e['f'], 'band': e['band'], 'mech': e['mech'],
+                                'l25': j_letter.get(k), 'l25_score': j_score.get(k), 'l3': l3_ans.get(k), 'votes': (ctl.get(k) or {}).get('votes'),
+                                'f': e['f'], 'band': e['band'], 'mech': e['mech'],
                                 'parsers': e['parsers'], 'types': e['types'], 'subtypes': e['subtypes']}, ensure_ascii=False) + '\n')
     with gzip.open(os.path.join(out, 'glue.jsonl.gz'), 'wt', encoding='utf-8', compresslevel=6) as f:
         for k in sorted(glue):
             f.write(json.dumps({'keyword': k, **glue[k]}, ensure_ascii=False) + '\n')
 
     with open(os.path.join(out, 'meta.json'), 'w', encoding='utf-8') as f:      # 0.3: с чем шли к моделям — для проверки вторым мнением
-        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, CHAIN_RUN_EN_BUILD],
+        json.dump({'seed': seed, 'builds': [R0.PREFILTER_EN_BUILD, R0.L0_EN_BUILD, _l15.L15_EN_BUILD, _l2.L2_EN_BUILD, _l25.L25_EN_BUILD, _l3.L3_EN_BUILD, _ctl.CONTROL_EN_BUILD, CHAIN_RUN_EN_BUILD],
                    'card_lines': _l3.card_lines(card), 'qualifiers': list((card or {}).get('qualifiers') or []), 'replacements': repl,
                    'job': job}, f, ensure_ascii=False, indent=1)
 
@@ -449,6 +475,10 @@ def run_seed(seed: str, run_args, job: dict, base: str, budget: Budget) -> None:
             out_lines('P', slug, ''.join(two(j_score.get(k), 0.99) for k in keys))
         if l3_ans:
             out_lines('3', slug, ''.join('.' if k not in l3_ans else '?' if l3_ans[k] is None else str(l3_ans[k]) for k in keys))
+        if ctl:                                              # 0.4: ответы контроля и итог по ключам
+            for tg, sp in (('T', _ctl.SECOND_SPEC),) + tuple(zip('HA', _ctl.ARBITERS)):
+                out_lines(tg, slug, ''.join('.' if k not in ctl or ctl[k]['votes'].get(sp) is None else str(ctl[k]['votes'][sp]) for k in keys))
+        out_lines('F', slug, ''.join(final[k] for k in keys))
         if job.get('scores'):
             out_lines('f', slug, ''.join(two(ev[k]['f'] if k in ev else None) for k in keys))
             out_lines('M', slug, ''.join('.' if k not in ev else {'A2': 'a'}.get(ev[k]['mech'], ev[k]['mech'] or '?') for k in keys))

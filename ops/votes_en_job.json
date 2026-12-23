@@ -1,8 +1,8 @@
 {
  "tag": "w3",
- "seeds": ["car hire no deposit", "mobile tyre fitting near me", "is it worth getting solar panels", "import car from uk", "can you take ibuprofen", "best women's running shoes"],
+ "seeds": ["solicitors london", "iphone repair"],
  "classes": ["v25", "v3", "t3"],
  "specs": ["gpt-6.1-terra:medium"],
- "budget_usd": 2.5,
+ "budget_usd": 4.5,
  "threads": 64
 }
