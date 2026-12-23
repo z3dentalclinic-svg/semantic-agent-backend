@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT)
 from parser.merge_en import canon                                                         # noqa: E402
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                               # noqa: E402
 
-LINKS_EN_BUILD = 'links_en_0.2'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки)
+LINKS_EN_BUILD = 'links_en_0.3'     # 0.2: режим "raw" — какие ключи планировщика парсер нашёл (сырьё до чистки); 0.3: "struct" — сводка по структурам
 norm = lambda s: ' '.join(str(s).lower().split())
 
 
@@ -155,6 +155,125 @@ def total(base, seeds, limit_s=360.0):
     return rows, {f'{g}|{kind}': v for (g, kind), v in stat.items()}
 
 
+# ── 0.3: сводка по структурам (связка без значения перебора): связок по значениям — миллионы, в память они не помещаются
+def _bits(ids) -> int:
+    if not ids:
+        return 0
+    a = bytearray(max(ids) // 8 + 1)
+    for i in ids:
+        a[i >> 3] |= 1 << (i & 7)
+    return int.from_bytes(a, 'little')
+
+
+def _count(x: int) -> int:
+    return bin(x).count('1')
+
+
+def struct_seed(base, seed):
+    """out/links/<сид>.json.gz (связки по значениям) → out/links/<сид>.struct.json.gz: структура → [запросов, из них с годными, годные «только у парсера», годные «есть у Google»]"""
+    src, dst = (os.path.join(base, 'links', slug_of(seed) + x) for x in ('.json.gz', '.struct.json.gz'))
+    if os.path.isfile(dst) and os.path.getmtime(dst) > os.path.getmtime(src):
+        return json.load(gzip.open(dst, 'rt', encoding='utf-8'))
+    d = json.load(gzip.open(src, 'rt', encoding='utf-8'))['links']
+    S = {}
+    while d:
+        r, (c, own, goo) = d.popitem()
+        x = S.setdefault(r.rsplit('\t', 1)[0], [0, 0, set(), set()])
+        x[0] += c
+        x[1] += 1 if own or goo else 0
+        x[2].update(own)
+        x[3].update(goo)
+    out = {k: [a, b, '%x' % _bits(o), '%x' % _bits(g)] for k, (a, b, o, g) in S.items()}
+    with gzip.open(dst, 'wt', encoding='utf-8', compresslevel=5) as g:
+        json.dump(out, g, ensure_ascii=False)
+    return out
+
+
+def greedy(items, goal=None):
+    """items: [(цена, биты)] → порядок выбора: каждый раз берётся структура, у которой больше всего новых ключей на один запрос"""
+    done, order = 0, []
+    heap = [(-_count(b) / c, i) for i, (c, b) in enumerate(items) if b]
+    heapq.heapify(heap)
+    while heap:
+        _, i = heapq.heappop(heap)
+        gain = _count(items[i][1] & ~done)
+        if not gain:
+            continue
+        v = -gain / items[i][0]
+        if heap and v > heap[0][0]:
+            heapq.heappush(heap, (v, i))
+            continue
+        done |= items[i][1]
+        order.append((i, gain))
+    return order
+
+
+def struct_total(base, seeds, limit_s):
+    t0, D = time.time(), []
+    for seed in seeds:
+        D.append(struct_seed(base, seed))
+        print(f'{slug_of(seed)}: структур {len(D[-1])}, запросов {sum(x[0] for x in D[-1].values())}; {time.time() - t0:.0f} с', flush=True)
+        if time.time() - t0 > limit_s:
+            print('время вышло'); return None
+    names = sorted(set().union(*D))
+    own = [[int(d[n][2], 16) if n in d else 0 for d in D] for n in names]
+    goo = [[int(d[n][3], 16) if n in d else 0 for d in D] for n in names]
+    req = [sum(d[n][0] for d in D if n in d) for n in names]
+    prod = [sum(d[n][1] for d in D if n in d) for n in names]
+    size = [max([1] + [max(own[i][s].bit_length(), goo[i][s].bit_length()) for i in range(len(names))]) for s in range(len(seeds))]
+    off = [sum(size[:s]) for s in range(len(seeds))]
+    join = lambda b: sum(x << off[s] for s, x in enumerate(b) if x)
+    O, G = [join(b) for b in own], [join(b) for b in goo]
+    allo, allg = 0, 0
+    for a, b in zip(O, G):
+        allo |= a; allg |= b
+    print(f'структур всего {len(names)}, запросов {sum(req)}; годных только у парсера {_count(allo)}, есть у Google {_count(allg)}; {time.time() - t0:.0f} с', flush=True)
+    uo = _once(O)                                             # ключи «только у парсера», которые нашла ровно одна структура
+    mask = [((1 << size[s]) - 1) << off[s] for s in range(len(seeds))]
+    tot = [_count(allo & m) for m in mask]
+
+    def curve(items, tag):
+        order, done, cost, rows = greedy(items), 0, 0, []
+        goal = 0
+        for _i, b in items:
+            goal |= b
+        n = _count(goal)
+        need = [_count(goal & m) for m in mask]
+        marks, k = [50, 60, 70, 80, 90, 95, 98, 99, 100], 0
+        for q, (i, gain) in enumerate(order, 1):
+            done |= items[i][1]; cost += items[i][0]
+            pct = 100.0 * _count(done) / max(1, n)
+            while k < len(marks) and pct >= marks[k] - 1e-9:
+                low = min((100.0 * _count(done & m) / w, s) for s, (m, w) in enumerate(zip(mask, need)) if w)
+                rows.append([marks[k], q, cost, round(low[0], 1), low[1]]); k += 1
+        print(tag + ': ' + '; '.join(f'{a}% — структур {b}, запросов {c}, худший сид {d}%' for a, b, c, d, _ in rows), flush=True)
+        return order, rows
+    order, c1 = curve(list(zip(req, O)), 'все годные, которых нет у Google')
+    _o, c2 = curve(list(zip(req, [a | b for a, b in zip(O, G)])), 'все годные')
+    place = {i: (q, gain) for q, (i, gain) in enumerate(order, 1)}
+    rows = []
+    for i, n in enumerate(names):
+        rows.append([n, req[i], prod[i], _count(O[i]), _count(G[i]), _count(O[i] & uo), place.get(i, (0, 0))[0], place.get(i, (0, 0))[1], sum(1 for x in own[i] if x), sum(1 for d in D if n in d)])
+    groups = {}
+    for lvl, pos in (('парсер', (0,)), ('агент', (1,)), ('парсер и агент', (0, 1))):
+        B, R = {}, collections.Counter()
+        for i, n in enumerate(names):
+            k = ' / '.join(n.split('\t')[p] for p in pos)
+            B[k] = B.get(k, 0) | O[i]; R[k] += req[i]
+        u = _once(list(B.values()))
+        groups[lvl] = [[k, R[k], _count(B[k]), _count(B[k] & u)] for k in sorted(B, key=lambda k: -_count(B[k]))]
+        print(lvl + ': ' + '; '.join(f'{k}: запросов {a}, годных {b}, только здесь {c}' for k, a, b, c in groups[lvl]), flush=True)
+    return {'rows': rows, 'curve_own': c1, 'curve_all': c2, 'groups': groups, 'seeds': seeds, 'per_seed': tot}
+
+
+def _once(B) -> int:
+    a = b = 0                                                 # a — встретился хотя бы раз, b — хотя бы два раза
+    for x in B:
+        b |= a & x
+        a |= x
+    return a & ~b
+
+
 def raw_check(base, table, dirs, seeds, limit_s) -> dict:
     """Какие ключи планировщика парсер на самом деле нашёл (сырьё прогонов, до любой чистки): {сид: [[ключ планировщика, маска парсеров]]}"""
     from parser.raw_count_en import keys_of
@@ -185,6 +304,17 @@ def main(argv=None) -> int:
     table, job, t0 = load('chain_en_seeds.json')['seeds'], load('links_en_job.json'), time.time()
     print(LINKS_EN_BUILD)
     os.makedirs(os.path.join(a.out_base, 'links'), exist_ok=True)
+    if job.get('struct'):
+        from parser.export_en import WIDTH, seal
+        r = struct_total(a.out_base, job['seeds'], a.limit)
+        if r is None:
+            return 0
+        data = gzip.compress(json.dumps({'keys': [], 'raw_union': 0, 'records': 0, **r}, ensure_ascii=False).encode('utf-8'), 9)
+        z = seal(data, os.path.join(ROOT, 'ops', 'export_pub.pem'))
+        print(f"#EK struct {hashlib.sha256(data).hexdigest()} {len(data)} {z['key']}")
+        for i in range(0, len(z['data']), WIDTH):
+            print(f"#ED struct {z['data'][i:i + WIDTH]}")
+        return 0
     if job.get('total'):
         from parser.export_en import WIDTH, seal
         rows, stat = total(a.out_base, job['seeds'])
