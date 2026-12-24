@@ -49,7 +49,7 @@ Preprocessing:
   - Skip cp-variants if w2 is multi-word token (склеенный предлог)
 """
 
-import os   # ОАЭ 23.12: откат INFIX_GEO_TAIL_OFF
+import os   # ОАЭ 23.12: откат INFIX_GEO_TAIL_OFF (висящий предлог + гео в cp-структурах)
 import re
 import string as _string
 from dataclasses import dataclass, field
@@ -363,9 +363,15 @@ class InfixGenerator:
             else:
                 right_suffix = raw_suffix
 
+            # out.extend(self._generate_gap(gap_idx, w1, w2, active, geo_tokens,
+            #                               skip_cp=skip_cp, right_suffix=right_suffix,
+            #                               left_prefix=left_prefix))   # до ОАЭ 23.12 (2)
+            # ОАЭ 23.12 (2): ядро кончается предлогом, чей объект — гео с края сида («ремонт телефонов в» + «минске»)
+            _dangling = (tokens[-1] if (geo_tokens and tokens and tokens[-1] in PREP_MERGE
+                                         and os.environ.get("INFIX_GEO_TAIL_OFF", "").strip() != "1") else "")
             out.extend(self._generate_gap(gap_idx, w1, w2, active, geo_tokens,
                                           skip_cp=skip_cp, right_suffix=right_suffix,
-                                          left_prefix=left_prefix))
+                                          left_prefix=left_prefix, dangling_prep=_dangling))
 
         # Research-блок (E_LAT + SD + SDL + SDL_REV) — полная карта 24-57k запросов/сид.
         # Использовался для GAP-анализа на 8 сидах. ОТКЛЮЧЁН — заменён battle_addon_v2.
@@ -508,7 +514,9 @@ class InfixGenerator:
     # ГЕНЕРАЦИЯ ОДНОГО GAP'А
     # ──────────────────────────────────────────
 
-    def _generate_gap(self, gap_idx, w1, w2, groups, geo_tokens="", skip_cp=False, right_suffix="", left_prefix="") -> List[InfixQuery]:
+    # def _generate_gap(self, gap_idx, w1, w2, groups, geo_tokens="", skip_cp=False, right_suffix="", left_prefix="") -> List[InfixQuery]:   # до ОАЭ 23.12 (2)
+    def _generate_gap(self, gap_idx, w1, w2, groups, geo_tokens="", skip_cp=False, right_suffix="", left_prefix="",
+                      dangling_prep="") -> List[InfixQuery]:
         out = []
         CHR = ("chrome",)
         FF  = ("firefox",)
@@ -529,14 +537,25 @@ class InfixGenerator:
         # предлога в середине, предлог висит в конце, подсказки — склейки («ремонт дубае авто из сша в» дошёл до VALID).
         # Тогда гео и в cp-структурах идёт в конце, за своим предлогом («ремонт [X] авто в дубае»); курсор считается
         # без гео. Сиды без висящего предлога («ремонт авто дубай») — как раньше. Откат: INFIX_GEO_TAIL_OFF=1.
-        _core_last = (right_suffix.split() or w2.split() or [""])[-1]
-        geo_tail = (bool(geo) and _core_last in PREP_MERGE
-                    and os.environ.get("INFIX_GEO_TAIL_OFF", "").strip() != "1")
+        # _core_last = (right_suffix.split() or w2.split() or [""])[-1]
+        # geo_tail = (bool(geo) and _core_last in PREP_MERGE
+        #             and os.environ.get("INFIX_GEO_TAIL_OFF", "").strip() != "1")   # ОАЭ 23.12 (1)
+        # ОАЭ 23.12 (2): проверка A/B на «ремонт телефонов в минске» показала, что cp-структуры с гео в начале давали и
+        # живые ключи с городом впереди («минск ремонт телефонов», «киев доставка цветов на дом»). Поэтому гео в начало
+        # идёт вместе со своим предлогом, а висящий предлог из хвоста убирается: «в минске ремонт [X] телефонов».
+        # Только у гэпа, где правое слово — сам висящий предлог («телефонов | в»), гео в конце: «ремонт телефонов [X]
+        # в минске». dangling_prep передаёт generate(); пусто — как раньше.
+        geo_tail = bool(geo) and bool(dangling_prep) and not right_suffix and w2.split()[-1:] == [dangling_prep]
+        geo_front = f"{dangling_prep} {geo}" if (geo and dangling_prep and not geo_tail) else geo
+        rs_cp = right_suffix
+        if geo and dangling_prep and not geo_tail and right_suffix.split()[-1:] == [dangling_prep]:
+            rs_cp = " ".join(right_suffix.split()[:-1])
 
         # Сдвиги cp-позиции
         lp_shift  = len(lp) + 1 if lp else 0   # сдвиг на left_prefix
         # geo_shift = len(geo) + 1 if geo else 0  # сдвиг на гео (только для cp)   # до ОАЭ 23.12
-        geo_shift = len(geo) + 1 if (geo and not geo_tail) else 0  # ОАЭ 23.12: гео в конце курсор не сдвигает
+        # geo_shift = len(geo) + 1 if (geo and not geo_tail) else 0  # ОАЭ 23.12 (1)
+        geo_shift = len(geo_front) + 1 if (geo and not geo_tail) else 0  # ОАЭ 23.12 (2): гео в конце курсор не сдвигает
 
         def _w2_nocp():
             """w2 + right_suffix + гео в конце для nocp-структур."""
@@ -550,8 +569,10 @@ class InfixGenerator:
         def _w2_cp():
             """w2 + right_suffix для cp-структур (гео уже в начале через _w1_cp)."""
             # return f"{w2} {right_suffix}".strip() if right_suffix else w2   # до ОАЭ 23.12
-            _s = f"{w2} {right_suffix}".strip() if right_suffix else w2
-            return f"{_s} {geo}" if geo_tail else _s   # ОАЭ 23.12: гео за висящим предлогом
+            # _s = f"{w2} {right_suffix}".strip() if right_suffix else w2
+            # return f"{_s} {geo}" if geo_tail else _s   # ОАЭ 23.12 (1)
+            _s = f"{w2} {rs_cp}".strip() if rs_cp else w2   # ОАЭ 23.12 (2): висящий предлог ушёл в начало с гео
+            return f"{_s} {geo}" if geo_tail else _s        # гэп у висящего предлога — гео за ним
 
         def _w1_nocp():
             """left_prefix + w1 для nocp-структур."""
@@ -563,8 +584,10 @@ class InfixGenerator:
             if lp:
                 parts.append(lp)
             # if geo:   # до ОАЭ 23.12
-            if geo and not geo_tail:   # ОАЭ 23.12: при висящем предлоге гео в конце (_w2_cp)
-                parts.append(geo)
+            # if geo and not geo_tail:   # ОАЭ 23.12 (1)
+            #     parts.append(geo)
+            if geo and not geo_tail:   # ОАЭ 23.12 (2): гео со своим предлогом («в минске»)
+                parts.append(geo_front)
             parts.append(w1)
             return " ".join(parts)
 
