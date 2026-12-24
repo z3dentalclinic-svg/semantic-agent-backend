@@ -763,6 +763,24 @@ class GoogleAutocompleteParser:
         return (w in _SPELL_CITY_NAMES or w in GEO_DB or w in _SPELL_COUNTRIES
                 or w in BRAND_DB)
 
+    def _speller_known_word(self, word: str, language: str) -> bool:
+        """sp_0.2 (2026-12-23, ОАЭ, Andrew «да, чини»): слово, которое знает словарь, — не опечатка.
+
+        Яндекс.Спеллер правит и настоящие слова по контексту: «сто дубай» (СТО) → «стоп дубай», приложение
+        подставило исправленный сид, и весь прогон ушёл в песню «Гоп-стоп Дубай». Опечатка — слово, которого
+        нет в словаре; его спеллер правит, как раньше. Латиница (EN) не затрагивается. Откат: SPELL_KNOWN_OFF=1.
+        """
+        if os.environ.get("SPELL_KNOWN_OFF", "").strip() == "1":
+            return False
+        w = (word or "").lower().strip()
+        if not w or not re.search(r"[а-яёіїєґ]", w):
+            return False
+        try:
+            m = self.morph_uk if (language or "").lower() == "uk" else self.morph_ru
+            return bool(m.word_is_known(w))
+        except Exception:  # noqa: BLE001
+            return False
+
     async def autocorrect_text(self, text: str, language: str) -> Dict:
         """Автокоррекция через Yandex Speller (ru/uk/en) или LanguageTool (остальные)"""
 
@@ -793,6 +811,9 @@ class GoogleAutocompleteParser:
 
                             # sp_0.1 (П1): топоним/бренд не правим
                             if self._speller_protected(word):
+                                continue
+                            # sp_0.2 (ОАЭ 23.12, Andrew «да, чини»): слово из словаря — не опечатка
+                            if self._speller_known_word(word, language):
                                 continue
 
                             if suggestions:
@@ -842,6 +863,9 @@ class GoogleAutocompleteParser:
 
                         # sp_0.1 (П1): топоним/бренд не правим
                         if self._speller_protected(text[offset:offset+length]):
+                            continue
+                        # sp_0.2 (ОАЭ 23.12): слово из словаря — не опечатка (как у Яндекс.Спеллера выше)
+                        if self._speller_known_word(text[offset:offset+length], language):
                             continue
 
                         if replacements:

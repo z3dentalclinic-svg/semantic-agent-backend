@@ -87,6 +87,63 @@ def _is_garbage_keyword(kw: str) -> bool:
     return False
 
 
+# ОАЭ 23.12 (Andrew «да, чини»): эхо вставки. Буква-вставка, которую Google не развернул в слово, осталась между словами
+# гэпа: «ремонт в bmw дубай отзывы», «покраска и авто дубай цена», «кузовной в ремонт дубай цена», «ремонт авто в в
+# дубае цена» — дошли до VALID. _is_garbage_keyword такие ключи пропускал: в, и, у — предлоги/союзы (PREP_UNION).
+# Это не запрос человека, а эхо пробы: подсказка содержит «w1 <буква> w2» дословно, ту самую вставку. Развёрнутая вставка
+# («ремонт вариатора авто») и переписанная Google («аккумулятор в машину» при пробе «аккумулятор в машина») остаются.
+# Защита: «и» между двумя существительными в именительном, второе — без формы родительного («соль и перец», «стол и
+# стул»): перечисление — настоящая фраза. Откат: INFIX_ECHO_OFF=1.
+_ECHO_MORPH = None
+
+
+def _echo_morph():
+    global _ECHO_MORPH
+    if _ECHO_MORPH is None:
+        try:
+            import pymorphy3
+            _ECHO_MORPH = pymorphy3.MorphAnalyzer(lang="ru")
+        except Exception:  # noqa: BLE001
+            _ECHO_MORPH = False
+    return _ECHO_MORPH or None
+
+
+def _echo_coordination(a: str, b: str) -> bool:
+    """«a и b» — перечисление двух существительных в именительном («соль и перец»), а не разорванная фраза."""
+    m = _echo_morph()
+    if not m:
+        return True   # без морфологии не режем «и»
+    try:
+        pa, pb = m.parse(a), m.parse(b)
+        a_noun = any(p.tag.POS == "NOUN" and p.tag.case == "nomn" for p in pa)
+        b_noun = any(p.tag.POS == "NOUN" and p.tag.case == "nomn" for p in pb)
+        b_dep = any(p.tag.case == "gent" or "Fixd" in p.tag for p in pb)
+        return a_noun and b_noun and not b_dep
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _is_insert_echo(kw: str, iq) -> bool:
+    """Подсказка — эхо пробы: однобуквенная вставка пробы стоит между словами гэпа дословно."""
+    if os.environ.get("INFIX_ECHO_OFF", "").strip() == "1":
+        return False
+    ins = (getattr(iq, "insert_val", "") or "").strip().lower()
+    if len(ins) != 1 or not ins.isalpha():
+        return False
+    w1 = (getattr(iq, "w1", "") or "").lower().split()
+    w2 = (getattr(iq, "w2", "") or "").lower().split()
+    if not w1 or not w2:
+        return False
+    a, b = w1[-1], w2[0]
+    toks = kw.lower().split()
+    for i in range(len(toks) - 2):
+        if toks[i] == a and toks[i + 1] == ins and toks[i + 2] == b:
+            if ins == "и" and _echo_coordination(a, b):
+                return False
+            return True
+    return False
+
+
 # ══════════════════════════════════════════════
 # DATACLASSES
 # ══════════════════════════════════════════════
@@ -280,6 +337,8 @@ class InfixParser:
 
                 # Фильтр мусора
                 results = [kw for kw in raw_results if not _is_garbage_keyword(kw)]
+                # ОАЭ 23.12: эхо однобуквенной вставки («ремонт в bmw дубай отзывы») — не запрос
+                results = [kw for kw in results if not _is_insert_echo(kw, iq)]
 
                 if http_status == 200:
                     status = "ok" if results else "empty"

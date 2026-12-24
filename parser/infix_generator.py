@@ -49,6 +49,7 @@ Preprocessing:
   - Skip cp-variants if w2 is multi-word token (склеенный предлог)
 """
 
+import os   # ОАЭ 23.12: откат INFIX_GEO_TAIL_OFF
 import re
 import string as _string
 from dataclasses import dataclass, field
@@ -523,9 +524,19 @@ class InfixGenerator:
         geo = geo_tokens.strip()
         lp = left_prefix.strip()  # левый контекст (токены до w1)
 
+        # ОАЭ 23.12 (Andrew «да, чини»): ядро сида кончается предлогом, чей объект — гео с края сида («ремонт авто в» +
+        # «дубае»). cp-структуры ставили гео в начало: «дубае ремонт [X] авто в», «ремонт дубае авто [X] в» — город без
+        # предлога в середине, предлог висит в конце, подсказки — склейки («ремонт дубае авто из сша в» дошёл до VALID).
+        # Тогда гео и в cp-структурах идёт в конце, за своим предлогом («ремонт [X] авто в дубае»); курсор считается
+        # без гео. Сиды без висящего предлога («ремонт авто дубай») — как раньше. Откат: INFIX_GEO_TAIL_OFF=1.
+        _core_last = (right_suffix.split() or w2.split() or [""])[-1]
+        geo_tail = (bool(geo) and _core_last in PREP_MERGE
+                    and os.environ.get("INFIX_GEO_TAIL_OFF", "").strip() != "1")
+
         # Сдвиги cp-позиции
         lp_shift  = len(lp) + 1 if lp else 0   # сдвиг на left_prefix
-        geo_shift = len(geo) + 1 if geo else 0  # сдвиг на гео (только для cp)
+        # geo_shift = len(geo) + 1 if geo else 0  # сдвиг на гео (только для cp)   # до ОАЭ 23.12
+        geo_shift = len(geo) + 1 if (geo and not geo_tail) else 0  # ОАЭ 23.12: гео в конце курсор не сдвигает
 
         def _w2_nocp():
             """w2 + right_suffix + гео в конце для nocp-структур."""
@@ -538,7 +549,9 @@ class InfixGenerator:
 
         def _w2_cp():
             """w2 + right_suffix для cp-структур (гео уже в начале через _w1_cp)."""
-            return f"{w2} {right_suffix}".strip() if right_suffix else w2
+            # return f"{w2} {right_suffix}".strip() if right_suffix else w2   # до ОАЭ 23.12
+            _s = f"{w2} {right_suffix}".strip() if right_suffix else w2
+            return f"{_s} {geo}" if geo_tail else _s   # ОАЭ 23.12: гео за висящим предлогом
 
         def _w1_nocp():
             """left_prefix + w1 для nocp-структур."""
@@ -549,7 +562,8 @@ class InfixGenerator:
             parts = []
             if lp:
                 parts.append(lp)
-            if geo:
+            # if geo:   # до ОАЭ 23.12
+            if geo and not geo_tail:   # ОАЭ 23.12: при висящем предлоге гео в конце (_w2_cp)
                 parts.append(geo)
             parts.append(w1)
             return " ".join(parts)
