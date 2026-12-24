@@ -155,6 +155,24 @@ def _get_geo_set() -> Set[str]:
     }
     return _geo_db
 
+def _geo_lemma(geo: str) -> str:
+    """ОАЭ 23.12 (3): гео сида в именительном («минске» → «минск», «нью йорке» → «нью йорк»): форма, в которой город
+    стоит в начале запроса («минск ремонт телефонов»). Слово без разбора-топонима остаётся как есть; сбой — пусто."""
+    global _morph
+    try:
+        if _morph is None:
+            import pymorphy3
+            _morph = pymorphy3.MorphAnalyzer(lang='ru')
+        out = []
+        for w in geo.lower().split():
+            ps = _morph.parse(w)
+            geox = [p for p in ps if 'Geox' in str(p.tag)]
+            out.append((geox[0].normal_form if geox else w).replace('ё', 'е'))
+        return " ".join(out)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 def _is_geo_word(word: str) -> bool:
     """Определяет является ли слово гео-токеном."""
     global _morph
@@ -369,9 +387,15 @@ class InfixGenerator:
             # ОАЭ 23.12 (2): ядро кончается предлогом, чей объект — гео с края сида («ремонт телефонов в» + «минске»)
             _dangling = (tokens[-1] if (geo_tokens and tokens and tokens[-1] in PREP_MERGE
                                          and os.environ.get("INFIX_GEO_TAIL_OFF", "").strip() != "1") else "")
+            # ОАЭ 23.12 (3): форма гео в начале cp-структур — «lemma» («минск ремонт [X] телефонов», как у сида с городом
+            # в именительном) или «prep» («в минске ремонт [X] телефонов»). Выбор — по проверке A/B.
+            _front = ""
+            if _dangling:
+                _form = os.environ.get("INFIX_GEO_FRONT", "lemma").strip()
+                _front = (_geo_lemma(geo_tokens) if _form == "lemma" else "") or f"{_dangling} {geo_tokens}"
             out.extend(self._generate_gap(gap_idx, w1, w2, active, geo_tokens,
                                           skip_cp=skip_cp, right_suffix=right_suffix,
-                                          left_prefix=left_prefix, dangling_prep=_dangling))
+                                          left_prefix=left_prefix, dangling_prep=_dangling, geo_front_form=_front))
 
         # Research-блок (E_LAT + SD + SDL + SDL_REV) — полная карта 24-57k запросов/сид.
         # Использовался для GAP-анализа на 8 сидах. ОТКЛЮЧЁН — заменён battle_addon_v2.
@@ -516,7 +540,7 @@ class InfixGenerator:
 
     # def _generate_gap(self, gap_idx, w1, w2, groups, geo_tokens="", skip_cp=False, right_suffix="", left_prefix="") -> List[InfixQuery]:   # до ОАЭ 23.12 (2)
     def _generate_gap(self, gap_idx, w1, w2, groups, geo_tokens="", skip_cp=False, right_suffix="", left_prefix="",
-                      dangling_prep="") -> List[InfixQuery]:
+                      dangling_prep="", geo_front_form="") -> List[InfixQuery]:
         out = []
         CHR = ("chrome",)
         FF  = ("firefox",)
@@ -546,7 +570,9 @@ class InfixGenerator:
         # Только у гэпа, где правое слово — сам висящий предлог («телефонов | в»), гео в конце: «ремонт телефонов [X]
         # в минске». dangling_prep передаёт generate(); пусто — как раньше.
         geo_tail = bool(geo) and bool(dangling_prep) and not right_suffix and w2.split()[-1:] == [dangling_prep]
-        geo_front = f"{dangling_prep} {geo}" if (geo and dangling_prep and not geo_tail) else geo
+        # geo_front = f"{dangling_prep} {geo}" if (geo and dangling_prep and not geo_tail) else geo   # ОАЭ 23.12 (2)
+        geo_front = ((geo_front_form or f"{dangling_prep} {geo}") if (geo and dangling_prep and not geo_tail)
+                     else geo)   # ОАЭ 23.12 (3): форма из generate() — лемма или «в минске»
         rs_cp = right_suffix
         if geo and dangling_prep and not geo_tail and right_suffix.split()[-1:] == [dangling_prep]:
             rs_cp = " ".join(right_suffix.split()[:-1])
