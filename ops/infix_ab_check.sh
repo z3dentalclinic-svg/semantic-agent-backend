@@ -39,19 +39,30 @@ def echo_like(k, seed):
             if t[i] == sw[j] and len(t[i + 1]) == 1 and t[i + 2] == sw[j + 1]:
                 return True
     return False
-async def run(seed, cc, old):
+async def run(seed, cc, old, front="lemma"):
     for v in ("INFIX_GEO_TAIL_OFF", "INFIX_ECHO_OFF"):
         if old:
             os.environ[v] = "1"
         else:
             os.environ.pop(v, None)
+    os.environ["INFIX_GEO_FRONT"] = front   # 24.12: форма гео в начале — lemma / prep
     p = InfixParser(lang="ru")
     r = await p.parse(seed=seed, country=cc, language="ru")
     return set(k.lower().strip() for k in (r.all_keywords or {}))
 secret = {}
 for seed, cc in SEEDS:
     t0 = time.time()
-    old = asyncio.run(run(seed, cc, True)); new = asyncio.run(run(seed, cc, False))
+    old = asyncio.run(run(seed, cc, True)); new = asyncio.run(run(seed, cc, False, "lemma")); newp = asyncio.run(run(seed, cc, False, "prep"))
+    lem = seed.split()[-1]
+    try:
+        from parser.infix_generator import _geo_lemma
+        lem = _geo_lemma(seed.split()[-1]) or lem
+    except Exception:  # noqa: BLE001
+        pass
+    head = lambda S: sum(1 for k in S if k.split()[:1] == [lem])
+    print(f"   {seed}: ключей с городом впереди («{lem} …»): старое {head(old)}, lemma {head(new)}, prep {head(newp)} | "
+          f"всего: старое {len(old)}, lemma {len(new)}, prep {len(newp)} | lemma∖prep {len(new - newp)}, prep∖lemma {len(newp - new)}")
+    secret[seed + " | prep"] = {"lost": sorted(old - newp), "gained": sorted(newp - old)}
     lost, gained = sorted(old - new), sorted(new - old)
     city = seed.split()[-1]
     scr_old = sum(1 for k in old if city in k.split() and k.split().index(city) > 0 and k.split()[k.split().index(city) - 1] not in PREPS and seed.split()[-2] in PREPS)
