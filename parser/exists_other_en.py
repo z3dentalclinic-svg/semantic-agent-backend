@@ -62,7 +62,7 @@ def main(argv=None) -> int:
     box = unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox']))
     rnd = random.Random(4); wd = [w for ks in box.values() for k in ks for w in norm(k).split() if w not in ('solicitors', 'solicitor', 'london', 'in')]
     box['контроль: случайные слова'] = sorted({f"{rnd.choice(wd)} {rnd.choice(wd)} solicitors london" for _ in range(300)})
-    keys = sorted({norm(k) for ks in box.values() for k in ks}); res = {}
+    keys = sorted({norm(k) for ks in box.values() for k in ks if ' ' in norm(k)}); res = {}
     pairs = [f'{t} {s}' for t in [t for d in (1, 2) for t in words(d)] for s in ('solicitors london', 'solicitor london')]
     for e in job['engines']:
         # cut=letter — без последней буквы; cut=word — без последнего слова, с пробелом (Yahoo дописывает последнее слово сам)

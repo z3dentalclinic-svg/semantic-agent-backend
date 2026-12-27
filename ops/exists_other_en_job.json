@@ -1,1 +1,1 @@
-{"tag": "o2", "inbox": "ops/exists_en_inbox.json", "engines": ["bing", "yahoo"], "pause": 0.6, "cuts": ["letter", "word"]}
+{"tag": "o3", "inbox": "ops/exists_en_inbox.json", "engines": ["bing", "yahoo"], "pause": 0.6, "cuts": ["letter", "word"]}
