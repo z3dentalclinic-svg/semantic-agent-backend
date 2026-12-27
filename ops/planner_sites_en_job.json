@@ -1,0 +1,28 @@
+{
+ "tag": "gb1",
+ "country": "gb",
+ "pages": 15,
+ "words": [
+  "solicitor",
+  "london"
+ ],
+ "seeds": [
+  "solicitors london",
+  "solicitor london"
+ ],
+ "sites": [
+  "solicitors.lawsociety.org.uk",
+  "duncanlewis.co.uk",
+  "irwinmitchell.com",
+  "ellisjones.co.uk",
+  "kingsleynapley.co.uk",
+  "buckles-law.co.uk",
+  "hickmanandrose.co.uk",
+  "clpsolicitors.com"
+ ],
+ "pages_url": [
+  "https://www.duncanlewis.co.uk",
+  "https://www.irwinmitchell.com",
+  "https://www.kingsleynapley.co.uk"
+ ]
+}
