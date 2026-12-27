@@ -1,5 +1,5 @@
 """
-Sources World v0.2 — ОТДЕЛЬНЫЙ ЗАМЕР (Andrew 27.12.2026, 20:21): какие бесплатные адреса подсказок по странам реально отвечают.
+Sources World v0.3 — ОТДЕЛЬНЫЙ ЗАМЕР (Andrew 27.12.2026, 20:21): какие бесплатные адреса подсказок по странам реально отвечают.
 Шаг probe: по одной-двум обычным фразам на адрес, до трёх попыток с разных прокси; печатается код ответа, число подсказок и первые три.
 Рабочие парсеры, карта и сервис не меняются, платных вызовов нет.
 """
@@ -252,6 +252,98 @@ async def gb(job, box, ps):
     export('sources-gb-' + job['tag'], res)
 
 
+LAT = 'abcdefghijklmnopqrstuvwxyz'
+CYR = 'абвгдежзийклмнопрстуфхцчшщэюя'
+ABC = {'ru': CYR, 'uk': 'абвгґдеєжзиіїйклмнопрстуфхцчшщюя', 'bg': 'абвгдежзийклмнопрстуфхцчшщюя', 'el': 'αβγδεζηθικλμνξοπρστυφχψω', 'ar': 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي',
+       'he': 'אבגדהוזחטיכלמנסעפצקרשת', 'ja': 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわ',
+       'ko': '가나다라마바사아자차카타파하', 'th': 'กขคงจฉชซดตถทธนบปผฝพฟภมยรลวศสหอ'}
+
+
+def bare(t):
+    return ''.join(c for c in unicodedata.normalize('NFKD', norm(t)) if not unicodedata.combining(c))
+
+
+def topic(seed):
+    """Фраза по теме: в ней есть основа каждого слова сида (окончания и диакритика не важны, слитное письмо тоже)."""
+    parts = [w if len(w) < 6 else w[:-2] for w in bare(seed).split()]
+    return lambda k: all(w in bare(k) for w in parts)
+
+
+async def world(job, ps, app):
+    st, rnd, P = {}, random.Random(5), job['pause']
+    pz = lambda e: P.get(e, P['default'])
+    plan = collections.defaultdict(list)
+    for cc, lang, kind, seed, src in job['world']:
+        qs = [seed, seed + ' '] + [f'{seed} {x}' for x in ABC.get(lang, LAT)]
+        for e in src:
+            plan[e] += [(cc, lang, q) for q in qs]
+    print('опрос: ' + ', '.join(f'{e} {len(v)}' for e, v in plan.items()), flush=True)
+    names = list(plan); polled = dict(zip(names, await asyncio.gather(*(ask(e, plan[e], ps, pz(e), st) for e in names))))
+    got, extra = {}, {}
+    for cc, lang, kind, seed, src in job['world']:
+        ok = topic(seed); qs = [seed, seed + ' '] + [f'{seed} {x}' for x in ABC.get(lang, LAT)]
+        for e in src:
+            o = polled[e]; got[cc, kind, e] = {x for q in qs for x in o.get((cc, q), []) if ok(x) and bare(x) != bare(seed)}
+            extra[cc, kind, e] = sum((cc, q) in o for q in qs)
+    # проверка новых: отдаёт ли их Google по самому ключу без последней буквы; для сравнения — собственные ключи Google
+    ver, echo, checks = collections.defaultdict(list), collections.defaultdict(list), {}
+    for cc, lang, kind, seed, src in job['world']:
+        base = {bare(x) for x in got[cc, kind, 'google']}
+        tails = sorted({w for x in got[cc, kind, 'google'] | got[cc, kind, 'bing'] for w in norm(x).split() if bare(w) not in {bare(y) for y in seed.split()} and len(w) > 2})
+        fake = sorted({f'{seed} {rnd.choice(tails)} {rnd.choice(tails)}' for _ in range(job['echo'] * 2)})[:job['echo']] if len(tails) > 3 else []
+        for e in src:
+            ks = sorted(got[cc, kind, e] if e == 'google' else {x for x in got[cc, kind, e] if bare(x) not in base})
+            pick = rnd.sample(ks, min(job['check'], len(ks))); checks[cc, kind, e] = (ks, pick, fake)
+            ver['google'] += [(cc, lang, k[:-1]) for k in pick]
+            echo[e] += [(cc, lang, k[:-1]) for k in fake]
+    q2 = {e: list(echo[e]) + (list(ver['google']) if e == 'google' else []) for e in names}
+    print('проверка: ' + ', '.join(f'{e} {len(v)}' for e, v in q2.items()), flush=True)
+    second_ = dict(zip(names, await asyncio.gather(*(ask(e, q2[e], ps, pz(e), {}) for e in names))))
+    vol = await volumes(job, app, {cc: sorted({k for (c, _, _), (ks, _, _) in checks.items() if c == cc for k in ks}) for cc in job['geo']})
+    rows = []
+    for cc, lang, kind, seed, src in job['world']:
+        for e in src:
+            ks, pick, fake = checks[cc, kind, e]; g, o = second_['google'], second_[e]
+            seen = [k for k in pick if (cc, k[:-1]) in g]; miss = [k for k in seen if bare(k) not in {bare(x) for x in g[cc, k[:-1]]}]
+            fk = [k for k in fake if (cc, k[:-1]) in o]; ec = [k for k in fk if bare(k) in {bare(x) for x in o[cc, k[:-1]]}]
+            v = vol.get(cc); vv = [v[k] for k in ks if v and k in v]
+            rows.append([cc, kind, e, extra[cc, kind, e], len(got[cc, kind, e]), len(ks), len(seen), len(miss), len(fk), len(ec), len(vv), sum(x[1] > 0 or x[0] > 0 for x in vv), sum(x[0] > 0 for x in vv)])
+            print('СТР ' + ' '.join(map(str, rows[-1])), flush=True)
+    export('sources-world-' + job['tag'], {'rows': rows, 'got': {'|'.join(k): sorted(v) for k, v in got.items()}, 'new': {'|'.join(k): v[0] for k, v in checks.items()}, 'vol': vol, 'st': st})
+
+
+async def volumes(job, app, keys):
+    """Частота новых ключей у самого Google по стране, 2023-01 … 2026-11; планировщик бесплатный, один запрос на страну."""
+    import importlib.util
+    import sys
+    f = os.path.join(app, 'utils', 'keyword_planner.py')
+    if not app or not os.path.isfile(f):
+        print('планировщик не найден, частоты нет'); return {}
+    sp = importlib.util.spec_from_file_location('kp_service', f); mod = importlib.util.module_from_spec(sp); sys.modules['kp_service'] = mod; sp.loader.exec_module(mod)
+    fit = lambda k: len(k) <= 80 and len(k.split()) <= 10 and not re.search(r"[!@%,*()={}~`<>?|;\\\"^\[\]]", k)
+    out = {}
+    async with httpx.AsyncClient(timeout=120) as c:
+        for cc, ks in keys.items():
+            ks = [k for k in ks if fit(k)][:9000]
+            if not ks:
+                continue
+            body = {'keywords': ks, 'keywordPlanNetwork': 'GOOGLE_SEARCH', 'geoTargetConstants': [f"geoTargetConstants/{job['geo'][cc]}"], 'historicalMetricsOptions': {'yearMonthRange': job['years']}}
+            try:
+                d = await mod._post(c, "customers/%s:generateKeywordHistoricalMetrics" % mod._customer_id(), body)
+            except Exception as e:                            # noqa: BLE001
+                print(f"  частота {cc}: ошибка {type(e).__name__} {re.sub(r'[0-9]{6,}', '#', str(e))[:160]}", flush=True); continue
+            r = {}
+            for it in d.get('results') or []:
+                m = it.get('keywordMetrics') or {}; v = mod._metric_row(m).get('volume') or 0
+                pk = max([int(x.get('monthlySearches') or 0) for x in m.get('monthlySearchVolumes') or []] or [0])
+                for t in [it.get('text') or ''] + list(it.get('closeVariants') or []):
+                    r[norm(t)] = [v, pk]
+            out[cc] = {k: r.get(k, [0, 0]) for k in ks}
+            await asyncio.sleep(1.2)
+    print(f"частота: стран {len(out)}, ключей {sum(map(len, out.values()))}", flush=True)
+    return out
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--app', default='')
     a = ap.parse_args(argv)
@@ -260,6 +352,8 @@ def main(argv=None) -> int:
         asyncio.run(probe(job))
     if job.get('gb'):
         asyncio.run(gb(job, unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox'])), pool()))
+    if job.get('world'):
+        asyncio.run(world(job, pool(), a.app))
     return 0
 
 

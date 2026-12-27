@@ -36,13 +36,14 @@ for P in suffix prefix infix missed; do
   done
 done
 case " ${ENVV[*]:-}" in *" GEOBASE_PATH="*) ;; *) ENVV+=(-E "GEOBASE_PATH=/var/data/geobase.sqlite") ;; esac
+APP=$(systemctl show -p WorkingDirectory --value fgs-backend); [ -f "$APP/utils/keyword_planner.py" ] || APP=/opt/fgs/app
 install -d -o fgs -g fgs -m 750 "$BASE/out"
 
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -E EN_EXTRA_SITE="$SITE" "${ENVV[@]}" \
   -p Nice=15 -p IOSchedulingClass=idle -p OOMScoreAdjust=900 -p MemoryMax="$MEM_MAX" -p RuntimeMaxSec="$TIME_MAX" -p UMask=0027 \
-  "$SVC_PY" -m parser.sources_world --out-base "$BASE/out" 2>&1 \
+  "$SVC_PY" -m parser.sources_world --out-base "$BASE/out" --app "$APP" 2>&1 \
   | grep -vE 'Warning|warn|Fetching|%\||^\s*$' || echo "прогон завершился с ошибкой"
 
 echo "после: $(svc_state); место папки итогов: $(du -sh "$BASE/out" | cut -f1)"

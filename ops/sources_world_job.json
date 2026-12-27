@@ -1,160 +1,1260 @@
 {
-"tag": "g1",
-"inbox": "ops/exists_en_inbox.json",
-"sample": 150,
-"groups": [
-"живые пропуски",
-"пропуски без поисков",
-"общие с поисками",
-"контроль: случайные слова"
-],
-"probe": [
+"tag": "w1",
+"world": [
 [
-"privacywall",
 "GB",
 "en",
-"solicitors london"
-],
+"услуга",
+"solicitors london",
 [
-"privacywall",
-"GB",
-"en",
-"solicitors london d"
-],
-[
-"privacywall",
-"DE",
-"de",
-"rechtsanwalt berlin"
-],
-[
-"yellowpages",
-"US",
-"en",
-"lawyer"
-],
-[
-"yellowpages",
-"US",
-"en",
-"immigration"
-],
-[
-"pubmed",
-"US",
-"en",
-"back pain"
-],
-[
-"mailru",
-"RU",
-"ru",
-"адвокат москва"
-],
-[
-"mailru",
-"KZ",
-"ru",
-"адвокат алматы"
-],
-[
-"sogou_qq",
-"CN",
-"zh",
-"律师 北京"
-],
-[
-"zhihu",
-"CN",
-"zh",
-"律师"
-],
-[
-"yahoo_tw",
-"TW",
-"zh",
-"律師 台北"
-],
-[
-"nicovideo",
-"JP",
-"ja",
-"掃除機"
-],
-[
-"indeed_f",
-"GB",
-"en",
-"solicitor"
-],
-[
-"amazon",
-"IE",
-"en",
-"robot vacuum"
-],
-[
-"amazon",
-"BE",
-"fr",
-"aspirateur robot"
-],
-[
-"coccoc",
-"VN",
-"vi",
-"luật sư"
-],
-[
-"coccoc",
-"VN",
-"vi",
-"luat su ha noi"
-],
-[
-"olx_top",
-"PL",
-"pl",
-""
-],
-[
-"olx_top",
-"UA",
-"uk",
-""
-],
-[
-"olx_top",
-"KZ",
-"ru",
-""
-],
-[
-"olx_top",
-"UZ",
-"uz",
-""
-],
-[
-"brave",
-"GB",
-"en",
-"solicitors london d"
-],
-[
-"brave",
-"DE",
-"de",
-"rechtsanwalt berlin"
+"google",
+"bing",
+"youtube"
 ]
 ],
-"gb": {
-"brave": 10,
-"privacywall": 3,
-"kagi": 4,
-"swisscows": 4,
-"yahoo": 3,
-"youtube": 2,
-"mwmbl": 4
+[
+"GB",
+"en",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"etsy",
+"amazon"
+]
+],
+[
+"IE",
+"en",
+"услуга",
+"solicitors dublin",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"IE",
+"en",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"US",
+"en",
+"услуга",
+"lawyer new york",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"US",
+"en",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"etsy",
+"walmart",
+"amazon"
+]
+],
+[
+"CA",
+"en",
+"услуга",
+"lawyer toronto",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"CA",
+"en",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"AU",
+"en",
+"услуга",
+"lawyer sydney",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"AU",
+"en",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"IN",
+"en",
+"услуга",
+"lawyer delhi",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"IN",
+"en",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"DE",
+"de",
+"услуга",
+"rechtsanwalt berlin",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"DE",
+"de",
+"товар",
+"saugroboter",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"AT",
+"de",
+"услуга",
+"rechtsanwalt wien",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"AT",
+"de",
+"товар",
+"saugroboter",
+[
+"google",
+"bing",
+"youtube",
+"ebay"
+]
+],
+[
+"CH",
+"de",
+"услуга",
+"rechtsanwalt zürich",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"CH",
+"de",
+"товар",
+"saugroboter",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"FR",
+"fr",
+"услуга",
+"avocat paris",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"FR",
+"fr",
+"товар",
+"aspirateur robot",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"BE",
+"fr",
+"услуга",
+"avocat bruxelles",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"BE",
+"fr",
+"товар",
+"aspirateur robot",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"ES",
+"es",
+"услуга",
+"abogado madrid",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"ES",
+"es",
+"товар",
+"robot aspirador",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"MX",
+"es",
+"услуга",
+"abogado monterrey",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"MX",
+"es",
+"товар",
+"aspiradora robot",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"AR",
+"es",
+"услуга",
+"abogado buenos aires",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"AR",
+"es",
+"товар",
+"aspiradora robot",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"CO",
+"es",
+"услуга",
+"abogado bogota",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"CO",
+"es",
+"товар",
+"aspiradora robot",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"CL",
+"es",
+"услуга",
+"abogado santiago",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"CL",
+"es",
+"товар",
+"aspiradora robot",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"IT",
+"it",
+"услуга",
+"avvocato roma",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"IT",
+"it",
+"товар",
+"robot aspirapolvere",
+[
+"google",
+"bing",
+"youtube",
+"ebay",
+"amazon"
+]
+],
+[
+"PT",
+"pt",
+"услуга",
+"advogado lisboa",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"PT",
+"pt",
+"товар",
+"aspirador robot",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"BR",
+"pt",
+"услуга",
+"advogado são paulo",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"BR",
+"pt",
+"товар",
+"aspirador robô",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"NL",
+"nl",
+"услуга",
+"advocaat amsterdam",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"NL",
+"nl",
+"товар",
+"robotstofzuiger",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"PL",
+"pl",
+"услуга",
+"adwokat warszawa",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"PL",
+"pl",
+"товар",
+"robot sprzątający",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"CZ",
+"cs",
+"услуга",
+"advokát praha",
+[
+"google",
+"bing",
+"youtube",
+"seznam"
+]
+],
+[
+"CZ",
+"cs",
+"товар",
+"robotický vysavač",
+[
+"google",
+"bing",
+"youtube",
+"seznam"
+]
+],
+[
+"SK",
+"sk",
+"услуга",
+"advokát bratislava",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"SK",
+"sk",
+"товар",
+"robotický vysávač",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"UA",
+"uk",
+"услуга",
+"адвокат київ",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"UA",
+"uk",
+"товар",
+"робот пилосос",
+[
+"google",
+"bing",
+"youtube",
+"rozetka"
+]
+],
+[
+"RU",
+"ru",
+"услуга",
+"адвокат москва",
+[
+"google",
+"bing",
+"youtube",
+"yandex",
+"mailru"
+]
+],
+[
+"RU",
+"ru",
+"товар",
+"робот пылесос",
+[
+"google",
+"bing",
+"youtube",
+"yandex",
+"mailru"
+]
+],
+[
+"KZ",
+"ru",
+"услуга",
+"адвокат алматы",
+[
+"google",
+"bing",
+"youtube",
+"yandex",
+"mailru"
+]
+],
+[
+"KZ",
+"ru",
+"товар",
+"робот пылесос",
+[
+"google",
+"bing",
+"youtube",
+"yandex",
+"mailru"
+]
+],
+[
+"TR",
+"tr",
+"услуга",
+"avukat istanbul",
+[
+"google",
+"bing",
+"youtube",
+"yandex"
+]
+],
+[
+"TR",
+"tr",
+"товар",
+"robot süpürge",
+[
+"google",
+"bing",
+"youtube",
+"yandex",
+"amazon"
+]
+],
+[
+"SA",
+"ar",
+"услуга",
+"محامي الرياض",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"SA",
+"ar",
+"товар",
+"مكنسة روبوت",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"AE",
+"ar",
+"услуга",
+"محامي دبي",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"AE",
+"ar",
+"товар",
+"مكنسة روبوت",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"EG",
+"ar",
+"услуга",
+"محامي القاهرة",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"EG",
+"ar",
+"товар",
+"مكنسة روبوت",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"IL",
+"he",
+"услуга",
+"עורך דין תל אביב",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"IL",
+"he",
+"товар",
+"שואב אבק רובוטי",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"JP",
+"ja",
+"услуга",
+"弁護士 東京",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"JP",
+"ja",
+"товар",
+"ロボット掃除機",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"KR",
+"ko",
+"услуга",
+"서울 변호사",
+[
+"google",
+"bing",
+"youtube",
+"naver",
+"daum"
+]
+],
+[
+"KR",
+"ko",
+"товар",
+"로봇청소기",
+[
+"google",
+"bing",
+"youtube",
+"naver",
+"daum"
+]
+],
+[
+"CN",
+"zh",
+"услуга",
+"北京 律师",
+[
+"google",
+"bing",
+"youtube",
+"baidu_su",
+"so360",
+"sogou_qq",
+"shenma"
+]
+],
+[
+"CN",
+"zh",
+"товар",
+"扫地机器人",
+[
+"google",
+"bing",
+"youtube",
+"baidu_su",
+"so360",
+"sogou_qq",
+"shenma",
+"taobao"
+]
+],
+[
+"TW",
+"zh",
+"услуга",
+"台北 律師",
+[
+"google",
+"bing",
+"youtube",
+"yahoo_tw"
+]
+],
+[
+"TW",
+"zh",
+"товар",
+"掃地機器人",
+[
+"google",
+"bing",
+"youtube",
+"yahoo_tw"
+]
+],
+[
+"VN",
+"vi",
+"услуга",
+"luật sư hà nội",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"VN",
+"vi",
+"товар",
+"robot hút bụi",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"ID",
+"id",
+"услуга",
+"pengacara jakarta",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"ID",
+"id",
+"товар",
+"robot vacuum",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"TH",
+"th",
+"услуга",
+"ทนายความ กรุงเทพ",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"TH",
+"th",
+"товар",
+"หุ่นยนต์ดูดฝุ่น",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"SE",
+"sv",
+"услуга",
+"advokat stockholm",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"SE",
+"sv",
+"товар",
+"robotdammsugare",
+[
+"google",
+"bing",
+"youtube",
+"amazon"
+]
+],
+[
+"NO",
+"no",
+"услуга",
+"advokat oslo",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"NO",
+"no",
+"товар",
+"robotstøvsuger",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"DK",
+"da",
+"услуга",
+"advokat københavn",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"DK",
+"da",
+"товар",
+"robotstøvsuger",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"FI",
+"fi",
+"услуга",
+"asianajaja helsinki",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"FI",
+"fi",
+"товар",
+"robotti-imuri",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"RO",
+"ro",
+"услуга",
+"avocat bucuresti",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"RO",
+"ro",
+"товар",
+"aspirator robot",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"HU",
+"hu",
+"услуга",
+"ügyvéd budapest",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"HU",
+"hu",
+"товар",
+"robotporszívó",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"GR",
+"el",
+"услуга",
+"δικηγόρος αθήνα",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"GR",
+"el",
+"товар",
+"σκούπα ρομπότ",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"BG",
+"bg",
+"услуга",
+"адвокат софия",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"BG",
+"bg",
+"товар",
+"прахосмукачка робот",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"HR",
+"hr",
+"услуга",
+"odvjetnik zagreb",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"HR",
+"hr",
+"товар",
+"robotski usisavač",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"RS",
+"sr",
+"услуга",
+"advokat beograd",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"RS",
+"sr",
+"товар",
+"robot usisivač",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"LT",
+"lt",
+"услуга",
+"advokatas vilnius",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"LT",
+"lt",
+"товар",
+"robotas dulkių siurblys",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"LV",
+"lv",
+"услуга",
+"advokāts rīga",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"LV",
+"lv",
+"товар",
+"robots putekļu sūcējs",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"EE",
+"et",
+"услуга",
+"advokaat tallinn",
+[
+"google",
+"bing",
+"youtube"
+]
+],
+[
+"EE",
+"et",
+"товар",
+"robottolmuimeja",
+[
+"google",
+"bing",
+"youtube"
+]
+]
+],
+"check": 30,
+"echo": 12,
+"pause": {
+"google": 1.2,
+"youtube": 1.2,
+"bing": 0.8,
+"default": 2.0
+},
+"geo": {
+"GB": 2826,
+"IE": 2372,
+"US": 2840,
+"CA": 2124,
+"AU": 2036,
+"IN": 2356,
+"DE": 2276,
+"AT": 2040,
+"CH": 2756,
+"FR": 2250,
+"BE": 2056,
+"ES": 2724,
+"MX": 2484,
+"AR": 2032,
+"CO": 2170,
+"CL": 2152,
+"IT": 2380,
+"PT": 2620,
+"BR": 2076,
+"NL": 2528,
+"PL": 2616,
+"CZ": 2203,
+"SK": 2703,
+"UA": 2804,
+"RU": 2643,
+"KZ": 2398,
+"TR": 2792,
+"SA": 2682,
+"AE": 2784,
+"EG": 2818,
+"IL": 2376,
+"JP": 2392,
+"KR": 2410,
+"CN": 2156,
+"TW": 2158,
+"VN": 2704,
+"ID": 2360,
+"TH": 2764,
+"SE": 2752,
+"NO": 2578,
+"DK": 2208,
+"FI": 2246,
+"RO": 2642,
+"HU": 2348,
+"GR": 2300,
+"BG": 2100,
+"HR": 2191,
+"RS": 2688,
+"LT": 2440,
+"LV": 2428,
+"EE": 2233
+},
+"years": {
+"start": {
+"year": 2023,
+"month": "JANUARY"
+},
+"end": {
+"year": 2026,
+"month": "NOVEMBER"
+}
 }
 }
