@@ -1,0 +1,15 @@
+{
+ "tag": "g1",
+ "country": "gb",
+ "inbox": "ops/planner_groups_en_inbox.json",
+ "years": {
+  "start": {
+   "year": 2023,
+   "month": "JANUARY"
+  },
+  "end": {
+   "year": 2026,
+   "month": "NOVEMBER"
+  }
+ }
+}
