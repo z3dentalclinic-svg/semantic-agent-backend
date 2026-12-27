@@ -1,0 +1,62 @@
+{
+ "tag": "l1",
+ "country": "gb",
+ "traces": [
+  "deep-triple-gb1-with.trace.jsonl.gz",
+  "deep-triple-gb1-without.trace.jsonl.gz"
+ ],
+ "langs": [
+  "es",
+  "fr",
+  "de",
+  "it",
+  "pt",
+  "pl",
+  "ro",
+  "ru",
+  "uk",
+  "bg",
+  "tr",
+  "ar",
+  "fa",
+  "ur",
+  "hi",
+  "bn",
+  "pa",
+  "gu",
+  "ta",
+  "zh-CN",
+  "zh-TW",
+  "ja",
+  "ko",
+  "el",
+  "he",
+  "hu",
+  "lt",
+  "cs",
+  "nl",
+  "sv",
+  "sq",
+  "so",
+  "en-GB",
+  "en-US",
+  "cy",
+  "ga"
+ ],
+ "top": 3,
+ "min_gain": 10,
+ "places": [
+  "{} london solicitors",
+  "london {} solicitors",
+  "solicitors {} london",
+  "solicitors london {}",
+  "{} solicitors in london"
+ ],
+ "runs": [
+  "suffix=20261206-171026-solicitors-london",
+  "suffix=20261206-201155-solicitors-london",
+  "prefix=20261207-012531-solicitors-london",
+  "infix=20261209-004300-solicitors-london",
+  "missed=20261209-183323-solicitors-london"
+ ]
+}
