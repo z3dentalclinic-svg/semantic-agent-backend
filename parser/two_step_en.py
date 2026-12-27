@@ -1,5 +1,5 @@
 """
-Two Step EN v0.1 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39). Подача в два шага, без склейки:
+Two Step EN v0.2 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39). Подача в два шага, без склейки:
   шаг 1 (уже собран) — реальные запросы без города: «breach of contract solicitors»;
   шаг 2 — та же фраза задаётся Google вместе с городом, без последней буквы фразы, курсор сразу после неё:
           «breach of contrac| solicitors london». Засчитывается только то, что Google вернул сам.
@@ -43,26 +43,28 @@ def main(argv=None) -> int:
     for k in pre:
         m = PAT.fullmatch(k)
         if m and len(m[1]) >= 3 and len(m[1]) <= 55:
-            ask.add((m[1][:-1].rstrip() if len(m[1]) > 3 else m[1], m[2]))
-    ask = sorted(ask); random.Random(2).shuffle(ask); ask = ask[:job.get('limit')]
+            ask.add(m[1][:-1].rstrip() if len(m[1]) > 3 else m[1])
+    stems = sorted(ask); random.Random(2).shuffle(stems); stems = stems[:job.get('limit')]
+    ask = [(p, f) for f in job['forms'] for p in stems]
     print(f"запросов без города {len(pre)}, вопросов {len(ask)}, известных ключей с городом {len(known)}", flush=True)
     found, st, i = {}, collections.Counter(), 0
     for i in range(0, len(ask), 18000):
         if time.time() - t0 > job['limit_s']:
             print('время вышло'); break
-        qs = [q_(f'{p} {s} london', p, 'two', len(p)) for p, s in ask[i:i + 18000]]
+        qs = [q_(f'{p} {f}', p, f.replace(' ', '_'), len(p)) for p, f in ask[i:i + 18000]]
         pr = asyncio.run(send('solicitors london', qs, job['country'], 'en', tempo)); rows = rows_of(pr)
         stop = ((pr.health or {}).get('sequential') or {}).get('aborted')
         for r in rows:
             st[r['st']] += 1
-            for k in map(norm, r['res']):
+            for n, k in enumerate(map(norm, r['res'])):
                 if two(k):
-                    found[k] = found.get(k, 0) + 1
+                    o = found.setdefault(k, [0, set(), set()]); o[0] += 1; o[1].add(r['form'])
+                    o[2].add('.'.join(str(x) for x in (r['sub'][n] if n < len(r['sub']) else [])))
         print(f"{time.time() - t0:.0f} с: отправлено {sum(st.values())}, {dict(st)}, ключей с обоими словами {len(found)}, новых {sum(k not in known for k in found)}", flush=True)
         del pr, rows
         if stop:
             print('остановка', stop); break
-    export(f"two-step-{job['tag']}", {'keys': found, 'asked': min(i + 18000, len(ask))})
+    export(f"two-step-{job['tag']}", {'keys': {k: [o[0], sorted(o[1]), sorted(o[2])] for k, o in found.items()}, 'asked': sum(st.values()), 'stems': len(stems)})
     return 0
 
 
