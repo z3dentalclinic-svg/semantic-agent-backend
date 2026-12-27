@@ -1,7 +1,8 @@
 """
-Two Step Seed EN v0.1 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39): подача в два шага на другом сиде.
+Two Step Seed EN v0.2 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39): подача в два шага на другом сиде.
   A  три буквы перед полным сидом (точка сравнения)
   B  три буквы перед ядром сида («car hire») — сбор реальных фраз
+  D  (по желанию) те же фразы у Bing, без ключей Semrush
   C  фраза из B без последней буквы + остаток сида: «cheap airpor| car hire no deposit»
 Засчитывается только то, что вернул Google. Сравнение — с сырьём всех прогонов этого сида.
 """
@@ -64,6 +65,17 @@ def main(argv=None) -> int:
     go('A', seed, tri); go('B', core, tri)
     pat = re.compile(r"([a-z0-9&' .-]{3,55}) " + re.escape(core))
     go('C', seed, sorted({m[1][:-1].rstrip() for m in map(pat.fullmatch, allk['B']) if m})[:lim])
+    if job.get('bing'):
+        from parser.exists_other_en import ask
+        try:
+            from utils.proxy_pool import ProxyPool
+        except ImportError:
+            from proxy_pool import ProxyPool
+        tail = seed[:len(core) + job['bing']]                 # «car hire no d»
+        qs = sorted({f"{m[1]} {tail}" for m in map(pat.fullmatch, allk['B']) if m})[:lim]
+        out, st = asyncio.run(ask('bing', qs, list(dict.fromkeys(ProxyPool.get_all_proxies())), 0.6))
+        D = {k for v in out.values() for k in v if ok(k)}; got['D'] = {k: ['bing'] for k in D}
+        print(f"D Bing: запросов {len(qs)}, {st}, ключей со словами сида {len(D)}, нет в сырье {len(D - raw)}, нет ни в сырье, ни у Google этой ночью {len(D - raw - set(got['A']) - set(got['B']) - set(got['C']))}; {time.time() - t0:.0f} с", flush=True)
     A, C = set(got['A']) | set(got['B']), set(got['C'])
     print(f"два шага: всего {len(C)}, из них нет ни в сырье, ни в трёх буквах {len(C - raw - A)}; три буквы: {len(A)}, накрыто двумя шагами {len(A & C)}", flush=True)
     export('two-step-seed-' + job['tag'], {n: {k: sorted(v) for k, v in x.items()} for n, x in got.items()} | {'new': sorted(C - raw - A), 'raw_n': len(raw)})
