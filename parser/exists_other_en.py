@@ -1,5 +1,5 @@
 """
-Exists Other EN v0.1 — ОТДЕЛЬНЫЙ ночной ЗАМЕР (Andrew 27.12.2026, 03:39): знают ли ключ подсказки других поисковиков.
+Exists Other EN v0.2 — ОТДЕЛЬНЫЙ ночной ЗАМЕР (Andrew 27.12.2026, 03:39): знают ли ключ подсказки других поисковиков.
 Открытые адреса подсказок Bing (osjson) и Yahoo (gossip), Великобритания; ключ без последней буквы. Адреса — пул сервиса, один запрос
 в 0,6 с на адрес, остановка при доле сбоев выше 10%. Плюс все пары букв перед сидом: есть ли там ключи, которых нет у нас.
 """
@@ -30,13 +30,15 @@ async def ask(engine, qs, proxies, pause):
     async def worker(p):
         async with httpx.AsyncClient(proxy=p, timeout=12, headers={'User-Agent': UA, 'Accept-Language': 'en-GB,en;q=0.9'}, follow_redirects=True) as c:
             while todo:
-                n = sum(st.values())
+                n = sum(v for k, v in st.items() if k != 'пусто')
                 if n > 200 and (n - st['ok']) / n > 0.1:
                     return
                 q = todo.pop(); u, pr = ENGINES[engine](q)
                 try:
                     r = await c.get(u, params=pr)
-                    if r.status_code != 200:
+                    if r.status_code == 204:                  # Bing: подсказок нет
+                        out[q] = []; st['ok'] += 1; st['пусто'] += 1
+                    elif r.status_code != 200:
                         st[f'http_{r.status_code}'] += 1
                     else:
                         d = r.json(); out[q] = [norm(str(x)) for x in (d[1] if isinstance(d, list) and len(d) > 1 else [])]; st['ok'] += 1
@@ -63,17 +65,20 @@ def main(argv=None) -> int:
     keys = sorted({norm(k) for ks in box.values() for k in ks}); res = {}
     pairs = [f'{t} {s}' for t in [t for d in (1, 2) for t in words(d)] for s in ('solicitors london', 'solicitor london')]
     for e in job['engines']:
-        t0 = time.time(); out, st = asyncio.run(ask(e, [k[:-1] for k in keys], proxies, job['pause']))
-        know = {k for k in keys if k in out.get(k[:-1], [])}
-        print(f"{e}: {st}, {time.time() - t0:.0f} с", flush=True)
-        for nm, ks in box.items():
-            ks = {norm(k) for k in ks}; seen = {k for k in ks if k[:-1] in out}
-            print(f"   {nm}: спросили {len(seen)}, знает {len(seen & know)}, {len(seen & know) / max(len(seen), 1):.0%}", flush=True)
-        found = {x for v in out.values() for x in v if two(x)}
-        out2, st2 = asyncio.run(ask(e, pairs, proxies, job['pause'])) if st.get('ok') else ({}, {})
+        # cut=letter — без последней буквы; cut=word — без последнего слова, с пробелом (Yahoo дописывает последнее слово сам)
+        for cut in job['cuts']:
+            q = (lambda k: k[:-1]) if cut == 'letter' else (lambda k: k.rsplit(' ', 1)[0] + ' ' + k.rsplit(' ', 1)[1][:1])
+            t0 = time.time(); out, st = asyncio.run(ask(e, sorted({q(k) for k in keys}), proxies, job['pause']))
+            know = {k for k in keys if k in out.get(q(k), [])}
+            print(f"{e}, {cut}: {st}, {time.time() - t0:.0f} с", flush=True)
+            for nm, ks in box.items():
+                ks = {norm(k) for k in ks}; seen = {k for k in ks if q(k) in out}
+                print(f"   {nm}: спросили {len(seen)}, знает {len(seen & know)}, {len(seen & know) / max(len(seen), 1):.0%}", flush=True)
+            res[f'{e}|{cut}'] = {'know': sorted(know), 'found': sorted({x for v in out.values() for x in v if two(x)})}
+        out2, st2 = asyncio.run(ask(e, pairs, proxies, job['pause']))
         found2 = {x for v in out2.values() for x in v if two(x)}
-        print(f"   пары букв: {st2}, ключей с обоими словами {len(found2)}; всего {len(found | found2)}", flush=True)
-        res[e] = {'know': sorted(know), 'found': sorted(found | found2)}
+        print(f"   пары букв: {st2}, ключей с обоими словами {len(found2)}", flush=True)
+        res[f'{e}|пары'] = {'found': sorted(found2), 'echo': sorted(x for x in found2 if x in set(pairs))}
     export('exists-other-' + job['tag'], res)
     return 0
 
