@@ -11,5 +11,13 @@
    "year": 2026,
    "month": "NOVEMBER"
   }
- }
+ },
+ "control": 30000,
+ "far": [
+  "perth",
+  "toronto",
+  "auckland",
+  "mumbai",
+  "chicago"
+ ]
 }
