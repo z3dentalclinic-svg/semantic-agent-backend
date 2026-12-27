@@ -2,9 +2,9 @@
  "tag": "gb1",
  "src": "gb1",
  "country": "gb",
- "limit_s": 2100,
+ "limit_s": 0,
  "min_yield": 0.05,
- "inbox": null,
+ "inbox": "ops/planner_deep_en_inbox.json",
  "years": {
   "start": {
    "year": 2023,
