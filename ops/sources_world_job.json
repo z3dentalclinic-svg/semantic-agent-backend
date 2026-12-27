@@ -1,659 +1,160 @@
 {
-"tag": "p1",
+"tag": "g1",
+"inbox": "ops/exists_en_inbox.json",
+"sample": 150,
+"groups": [
+"живые пропуски",
+"пропуски без поисков",
+"общие с поисками",
+"контроль: случайные слова"
+],
 "probe": [
 [
-"bing",
+"privacywall",
 "GB",
 "en",
 "solicitors london"
 ],
 [
-"bing",
-"DE",
-"de",
-"rechtsanwalt berlin"
-],
-[
-"bing",
-"FR",
-"fr",
-"avocat paris"
-],
-[
-"bing",
-"ES",
-"es",
-"abogado madrid"
-],
-[
-"bing",
-"IT",
-"it",
-"avvocato roma"
-],
-[
-"bing",
-"BR",
-"pt",
-"advogado sao paulo"
-],
-[
-"bing",
-"NL",
-"nl",
-"advocaat amsterdam"
-],
-[
-"bing",
-"PL",
-"pl",
-"adwokat warszawa"
-],
-[
-"bing",
-"CZ",
-"cs",
-"advokát praha"
-],
-[
-"bing",
-"UA",
-"uk",
-"адвокат київ"
-],
-[
-"bing",
-"RU",
-"ru",
-"адвокат москва"
-],
-[
-"bing",
-"TR",
-"tr",
-"avukat istanbul"
-],
-[
-"bing",
-"SA",
-"ar",
-"محامي الرياض"
-],
-[
-"bing",
-"IL",
-"he",
-"עורך דין תל אביב"
-],
-[
-"bing",
-"JP",
-"ja",
-"弁護士 東京"
-],
-[
-"bing",
-"KR",
-"ko",
-"변호사 서울"
-],
-[
-"bing",
-"CN",
-"zh",
-"律师 北京"
-],
-[
-"bing",
-"VN",
-"vi",
-"luật sư hà nội"
-],
-[
-"youtube",
+"privacywall",
 "GB",
 "en",
-"solicitors london"
+"solicitors london d"
 ],
 [
-"youtube",
+"privacywall",
 "DE",
 "de",
 "rechtsanwalt berlin"
 ],
 [
-"youtube",
-"BR",
-"pt",
-"advogado sao paulo"
+"yellowpages",
+"US",
+"en",
+"lawyer"
 ],
 [
-"youtube",
-"JP",
-"ja",
-"弁護士 東京"
+"yellowpages",
+"US",
+"en",
+"immigration"
 ],
 [
-"seznam",
-"CZ",
-"cs",
-"advokát praha"
+"pubmed",
+"US",
+"en",
+"back pain"
 ],
 [
-"seznam",
-"CZ",
-"cs",
-"robotický vysavač"
-],
-[
-"seznam_sk",
-"SK",
-"sk",
-"advokát bratislava"
-],
-[
-"yandex",
+"mailru",
 "RU",
 "ru",
 "адвокат москва"
 ],
 [
-"yandex",
-"TR",
-"tr",
-"avukat istanbul"
-],
-[
-"yandex",
-"UZ",
-"uz",
-"advokat toshkent"
-],
-[
-"yandex",
+"mailru",
 "KZ",
-"kk",
+"ru",
 "адвокат алматы"
 ],
 [
-"naver",
-"KR",
-"ko",
-"변호사 서울"
-],
-[
-"naver",
-"KR",
-"ko",
-"로봇청소기"
-],
-[
-"daum",
-"KR",
-"ko",
-"변호사 서울"
-],
-[
-"daum",
-"KR",
-"ko",
-"로봇청소기"
-],
-[
-"baidu",
+"sogou_qq",
 "CN",
 "zh",
 "律师 北京"
 ],
 [
-"baidu_su",
+"zhihu",
 "CN",
 "zh",
-"律师 北京"
+"律师"
 ],
 [
-"sogou",
-"CN",
+"yahoo_tw",
+"TW",
 "zh",
-"律师 北京"
+"律師 台北"
 ],
 [
-"so360",
-"CN",
-"zh",
-"律师 北京"
+"nicovideo",
+"JP",
+"ja",
+"掃除機"
 ],
 [
-"shenma",
-"CN",
-"zh",
-"律师 北京"
-],
-[
-"taobao",
-"CN",
-"zh",
-"扫地机器人"
-],
-[
-"bilibili",
-"CN",
-"zh",
-"扫地机器人"
-],
-[
-"coccoc",
-"VN",
-"vi",
-"luật sư hà nội"
-],
-[
-"startpage",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"swisscows",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"yep",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"kagi",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"mwmbl",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"mojeek",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"aol",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"yahoo",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"yahoo_ff",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"govuk",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"yelp",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"reddit",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"pinterest",
-"GB",
-"en",
-"solicitors london"
-],
-[
-"govuk",
+"indeed_f",
 "GB",
 "en",
 "solicitor"
 ],
 [
 "amazon",
-"GB",
-"en",
-"robot vacuum"
-],
-[
-"amazon",
-"US",
-"en",
-"robot vacuum"
-],
-[
-"amazon",
-"DE",
-"de",
-"saugroboter"
-],
-[
-"amazon",
-"FR",
-"fr",
-"aspirateur robot"
-],
-[
-"amazon",
-"ES",
-"es",
-"robot aspirador"
-],
-[
-"amazon",
-"IT",
-"it",
-"robot aspirapolvere"
-],
-[
-"amazon",
-"NL",
-"nl",
-"robotstofzuiger"
-],
-[
-"amazon",
-"PL",
-"pl",
-"robot sprzątający"
-],
-[
-"amazon",
-"BR",
-"pt",
-"aspirador robo"
-],
-[
-"amazon",
-"TR",
-"tr",
-"robot süpürge"
-],
-[
-"amazon",
-"JP",
-"ja",
-"ロボット掃除機"
-],
-[
-"amazon",
-"IN",
-"en",
-"robot vacuum"
-],
-[
-"amazon",
-"SA",
-"ar",
-"مكنسة روبوت"
-],
-[
-"ebay",
-"GB",
-"en",
-"robot vacuum"
-],
-[
-"ebay",
-"US",
-"en",
-"robot vacuum"
-],
-[
-"ebay",
 "IE",
 "en",
 "robot vacuum"
 ],
 [
-"ebay",
-"AU",
-"en",
-"robot vacuum"
-],
-[
-"ebay",
-"DE",
-"de",
-"saugroboter"
-],
-[
-"ebay",
-"FR",
+"amazon",
+"BE",
 "fr",
 "aspirateur robot"
 ],
 [
-"ebay",
-"IT",
-"it",
-"robot aspirapolvere"
+"coccoc",
+"VN",
+"vi",
+"luật sư"
 ],
 [
-"ebay",
-"ES",
-"es",
-"robot aspirador"
+"coccoc",
+"VN",
+"vi",
+"luat su ha noi"
 ],
 [
-"ebay",
+"olx_top",
 "PL",
 "pl",
-"robot sprzątający"
+""
 ],
 [
-"apple",
-"GB",
-"en",
-"lawyer"
-],
-[
-"play",
-"GB",
-"en",
-"lawyer"
-],
-[
-"apple",
-"DE",
-"de",
-"chat"
-],
-[
-"play",
-"DE",
-"de",
-"chat"
-],
-[
-"apple",
-"JP",
-"ja",
-"chat"
-],
-[
-"play",
-"JP",
-"ja",
-"chat"
-],
-[
-"apple",
-"BR",
-"pt",
-"chat"
-],
-[
-"play",
-"BR",
-"pt",
-"chat"
-],
-[
-"mercadolibre",
-"AR",
-"es",
-"robot aspirador"
-],
-[
-"mercadolibre",
-"MX",
-"es",
-"robot aspirador"
-],
-[
-"mercadolibre",
-"BR",
-"pt",
-"robot aspirador"
-],
-[
-"mercadolibre",
-"CO",
-"es",
-"robot aspirador"
-],
-[
-"mercadolibre",
-"CL",
-"es",
-"robot aspirador"
-],
-[
-"etsy",
-"GB",
-"en",
-"robot vacuum"
-],
-[
-"walmart",
-"US",
-"en",
-"robot vacuum"
-],
-[
-"flipkart",
-"IN",
-"en",
-"robot vacuum"
-],
-[
-"indeed",
-"GB",
-"en",
-"solicitor"
-],
-[
-"wb",
-"RU",
-"ru",
-"робот пылесос"
-],
-[
-"wb_old",
-"RU",
-"ru",
-"робот пылесос"
-],
-[
-"ozon",
-"RU",
-"ru",
-"робот пылесос"
-],
-[
-"rozetka",
+"olx_top",
 "UA",
 "uk",
-"робот пилосос"
+""
 ],
 [
-"olx",
-"UA",
-"uk",
-"адвокат"
+"olx_top",
+"KZ",
+"ru",
+""
 ],
 [
-"olx",
-"PL",
-"pl",
-"adwokat"
+"olx_top",
+"UZ",
+"uz",
+""
 ],
 [
-"olx",
-"PT",
-"pt",
-"advogado"
+"brave",
+"GB",
+"en",
+"solicitors london d"
 ],
 [
-"bol",
-"NL",
-"nl",
-"robotstofzuiger"
-],
-[
-"marktplaats",
-"NL",
-"nl",
-"robotstofzuiger"
-],
-[
-"allegro",
-"PL",
-"pl",
-"robot"
-],
-[
-"kleinanzeigen",
+"brave",
 "DE",
 "de",
-"rechtsanwalt"
-],
-[
-"trendyol",
-"TR",
-"tr",
-"robot"
-],
-[
-"tokopedia",
-"ID",
-"id",
-"robot"
-],
-[
-"goo",
-"JP",
-"ja",
-"弁護士"
-],
-[
-"rakuten",
-"JP",
-"ja",
-"掃除機"
+"rechtsanwalt berlin"
 ]
-]
+],
+"gb": {
+"brave": 10,
+"privacywall": 3,
+"kagi": 4,
+"swisscows": 4,
+"yahoo": 3,
+"youtube": 2,
+"mwmbl": 4
+}
 }

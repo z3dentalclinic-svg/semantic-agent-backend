@@ -1,5 +1,5 @@
 """
-Sources World v0.1 — ОТДЕЛЬНЫЙ ЗАМЕР (Andrew 27.12.2026, 20:21): какие бесплатные адреса подсказок по странам реально отвечают.
+Sources World v0.2 — ОТДЕЛЬНЫЙ ЗАМЕР (Andrew 27.12.2026, 20:21): какие бесплатные адреса подсказок по странам реально отвечают.
 Шаг probe: по одной-двум обычным фразам на адрес, до трёх попыток с разных прокси; печатается код ответа, число подсказок и первые три.
 Рабочие парсеры, карта и сервис не меняются, платных вызовов нет.
 """
@@ -9,12 +9,18 @@ import json
 import os
 import random
 import re
+import collections
+import html
+import time
+import unicodedata
 
 import httpx
 
-from parser.deep_prefix_en import ROOT, norm
+from parser.deep_prefix_en import ROOT
+from parser.planner_deep_en import export, unbox
 
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36'
+norm = lambda t: ' '.join(re.sub(r'<[^>]+>', '', html.unescape(unicodedata.normalize('NFKC', str(t)))).lower().split())
 J = lambda r: json.loads(r.content.decode('utf-8', 'replace').lstrip('\ufeff'))
 
 
@@ -63,7 +69,7 @@ MID = {'US': ('com', 'ATVPDKIKX0DER'), 'CA': ('com', 'A2EUQ1WTGCTBG2'), 'MX': ('
        'GB': ('co.uk', 'A1F83G8C2ARO7P'), 'DE': ('co.uk', 'A1PA6795UKMFR9'), 'FR': ('co.uk', 'A13V1IB3VIYZZH'), 'IT': ('co.uk', 'APJ6JRA9NG5V4'),
        'ES': ('co.uk', 'A1RKKUPIHCS9HS'), 'NL': ('co.uk', 'A1805IZSGTT6HS'), 'SE': ('co.uk', 'A2NODRKZP88ZB9'), 'PL': ('co.uk', 'A1C3SOZRARQ6R3'),
        'TR': ('co.uk', 'A33AVAJ2PDY3EV'), 'AE': ('co.uk', 'A2VIGQ35RCS4UG'), 'SA': ('co.uk', 'A17E79C6D8DWNP'), 'EG': ('co.uk', 'ARBP9OOSHTCHU'),
-       'IN': ('co.uk', 'A21TJRUUN4KGV'), 'JP': ('co.jp', 'A1VC38T7YXB528'), 'AU': ('co.jp', 'A39IBJ37TRP1C6'), 'SG': ('co.jp', 'A19VAU5U5O7RUS')}
+       'IE': ('co.uk', 'A28R8C7NBKEWEA'), 'BE': ('co.uk', 'AMEN7PMS3EDWL'), 'IN': ('co.uk', 'A21TJRUUN4KGV'), 'JP': ('co.jp', 'A1VC38T7YXB528'), 'AU': ('co.jp', 'A39IBJ37TRP1C6'), 'SG': ('co.jp', 'A19VAU5U5O7RUS')}
 EBAY = {'US': 0, 'CA': 2, 'GB': 3, 'AU': 15, 'AT': 16, 'FR': 71, 'DE': 77, 'IT': 101, 'NL': 146, 'ES': 186, 'CH': 193, 'IE': 205, 'PL': 212}
 APPLE = {'US': 143441, 'FR': 143442, 'DE': 143443, 'GB': 143444, 'IT': 143450, 'ES': 143454, 'JP': 143462, 'KR': 143466, 'IN': 143467, 'MX': 143468,
          'RU': 143469, 'PL': 143478, 'TR': 143480, 'BR': 143503, 'UA': 143492}
@@ -107,6 +113,17 @@ def req(src, q, cc, lang):
         'shenma': ('https://sugs.m.sm.cn/web', {'q': q}, deep('w')),
         'bilibili': ('https://s.search.bilibili.com/main/suggest', {'term': q}, deep('value')),
         'taobao': ('https://suggest.taobao.com/sug', {'code': 'utf-8', 'q': q}, lambda r: [x[0] for x in J(r).get('result', [])]),
+        'brave': ('https://search.brave.com/api/suggest', {'q': q}, second),
+        'privacywall': ('https://www.privacywall.org/search/secure/suggestions.php', {'q': q, 'cc': C}, second),
+        'yellowpages': ('https://www.yellowpages.com/autosuggest/headings.html', {'text': q}, lambda r: re.findall(r'<li[^>]*>(.*?)</li>', r.text, re.S) or deep('name', 'text', 'value')(r)),
+        'pubmed': ('https://pubmed.ncbi.nlm.nih.gov/suggestions/', {'term': q}, lambda r: J(r).get('suggestions', [])),
+        'mailru': ('https://suggests.go.mail.ru/sg_u', {'q': q}, deep('text')),
+        'sogou_qq': ('https://sor.html5.qq.com/api/getsug', {'m': 'searxng', 'key': q}, sogou),
+        'zhihu': ('https://www.zhihu.com/api/v4/search/suggest', {'q': q}, deep('query')),
+        'yahoo_tw': ('https://tw.search.yahoo.com/sugg/gossip/gossip-tw-ura/', {'output': 'fxjson', 'command': q}, second),
+        'nicovideo': (f'https://sug.search.nicovideo.jp/suggestion/expand/{q}', {}, lambda r: J(r).get('candidates', [])),
+        'indeed_f': ('https://autocomplete.indeed.com/api/v0/suggestions/what', {'country': C, 'language': L, 'count': 10, 'formatted': 1, 'query': q}, deep('suggestion')),
+        'olx_top': ({'PL': 'https://www.olx.pl/popularne/', 'UA': 'https://www.olx.ua/uk/popular/', 'KZ': 'https://www.olx.kz/popular/', 'UZ': 'https://www.olx.uz/popular/'}.get(C, 'https://www.olx.pl/popularne/'), {}, lambda r: re.findall(r'<a[^>]+href="[^"]*/q-[^"]+"[^>]*>(.*?)</a>', r.text, re.S)),
         'coccoc': ('https://coccoc.com/composer/autocomplete', {'q': q}, second),
         'startpage': ('https://www.startpage.com/suggestions', {'q': q, 'format': 'opensearch', 'segment': 'startpage.defaultffx', 'lui': 'english'}, second),
         'swisscows': ('https://api.swisscows.com/suggest', {'query': q, 'itemsCount': 10}, lambda r: [x for x in J(r) if isinstance(x, str)]),
@@ -192,11 +209,57 @@ async def probe(job):
         print(t, flush=True)
 
 
+async def ask(src, items, ps, pause, st):
+    """Один источник: очередь (страна, язык, фраза), на адрес один запрос в pause секунд; стоп, если отвечает меньше половины."""
+    out, todo = {}, list(dict.fromkeys(items)); random.Random(3).shuffle(todo); n = collections.Counter(); t0 = time.time()
+
+    async def worker(p, k):
+        await asyncio.sleep(k * pause / max(len(ps), 1))
+        async with client(p, 'en') as c:
+            while todo and not (sum(n.values()) >= 60 and n['ok'] < 0.5 * sum(n.values())):
+                cc, lang, q = todo.pop()
+                try:
+                    code, xs, _ = await one(c, src, q, cc, lang)
+                    if xs is None:
+                        n[f'код {code}'] += 1
+                    else:
+                        out[cc, q] = xs; n['ok'] += 1
+                except Exception as e:                        # noqa: BLE001
+                    n[type(e).__name__] += 1
+                await asyncio.sleep(pause)
+    await asyncio.gather(*(worker(p, k) for k, p in enumerate(ps)))
+    st[src] = dict(n); print(f"  {src}: {dict(n)}; осталось {len(todo)}; {time.time() - t0:.0f} с", flush=True)
+    return out
+
+
+async def gb(job, box, ps):
+    """Знают ли источники пропуски Semrush по solicitors london: ключ без последней буквы, контроль — случайные слова."""
+    st, rnd = {}, random.Random(6)
+    wd = [w for ks in box.values() for k in ks for w in norm(k).split() if w not in ('solicitors', 'solicitor', 'london', 'in')]
+    box = dict(box); box['контроль: случайные слова'] = [f"{rnd.choice(wd)} {rnd.choice(wd)} solicitors london" for _ in range(300)]
+    grp = {g: rnd.sample(sorted({norm(k) for k in box[g] if ' ' in norm(k)}), min(job['sample'], len({norm(k) for k in box[g] if ' ' in norm(k)}))) for g in job['groups']}
+    abc = 'abcdefghijklmnopqrstuvwxyz0123456789'
+    poll = [f for s in ('solicitors london', 'solicitor london') for x in abc for f in (f'{s} {x}', f'{x} {s}')] + ['solicitors london', 'solicitors london ', 'solicitor london', 'solicitor london ']
+    qs = [('GB', 'en', q) for q in sorted({k[:-1] for ks in grp.values() for k in ks} | set(poll))]
+    names = list(job['gb'])
+    outs = dict(zip(names, await asyncio.gather(*(ask(e, qs, ps, job['gb'][e], st) for e in names)))); res = {}
+    for e in names:
+        o = {q: v for (_, q), v in outs[e].items()}
+        print(f"{e}: " + '; '.join(f"{g} {sum(k in o.get(k[:-1], []) for k in ks)} из {sum(k[:-1] in o for k in ks)}" for g, ks in grp.items()), flush=True)
+        f = {x for q in poll for x in o.get(q, []) if 'solicitor' in x and 'london' in x}
+        print(f"   опрос по буквам: запросов {sum(q in o for q in poll)}, ключей с обоими словами {len(f)}", flush=True)
+        res[e] = {'know': {g: [k for k in ks if k in o.get(k[:-1], [])] for g, ks in grp.items()}, 'poll': sorted(f)}
+    export('sources-gb-' + job['tag'], res)
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--step', default='probe')
+    ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--app', default='')
     a = ap.parse_args(argv)
     job = json.load(open(os.path.join(ROOT, 'ops', 'sources_world_job.json'), encoding='utf-8'))
-    asyncio.run(probe(job))
+    if job.get('probe'):
+        asyncio.run(probe(job))
+    if job.get('gb'):
+        asyncio.run(gb(job, unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox'])), pool()))
     return 0
 
 
