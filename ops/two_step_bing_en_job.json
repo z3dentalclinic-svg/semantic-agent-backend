@@ -1,0 +1,14 @@
+{
+ "tag": "b1",
+ "src": "gb1",
+ "inbox": "ops/two_step_en_inbox.json",
+ "pause": 0.6,
+ "limit_s": 2000,
+ "runs": [
+  "suffix=20261206-171026-solicitors-london",
+  "suffix=20261206-201155-solicitors-london",
+  "prefix=20261207-012531-solicitors-london",
+  "infix=20261209-004300-solicitors-london",
+  "missed=20261209-183323-solicitors-london"
+ ]
+}
