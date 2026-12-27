@@ -1,0 +1,25 @@
+{
+ "tag": "gb1",
+ "trace": "deep-triple-gb1-with.trace.jsonl.gz",
+ "words": [
+  "solicitors london",
+  "solicitor london"
+ ],
+ "probe": 12,
+ "single": 60,
+ "waves": 3,
+ "themes": 25,
+ "limit_s": 2000,
+ "url": "https://www.duncanlewis.co.uk",
+ "sites": [
+  "reviewsolicitors.co.uk",
+  "legal500.com",
+  "lawsociety.org.uk",
+  "chambers.com",
+  "yell.com",
+  "bark.com",
+  "citizensadvice.org.uk",
+  "solicitors.guru",
+  "thelawsuperstore.co.uk"
+ ]
+}
