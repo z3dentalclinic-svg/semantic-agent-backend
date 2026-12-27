@@ -1,5 +1,5 @@
 {
- "tag": "g1",
+ "tag": "s4gb",
  "country": "gb",
  "inbox": "ops/planner_groups_en_inbox.json",
  "years": {
@@ -12,7 +12,7 @@
    "month": "NOVEMBER"
   }
  },
- "control": 30000,
+ "control": 0,
  "far": [
   "perth",
   "toronto",
