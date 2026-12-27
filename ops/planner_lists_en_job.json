@@ -1,9 +1,9 @@
 {
- "tag": "s1",
+ "tag": "s2",
  "country": "gb",
  "inbox": "ops/planner_lists_en_inbox.json",
  "limit_s": 1500,
- "patience": 200,
+ "patience": 0,
  "years": {
   "start": {
    "year": 2023,
