@@ -1,8 +1,8 @@
 {
- "tag": "t2",
+ "tag": "t3",
  "src": "gb1",
  "country": "gb",
- "inbox": "ops/two_step_en_inbox.json",
+ "inbox": null,
  "limit_s": 2000,
  "runs": [
   "suffix=20261206-171026-solicitors-london",
@@ -13,7 +13,7 @@
  ],
  "forms": [
   "solicitors london",
-  "solicitor london",
-  "solicitors in london"
- ]
+  "solicitor london"
+ ],
+ "mark_volume": true
 }

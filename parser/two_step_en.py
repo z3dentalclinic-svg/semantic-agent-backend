@@ -1,5 +1,5 @@
 """
-Two Step EN v0.2 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39). Подача в два шага, без склейки:
+Two Step EN v0.3 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39). Подача в два шага, без склейки:
   шаг 1 (уже собран) — реальные запросы без города: «breach of contract solicitors»;
   шаг 2 — та же фраза задаётся Google вместе с городом, без последней буквы фразы, курсор сразу после неё:
           «breach of contrac| solicitors london». Засчитывается только то, что Google вернул сам.
@@ -38,7 +38,15 @@ def main(argv=None) -> int:
                         known.add(k)
                     elif v == 'without':
                         pre.add(k)
-    pre |= set(unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox']))['pre'])
+    if job.get('inbox'):
+        pre |= set(unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox']))['pre'])
+    cut = lambda t: t[:-1].rstrip() if len(t) > 3 else t      # основа фразы без последней буквы
+    vol = set()                                               # основы, у которых есть частота без города (замер planner_deep)
+    if job.get('mark_volume'):
+        for k in json.load(open(os.path.join(a.out_base, 'planner_deep', 'gb1.state.json'), encoding='utf-8'))['serv']:
+            m = PAT.fullmatch(k)
+            if m:
+                vol.add(cut(m[1]))
     ask = set()
     for k in pre:
         m = PAT.fullmatch(k)
@@ -46,12 +54,13 @@ def main(argv=None) -> int:
             ask.add(m[1][:-1].rstrip() if len(m[1]) > 3 else m[1])
     stems = sorted(ask); random.Random(2).shuffle(stems); stems = stems[:job.get('limit')]
     ask = [(p, f) for f in job['forms'] for p in stems]
+    print(f"основ с частотой {sum(p in vol for p in stems)} из {len(stems)}", flush=True)
     print(f"запросов без города {len(pre)}, вопросов {len(ask)}, известных ключей с городом {len(known)}", flush=True)
     found, st, i = {}, collections.Counter(), 0
     for i in range(0, len(ask), 18000):
         if time.time() - t0 > job['limit_s']:
             print('время вышло'); break
-        qs = [q_(f'{p} {f}', p, f.replace(' ', '_'), len(p)) for p, f in ask[i:i + 18000]]
+        qs = [q_(f'{p} {f}', p, f.replace(' ', '_') + ('+v' if p in vol else ''), len(p)) for p, f in ask[i:i + 18000]]
         pr = asyncio.run(send('solicitors london', qs, job['country'], 'en', tempo)); rows = rows_of(pr)
         stop = ((pr.health or {}).get('sequential') or {}).get('aborted')
         for r in rows:
