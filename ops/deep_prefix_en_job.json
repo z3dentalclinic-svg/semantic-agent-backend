@@ -1,0 +1,23 @@
+{
+ "tag": "ie1",
+ "seed": "solicitors london",
+ "country": "ie",
+ "city": null,
+ "alt_seeds": [
+  "solicitor london",
+  "solicitors in london"
+ ],
+ "extra_agents": [
+  "safari",
+  "chrome-omni",
+  "gws-wiz",
+  "chrome-phone"
+ ],
+ "runs": [
+  "suffix=20261206-171026-solicitors-london",
+  "suffix=20261206-201155-solicitors-london",
+  "prefix=20261207-012531-solicitors-london",
+  "infix=20261209-004300-solicitors-london",
+  "missed=20261209-183323-solicitors-london"
+ ]
+}
