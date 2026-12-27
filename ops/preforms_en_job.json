@@ -1,0 +1,28 @@
+{
+ "tag": "p1",
+ "src": "gb1",
+ "country": "gb",
+ "after": [
+  "solicitors in",
+  "solicitors"
+ ],
+ "limit_s": 1500,
+ "min_new": 20,
+ "years": {
+  "start": {
+   "year": 2023,
+   "month": "JANUARY"
+  },
+  "end": {
+   "year": 2026,
+   "month": "NOVEMBER"
+  }
+ },
+ "runs": [
+  "suffix=20261206-171026-solicitors-london",
+  "suffix=20261206-201155-solicitors-london",
+  "prefix=20261207-012531-solicitors-london",
+  "infix=20261209-004300-solicitors-london",
+  "missed=20261209-183323-solicitors-london"
+ ]
+}
