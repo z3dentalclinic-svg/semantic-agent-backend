@@ -1,5 +1,5 @@
 """
-Sources Find v0.1 — ОТДЕЛЬНЫЙ ЗАМЕР (Andrew 27.12.2026, 21:14): где у досок объявлений, справочников и маркетплейсов лежат подсказки поиска.
+Sources Find v0.2 — ОТДЕЛЬНЫЙ ЗАМЕР (Andrew 27.12.2026, 21:14): где у досок объявлений, справочников и маркетплейсов лежат подсказки поиска.
 Открывает главную страницу сайта и её скрипты, выписывает адреса со словами suggest / autocomplete / typeahead. Сайт отказал — дальше не идёт.
 Рабочие парсеры, карта и сервис не меняются, платных вызовов нет.
 """
@@ -15,7 +15,7 @@ from parser.deep_prefix_en import ROOT
 from parser.sources_world import client, pool
 
 WORD = re.compile(r'(?i)suggest|autocomplet|typeahead|auto-complete|autosug|searchhint|/ac[/?]|quicksearch|instantsearch')
-STR = re.compile(r'''["'`]([^"'`\\s<>]{4,220})["'`]''')
+STR = re.compile(r'''["'`]([^"'`\s<>]{4,220})["'`]''')
 URLISH = re.compile(r'(?i)^(https?:)?/|\.(php|json|aspx|jsp|do)\b|[a-z0-9_-]+/[a-z0-9_{}$.-]+|\?')
 
 
