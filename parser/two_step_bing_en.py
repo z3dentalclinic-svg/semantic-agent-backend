@@ -1,5 +1,5 @@
 """
-Two Step Bing EN v0.1 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39). Реальные запросы без города (собраны у Google) задаются
+Two Step Bing EN v0.2 — ОТДЕЛЬНЫЙ ночной опыт (Andrew 27.12.2026, 03:39). Реальные запросы без города (собраны у Google) задаются
 подсказкам Bing вместе с началом города: «breach of contract solicitors l». Засчитывается только то, что вернул Bing. Ключей Semrush здесь нет.
 """
 import argparse
@@ -30,7 +30,8 @@ def main(argv=None) -> int:
     with gzip.open(os.path.join(a.out_base, f"deep-triple-{job['src']}-without.trace.jsonl.gz"), 'rt', encoding='utf-8') as f:
         for line in f:
             pre |= {k for k in map(norm, json.loads(line)['res']) if not two(k)}
-    pre |= set(unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox']))['pre'])
+    if job.get('inbox'):
+        pre |= set(unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox']))['pre'])
     qs = sorted({f"{m[1]} solicitors l" for m in map(PAT.fullmatch, pre) if m and 2 < len(m[1]) <= 55})
     random.Random(2).shuffle(qs); t0, found, st = time.time(), collections.Counter(), collections.Counter()
     print(f"адресов {len(proxies)}, вопросов {len(qs)}", flush=True)

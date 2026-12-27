@@ -1,7 +1,7 @@
 {
- "tag": "b1",
+ "tag": "b2",
  "src": "gb1",
- "inbox": "ops/two_step_en_inbox.json",
+ "inbox": null,
  "pause": 0.6,
  "limit_s": 2000,
  "runs": [
