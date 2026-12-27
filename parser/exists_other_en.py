@@ -72,7 +72,7 @@ def main(argv=None) -> int:
             know = {k for k in keys if k in out.get(q(k), [])}
             print(f"{e}, {cut}: {st}, {time.time() - t0:.0f} с", flush=True)
             for nm, ks in box.items():
-                ks = {norm(k) for k in ks}; seen = {k for k in ks if q(k) in out}
+                ks = {norm(k) for k in ks if ' ' in norm(k)}; seen = {k for k in ks if q(k) in out}
                 print(f"   {nm}: спросили {len(seen)}, знает {len(seen & know)}, {len(seen & know) / max(len(seen), 1):.0%}", flush=True)
             res[f'{e}|{cut}'] = {'know': sorted(know), 'found': sorted({x for v in out.values() for x in v if two(x)})}
         out2, st2 = asyncio.run(ask(e, pairs, proxies, job['pause']))
