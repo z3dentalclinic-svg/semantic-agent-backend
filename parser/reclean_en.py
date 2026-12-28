@@ -1,5 +1,5 @@
 """
-Reclean EN v0.1 — ВРЕМЕННЫЙ скрипт (Andrew 28.12.2026, 19:52–20:02): повторная строгая проверка годных ключей, которые принял L3.
+Reclean EN v0.2 — ВРЕМЕННЫЙ скрипт (Andrew 28.12.2026, 19:52–20:02): повторная строгая проверка годных ключей, которые принял L3.
 Причина: рабочая инструкция L3 (rules2) оставляет запросы про предмет сида вообще («ibuprofen dose» при сиде «can you take ibuprofen»).
 Что проверяется: ключи с меткой VALID, которые решал L3 (последний прогон цепочки по сиду: w9, иначе w8), и годные ключи ночного добора.
 Ключи, принятые без L3 (фильтры до моделей: «сид найден, хвост понятен», судья L2.5: 100), не трогаются.
@@ -7,6 +7,8 @@ Reclean EN v0.1 — ВРЕМЕННЫЙ скрипт (Andrew 28.12.2026, 19:52–
 STRICT1 ниже; из справки о сиде модель получает только строку «Другое», уточнения сида и их замены — как в цепочке; в фильтр L3 она НЕ входит: filters/l3_filter_en.py не меняется, редакция добавляется только в память этого запуска.
 Фильтры, цепочка, её итоги и сервис не меняются. Ответы хранятся в out/reclean/<сид>.json — повторный запуск за готовое не платит.
 Потолок расхода — в ops/reclean_en_job.json; "limit" там же — проба на части ключей сида (ответы пробы в полном запуске не оплачиваются заново). На экран — числа; ключи с ответами — зашифрованной выгрузкой.
+0.2: этап "stage": "second" — второй взгляд уточнённой редакцией STRICT2 только на ключи, которые удалила STRICT1; ответы — в <сид>-second.json.
+Ключ удаляется из годных, только если отклонён обеими редакциями.
 """
 import argparse
 import collections
@@ -21,7 +23,7 @@ from parser.raw_count_en import slug_of
 import filters.l3_filter_en as _l3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECLEAN_EN_BUILD = 'reclean_en_0.1'
+RECLEAN_EN_BUILD = 'reclean_en_0.2'
 
 STRICT1 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
 
@@ -43,7 +45,32 @@ STRICT1 = """Проверь список запросов: оставь толь
 Если сомневаешься — удали.
 
 Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
+# STRICT2 — уточнённая редакция для второго взгляда на ключи, которые STRICT1 удалила (28.12.2026, 20:35). Первая редакция оказалась
+# нестабильной в трёх местах: близкое действие (mobile tyre repair при сиде про fitting — то удаляла, то оставляла; Andrew 20.12:
+# «это очень ценные ключи, их нельзя в мусор никак»), слова сида вне уточнений (best), место внутри города сида (район, индекс).
+STRICT2 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
+
+Сид — это запрос целиком: предмет, действие или вопрос о нём и условия (уточнения, место). В запросе должна быть каждая из этих частей сида — теми же словами или другими с тем же смыслом. Слова сида, которые не предмет, не действие, не вопрос, не уточнение из строки «Уточнения сида» и не место, необязательны.
+
+Оставь (1) запрос, только если в нём есть:
+— тот же предмет: сам предмет сида, другое его название (торговая марка, сокращение) или его вид, модель;
+— то же действие или тот же вопрос, если они есть в сиде: те же слова, синоним, другая форма слова, другой порядок слов или близкое действие с тем же предметом. Близкое действие — часть той же работы, соседняя работа того же рода или другой способ получить тот же результат. Действие или вопрос должны быть названы в запросе словами, а не подразумеваться;
+— все условия сида: уточнения названы в строке «Уточнения сида» (годится равнозначная замена; если строки нет — уточнений у сида нет), место — город или страна из сида либо место внутри них (район, улица, почтовый индекс).
+К этому в запросе могут быть добавлены подробности: цена, место, время, вид, количество, фирма, второй предмет, обстоятельства.
+
+Удали (0) запрос, если:
+— в сиде есть действие или вопрос, а в запросе их нет: только предмет, его виды, характеристики, применение, сравнение;
+— предмет тот же, но вопрос другой или действие другого рода;
+— нет уточнения сида или его равнозначной замены;
+— нет места сида или вместо него другой город или другая страна. «Near me» местом не считается: город вместо него — нормально;
+— запрос про другой предмет (в справке это строка «Другое»);
+— это обрывок, склейка или битый порядок слов.
+
+Если в запросе названо действие с тем же предметом и ты сомневаешься, близкое ли оно к действию сида, — оставь. В остальных сомнениях — удали.
+
+Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
 _l3.PROMPTS['strict1'] = STRICT1                                                          # только в памяти этого запуска
+_l3.PROMPTS['strict2'] = STRICT2
 RATE = {'gpt-6.1-terra': 0.30, 'gemini-4-hydrogen': 0.40}                                 # прикидка $ за 1000 ключей до первого замера
 
 
@@ -92,12 +119,19 @@ def main(argv=None) -> int:
     job = json.load(open(os.path.join(ROOT, 'ops', 'reclean_en_job.json'), encoding='utf-8'))
     base, t0 = a.out_base, time.time()
     store_dir = os.path.join(base, 'reclean'); os.makedirs(store_dir, exist_ok=True)
-    psha = hashlib.sha256(STRICT1.encode('utf-8')).hexdigest()[:12]
-    print(f"{RECLEAN_EN_BUILD}; инструкция strict1 {psha}", flush=True)
+    second = job.get('stage') == 'second'                    # 0.2: второй взгляд — только ключи, которые первая редакция удалила
+    pname, sfx = ('strict2', '-second') if second else ('strict1', '')
+    psha = hashlib.sha256(_l3.PROMPTS[pname].encode('utf-8')).hexdigest()[:12]
+    psha1 = hashlib.sha256(STRICT1.encode('utf-8')).hexdigest()[:12]
+    print(f"{RECLEAN_EN_BUILD}; инструкция {pname} {psha}{'; второй взгляд на удалённые первой редакцией ' + psha1 if second else ''}", flush=True)
     pools = {}
     lim, must = int(job.get('limit') or 0), set(job.get('must') or [])
     for seed in job['seeds']:
         keys, tag = pool(base, seed)
+        if second:
+            f1 = os.path.join(store_dir, slug_of(seed) + '.json')
+            first = json.load(open(f1, encoding='utf-8')) if os.path.isfile(f1) else {}
+            keys = {k: v for k, v in keys.items() if (first.get(k) or {}).get('p') == psha1 and (first.get(k) or {}).get('a') == 0}
         if lim:                                               # проба: часть ключей сида (по отпечатку) и ключи, названные отпечатками в задании
             ks = sorted(keys, key=lambda k: hashlib.sha256(('rc|' + k).encode('utf-8')).hexdigest())
             pick = set(ks[:lim]) | {k for k in keys if hashlib.sha256(k.encode('utf-8')).hexdigest()[:12] in must}
@@ -110,7 +144,7 @@ def main(argv=None) -> int:
     s0 = next((s for s in seeds if len(pools[s][0]) >= 5), seeds[0])
     for cand in job['models']:                                # первая модель, которая отвечает: проба одной пачкой
         card, quals, repl = context(base, s0, pools[s0][1])
-        cfg = _l3.L3ConfigEN(model_spec=cand['spec'], fallback_spec='', prompt='strict1', max_retries=1)
+        cfg = _l3.L3ConfigEN(model_spec=cand['spec'], fallback_spec='', prompt=pname, max_retries=1)
         ans, st = _l3.judge_keys(sorted(pools[s0][0])[:5], s0, card, quals, repl, cfg)
         ok = bool(ans) and all(x is not None for x in ans)
         print(f"проба {cand['spec']}: {'отвечает' if ok else 'не отвечает'}; ${float(st.get('cost_usd') or 0):.4f}; {str(st.get('errors') or '')[:160]}", flush=True)
@@ -126,7 +160,7 @@ def main(argv=None) -> int:
         slug = slug_of(seed)
         keys, tag = pools[seed]
         card, quals, repl = context(base, seed, tag)
-        path = os.path.join(store_dir, slug + '.json')
+        path = os.path.join(store_dir, slug + sfx + '.json')
         saved = json.load(open(path, encoding='utf-8')) if os.path.isfile(path) else {}
         have = {k: v['a'] for k, v in saved.items() if v.get('p') == psha and v.get('m') == spec and v.get('a') is not None}
         need = sorted(k for k in keys if k not in have)
@@ -136,7 +170,7 @@ def main(argv=None) -> int:
             if spent + est * 1.15 > cap:
                 stopped = f"потолок: потрачено ${spent:.2f} из ${cap:.2f}, следующая порция около ${est:.2f}"
                 break
-            cfg = _l3.L3ConfigEN(model_spec=spec, fallback_spec='', prompt='strict1', threads=int(job.get('threads') or 32))
+            cfg = _l3.L3ConfigEN(model_spec=spec, fallback_spec='', prompt=pname, threads=int(job.get('threads') or 32))
             ans, st = _l3.judge_keys(part, seed, card, quals, repl, cfg)
             cost = float(st.get('cost_usd') or 0)
             spent, cost_seed = spent + cost, cost_seed + cost
@@ -160,7 +194,7 @@ def main(argv=None) -> int:
         total.update(c)
         print(f"== {slug} ({tag}): на проверке {len(keys)}, из них добор {sum(1 for v in keys.values() if v[0] == 'добор')}; спрошено {len(need)}, готовых {len(keys) - len(need)}; "
               f"{dict(c)}; уточнения {quals}; замены {len(repl)}; ${cost_seed:.4f}, всего ${spent:.4f}, цена ${rate or 0:.3f} за 1000; {sorted(set(e[:90] for e in errs))[:2]}; {time.time() - t0:.0f} с", flush=True)
-        export('reclean-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
+        export('reclean' + ('2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
         if stopped:
             break
     print(f"ИТОГ: {dict(total)}; РАСХОД ${spent:.4f} из ${cap:.2f}; модель {spec}; {'ОСТАНОВЛЕНО — ' + stopped if stopped else 'все сиды пройдены'}", flush=True)
