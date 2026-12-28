@@ -8,7 +8,8 @@ STRICT1 ниже; из справки о сиде модель получает 
 Фильтры, цепочка, её итоги и сервис не меняются. Ответы хранятся в out/reclean/<сид>.json — повторный запуск за готовое не платит.
 Потолок расхода — в ops/reclean_en_job.json; "limit" там же — проба на части ключей сида (ответы пробы в полном запуске не оплачиваются заново). На экран — числа; ключи с ответами — зашифрованной выгрузкой.
 0.2: этап "stage": "second" — второй взгляд уточнённой редакцией STRICT2 только на ключи, которые удалила STRICT1; ответы — в <сид>-second.json.
-Ключ удаляется из годных, только если отклонён обеими редакциями.
+0.4: этап "third" — ключи, которые второй взгляд вернул, спрашиваются той же редакцией ещё раз (второй взгляд вернул 40 из 257 ключей
+про rtx 3060 ti — шум); ответы — в <сид>-third.json. Ключ возвращается в годные, только если уточнённая редакция оставила его оба раза.
 """
 import argparse
 import collections
@@ -23,7 +24,7 @@ from parser.raw_count_en import slug_of
 import filters.l3_filter_en as _l3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECLEAN_EN_BUILD = 'reclean_en_0.3'
+RECLEAN_EN_BUILD = 'reclean_en_0.4'
 
 STRICT1 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
 
@@ -129,8 +130,9 @@ def main(argv=None) -> int:
     job = json.load(open(os.path.join(ROOT, 'ops', 'reclean_en_job.json'), encoding='utf-8'))
     base, t0 = a.out_base, time.time()
     store_dir = os.path.join(base, 'reclean'); os.makedirs(store_dir, exist_ok=True)
-    second = job.get('stage') == 'second'                    # 0.2: второй взгляд — только ключи, которые первая редакция удалила
-    pname, sfx = (job.get('prompt') or 'strict2', '-second') if second else ('strict1', '')
+    third = job.get('stage') == 'third'                      # 0.4: третий взгляд — только ключи, которые второй взгляд вернул (той же редакцией)
+    second = job.get('stage') == 'second' or third           # 0.2: второй взгляд — только ключи, которые первая редакция удалила
+    pname, sfx = (job.get('prompt') or 'strict2', '-third' if third else '-second') if second else ('strict1', '')
     psha = hashlib.sha256(_l3.PROMPTS[pname].encode('utf-8')).hexdigest()[:12]
     psha1 = hashlib.sha256(STRICT1.encode('utf-8')).hexdigest()[:12]
     print(f"{RECLEAN_EN_BUILD}; инструкция {pname} {psha}{'; второй взгляд на удалённые первой редакцией ' + psha1 if second else ''}", flush=True)
@@ -142,6 +144,10 @@ def main(argv=None) -> int:
             f1 = os.path.join(store_dir, slug_of(seed) + '.json')
             first = json.load(open(f1, encoding='utf-8')) if os.path.isfile(f1) else {}
             keys = {k: v for k, v in keys.items() if (first.get(k) or {}).get('p') == psha1 and (first.get(k) or {}).get('a') == 0}
+            if third:                                         # возвращённые вторым взглядом: спросить ещё раз, в другом составе пачек
+                f2 = os.path.join(store_dir, slug_of(seed) + '-second.json')
+                sec = json.load(open(f2, encoding='utf-8')) if os.path.isfile(f2) else {}
+                keys = {k: v for k, v in keys.items() if (sec.get(k) or {}).get('p') == psha and (sec.get(k) or {}).get('a') == 1}
         if lim:                                               # проба: часть ключей сида (по отпечатку) и ключи, названные отпечатками в задании
             ks = sorted(keys, key=lambda k: hashlib.sha256(('rc|' + k).encode('utf-8')).hexdigest())
             pick = set(ks[:lim]) | {k for k in keys if hashlib.sha256(k.encode('utf-8')).hexdigest()[:12] in must}
@@ -204,7 +210,7 @@ def main(argv=None) -> int:
         total.update(c)
         print(f"== {slug} ({tag}): на проверке {len(keys)}, из них добор {sum(1 for v in keys.values() if v[0] == 'добор')}; спрошено {len(need)}, готовых {len(keys) - len(need)}; "
               f"{dict(c)}; уточнения {quals}; замены {len(repl)}; ${cost_seed:.4f}, всего ${spent:.4f}, цена ${rate or 0:.3f} за 1000; {sorted(set(e[:90] for e in errs))[:2]}; {time.time() - t0:.0f} с", flush=True)
-        export('reclean' + ('2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
+        export('reclean' + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
         if stopped:
             break
     print(f"ИТОГ: {dict(total)}; РАСХОД ${spent:.4f} из ${cap:.2f}; модель {spec}; {'ОСТАНОВЛЕНО — ' + stopped if stopped else 'все сиды пройдены'}", flush=True)
