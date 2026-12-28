@@ -7,10 +7,13 @@ Base Links EN v0.1 — связки годных ключей для общей 
 По каждому годному ключу считает: по скольким связкам он пришёл, сколько запросов его вернули, сколько связок в каждом блоке
 (парсер | агент | блок). Полный список связок выгружается для ключей, пришедших не более чем по CAP связкам: у остальных связок тысячи.
 Ничего не парсит, не пишет на сервере и не меняет. Платных запросов нет. На экран — числа; данные — зашифрованной выгрузкой.
+0.2: job["extra"] = {сид: [первые 12 знаков sha256 общей записи ключа]} — ключи базы, которых нет среди меток VALID / GREY (пометки глазами):
+     их связки ищутся прямо в трассах; job["only_extra"] — выгрузить только их.
 """
 import argparse
 import collections
 import gzip
+import hashlib
 import json
 import os
 import resource
@@ -45,8 +48,8 @@ def valid(base, seed):
     return ids, per_tag
 
 
-def read(runs, ids):
-    """runs: [(парсер, файл трассы)] → связка → [запросов, номера годных ключей или None]."""
+def read(runs, ids, extra=frozenset()):
+    """runs: [(парсер, файл трассы)] → связка → [запросов, номера годных ключей или None]. extra — ключи по списку: получают номер при первой встрече."""
     R, n, memo = {}, collections.Counter(), {}
     for p, f in runs:
         with gzip.open(f, 'rt', encoding='utf-8') as g:
@@ -65,7 +68,11 @@ def read(runs, ids):
                 for kw in t.get('results') or ():
                     i = memo.get(kw)
                     if i is None:
-                        i = memo[kw] = ids.get(canon(kw), -1)
+                        c = canon(kw)
+                        i = ids.get(c, -1)
+                        if i < 0 and extra and hashlib.sha256(c.encode('utf-8')).hexdigest()[:12] in extra:
+                            i = ids[c] = len(ids)
+                        memo[kw] = i
                     if i >= 0:
                         if x[1] is None:
                             x[1] = set()
@@ -116,7 +123,8 @@ def main(argv=None) -> int:
     cap = int(job.get('cap') or 200)
     dirs = {p: run_dirs(p) for p in RUNS_ENV}
     for seed in job['seeds']:
-        ids, per_tag = valid(a.out_base, seed)
+        extra = frozenset((job.get('extra') or {}).get(seed) or ())
+        ids, per_tag = ({}, {}) if job.get('only_extra') else valid(a.out_base, seed)
         runs, miss = [], 0
         for r in table[seed]:
             p, _, name = r.partition('=')
@@ -125,11 +133,11 @@ def main(argv=None) -> int:
                 runs.append((p, f))
             else:
                 miss += 1
-        R, n = read(runs, ids)
+        R, n = read(runs, ids, extra)
         d = pack(seed, ids, R, cap)
         found = sum(1 for c in d['cnt'] if c)
         rare = sum(1 for k in d['kr'] if k is not None)
-        print(f"== {slug_of(seed)}: годных {len(ids)} (метки по прогонам {per_tag}); найдено в трассах {found}; запросов {sum(v for k, v in n.items() if k in RUNS_ENV)} "
+        print(f"== {slug_of(seed)}: годных {len(ids)} (метки по прогонам {per_tag}; по списку {len(extra)}); найдено в трассах {found}; запросов {sum(v for k, v in n.items() if k in RUNS_ENV)} "
               f"{dict(n)}; трасс нет {miss}; связок {len(R)}, с годными {sum(1 for x in R.values() if x[1])}; ключей со списком связок (≤{cap}) {rare}, "
               f"связок в списках {len(d['rids'])}; блоков {len(d['blocks'])}; {time.time() - t0:.0f} с; память {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} МБ", flush=True)
         del R
