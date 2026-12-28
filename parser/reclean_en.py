@@ -12,6 +12,8 @@ STRICT1 ниже; из справки о сиде модель получает 
 про rtx 3060 ti — шум); ответы — в <сид>-third.json. Ключ возвращается в годные, только если уточнённая редакция оставила его оба раза.
 0.5 (Andrew 28.12.2026, 20:44: «Да, потолок денег не ставь»): набор "scope": "rest" — годные, принятые БЕЗ L3, в которых нет хотя бы одного
 слова сида; "stages" — этапы подряд в одном запуске; модель без budget_usd идёт без потолка расхода.
+0.7 (Andrew 28.12.2026, 21:56: «да сделай пожалуйста»): набор "scope": "planner" — годные ключи планировщика из прогона цепочки g10; заодно выгружается ответ
+планировщика на сид (только чтение) для пересборки общей базы.
 0.6 (Andrew 28.12.2026, 21:22: «да давай»): набор "scope": "rest_all" — все годные, принятые без L3; ответы по уже проверенным ключам берутся готовыми.
 """
 import argparse
@@ -28,7 +30,7 @@ from parser.raw_count_en import slug_of
 import filters.l3_filter_en as _l3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECLEAN_EN_BUILD = 'reclean_en_0.6'
+RECLEAN_EN_BUILD = 'reclean_en_0.7'
 
 STRICT1 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
 
@@ -109,6 +111,15 @@ def pool(base, seed, scope='l3'):
     scope 'rest' (0.5): годные, принятые БЕЗ L3, в которых нет хотя бы одного слова сида."""
     slug, out = slug_of(seed), {}
     tag = next((t for t in ('w9', 'w8') if os.path.isfile(os.path.join(base, f"{t}-{slug}", 'result.jsonl.gz'))), None)
+    if scope == 'planner':                                   # 0.7: годные ключи планировщика по запросу сида, которых нет у парсера (прогон цепочки g10)
+        f = os.path.join(base, f"g10-{slug}", 'result.jsonl.gz')
+        if os.path.isfile(f):
+            with gzip.open(f, 'rt', encoding='utf-8') as g:
+                for line in g:
+                    o = json.loads(line)
+                    if o.get('label') == 'VALID':
+                        out.setdefault(o['keyword'], ['планировщик', o.get('code'), o.get('reason')])
+        return out, tag
     if scope in ('rest', 'rest_all'):                        # rest_all (0.6): все годные, принятые без L3 (и с недостающим словом сида, и без)
         with gzip.open(os.path.join(base, f"{tag}-{slug}", 'result.jsonl.gz'), 'rt', encoding='utf-8') as g:
             for line in g:
@@ -196,6 +207,13 @@ def run_stage(job, base, t0):
         pools[seed] = (keys, tag)
     seeds = sorted(job['seeds'], key=lambda s: len(pools[s][0]))
     print(f"ключей на проверку: {sum(len(p[0]) for p in pools.values())}; по сидам {[len(pools[s][0]) for s in seeds]}", flush=True)
+    if scope == 'planner' and not second:                    # 0.7: заодно — ответ планировщика на сид целиком (ключ, частота по странам): нужен для пересборки общей базы; только чтение
+        for seed in job['seeds']:
+            f = os.path.join(base, 'planner', slug_of(seed) + '.json.gz')
+            if os.path.isfile(f):
+                d = json.load(gzip.open(f, 'rt', encoding='utf-8'))
+                export('planner-ideas-' + slug_of(seed), {'seed': seed, 'asked': d.get('asked') or seed, 'when': d.get('when'), 'ideas': d.get('ideas') or {}})
+                print(f"планировщик {slug_of(seed)}: стран {len(d.get('ideas') or {})}, идей {[len(v) for v in (d.get('ideas') or {}).values()]}", flush=True)
     if not any(len(p[0]) for p in pools.values()):
         print('ключей на этом этапе нет', flush=True)
         return 0, 0.0
@@ -253,7 +271,7 @@ def run_stage(job, base, t0):
         total.update(c)
         print(f"== {slug} ({tag}): на проверке {len(keys)}, из них добор {sum(1 for v in keys.values() if v[0] == 'добор')}; спрошено {len(need)}, готовых {len(keys) - len(need)}; "
               f"{dict(c)}; уточнения {quals}; замены {len(repl)}; ${cost_seed:.4f}, всего ${spent:.4f}, цена ${rate or 0:.3f} за 1000; {sorted(set(e[:90] for e in errs))[:2]}; {time.time() - t0:.0f} с", flush=True)
-        export({'rest': 'rest', 'rest_all': 'all'}.get(scope, 'reclean') + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
+        export({'rest': 'rest', 'rest_all': 'all', 'planner': 'plan'}.get(scope, 'reclean') + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
         if stopped:
             break
     print(f"ИТОГ этапа {job.get('stage')}: {dict(total)}; РАСХОД ${spent:.4f} из ${cap:.2f}; модель {spec}; {'ОСТАНОВЛЕНО — ' + stopped if stopped else 'все сиды пройдены'}", flush=True)
