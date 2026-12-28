@@ -7,8 +7,8 @@ set -uo pipefail
 BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
-NEED_MB=3700
-MEM_MAX=3500M
+NEED_MB=4000
+MEM_MAX=3800M
 TIME_MAX=3300
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }

@@ -10,11 +10,9 @@
  "new_rescue": false,
  "twins": false,
  "codes": false,
- "budget_usd": 0.8,
+ "budget_usd": 0.3,
  "export": false,
  "seeds": [
-  "rtx 3060 price",
-  "can you take ibuprofen",
-  "iphone repair"
+  "samsung galaxy s21 screen repair"
  ]
 }
