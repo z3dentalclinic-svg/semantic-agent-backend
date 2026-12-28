@@ -1,5 +1,5 @@
 """
-Base Result EN v0.1 — годные ключи одного сида прямо из итога цепочки (Andrew 28.12.2026, 19:16: «дай файл can you take ibuprofen, где только
+Base Result EN v0.2 — годные ключи одного сида прямо из итога цепочки (Andrew 28.12.2026, 19:16: «дай файл can you take ibuprofen, где только
 годные ключи, которые прошли все фильтры»). Берёт последний прогон цепочки по сиду (w9, если есть, иначе w8), строки с меткой VALID.
 Только читает итог цепочки. Ничего не пишет и не меняет. Платных запросов нет. На экран — числа; ключи — зашифрованной выгрузкой.
 """
@@ -31,7 +31,8 @@ def main(argv=None) -> int:
                 fields.update(o.keys())
                 if o.get('label') == 'VALID':
                     codes[str(o.get('code'))[:12]] += 1
-                    rows.append({k: o[k] for k in KEEP if k in o})
+                    if not job.get('only_l3') or o.get('l3') is not None or str(o.get('code')) not in ('V', 'U'):   # 0.2: только ключи, которые решал L3
+                        rows.append({k: o[k] for k in KEEP if k in o})
         meta = {}
         try:
             meta = json.load(open(os.path.join(d, 'meta.json'), encoding='utf-8'))
