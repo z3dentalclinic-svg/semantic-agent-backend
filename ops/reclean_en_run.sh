@@ -9,7 +9,7 @@ BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
 NEED_MB=2500
 MEM_MAX=2200M
-TIME_MAX=3300
+TIME_MAX=6000
 
 [ -x "$BASE/venv/bin/python" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }

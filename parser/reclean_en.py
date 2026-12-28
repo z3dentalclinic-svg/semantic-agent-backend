@@ -12,6 +12,7 @@ STRICT1 ниже; из справки о сиде модель получает 
 про rtx 3060 ti — шум); ответы — в <сид>-third.json. Ключ возвращается в годные, только если уточнённая редакция оставила его оба раза.
 0.5 (Andrew 28.12.2026, 20:44: «Да, потолок денег не ставь»): набор "scope": "rest" — годные, принятые БЕЗ L3, в которых нет хотя бы одного
 слова сида; "stages" — этапы подряд в одном запуске; модель без budget_usd идёт без потолка расхода.
+0.6 (Andrew 28.12.2026, 21:22: «да давай»): набор "scope": "rest_all" — все годные, принятые без L3; ответы по уже проверенным ключам берутся готовыми.
 """
 import argparse
 import collections
@@ -27,7 +28,7 @@ from parser.raw_count_en import slug_of
 import filters.l3_filter_en as _l3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECLEAN_EN_BUILD = 'reclean_en_0.5'
+RECLEAN_EN_BUILD = 'reclean_en_0.6'
 
 STRICT1 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
 
@@ -108,11 +109,11 @@ def pool(base, seed, scope='l3'):
     scope 'rest' (0.5): годные, принятые БЕЗ L3, в которых нет хотя бы одного слова сида."""
     slug, out = slug_of(seed), {}
     tag = next((t for t in ('w9', 'w8') if os.path.isfile(os.path.join(base, f"{t}-{slug}", 'result.jsonl.gz'))), None)
-    if scope == 'rest':
+    if scope in ('rest', 'rest_all'):                        # rest_all (0.6): все годные, принятые без L3 (и с недостающим словом сида, и без)
         with gzip.open(os.path.join(base, f"{tag}-{slug}", 'result.jsonl.gz'), 'rt', encoding='utf-8') as g:
             for line in g:
                 o = json.loads(line)
-                if o.get('label') == 'VALID' and o.get('l3') is None and str(o.get('code')) in ('V', 'U') and lacks(seed, o['keyword']):
+                if o.get('label') == 'VALID' and o.get('l3') is None and str(o.get('code')) in ('V', 'U') and (scope == 'rest_all' or lacks(seed, o['keyword'])):
                     out.setdefault(o['keyword'], ['цепочка', o.get('code'), o.get('reason')])
         return out, tag
     for t, src in ((tag, 'цепочка'), ('dobor', 'добор')):
@@ -252,7 +253,7 @@ def run_stage(job, base, t0):
         total.update(c)
         print(f"== {slug} ({tag}): на проверке {len(keys)}, из них добор {sum(1 for v in keys.values() if v[0] == 'добор')}; спрошено {len(need)}, готовых {len(keys) - len(need)}; "
               f"{dict(c)}; уточнения {quals}; замены {len(repl)}; ${cost_seed:.4f}, всего ${spent:.4f}, цена ${rate or 0:.3f} за 1000; {sorted(set(e[:90] for e in errs))[:2]}; {time.time() - t0:.0f} с", flush=True)
-        export(('rest' if scope == 'rest' else 'reclean') + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
+        export({'rest': 'rest', 'rest_all': 'all'}.get(scope, 'reclean') + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
         if stopped:
             break
     print(f"ИТОГ этапа {job.get('stage')}: {dict(total)}; РАСХОД ${spent:.4f} из ${cap:.2f}; модель {spec}; {'ОСТАНОВЛЕНО — ' + stopped if stopped else 'все сиды пройдены'}", flush=True)
