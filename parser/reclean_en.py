@@ -10,6 +10,8 @@ STRICT1 ниже; из справки о сиде модель получает 
 0.2: этап "stage": "second" — второй взгляд уточнённой редакцией STRICT2 только на ключи, которые удалила STRICT1; ответы — в <сид>-second.json.
 0.4: этап "third" — ключи, которые второй взгляд вернул, спрашиваются той же редакцией ещё раз (второй взгляд вернул 40 из 257 ключей
 про rtx 3060 ti — шум); ответы — в <сид>-third.json. Ключ возвращается в годные, только если уточнённая редакция оставила его оба раза.
+0.5 (Andrew 28.12.2026, 20:44: «Да, потолок денег не ставь»): набор "scope": "rest" — годные, принятые БЕЗ L3, в которых нет хотя бы одного
+слова сида; "stages" — этапы подряд в одном запуске; модель без budget_usd идёт без потолка расхода.
 """
 import argparse
 import collections
@@ -17,6 +19,7 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import time
 
 from parser.planner_deep_en import export                                                 # выгрузка ключом опытов
@@ -24,7 +27,7 @@ from parser.raw_count_en import slug_of
 import filters.l3_filter_en as _l3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECLEAN_EN_BUILD = 'reclean_en_0.4'
+RECLEAN_EN_BUILD = 'reclean_en_0.5'
 
 STRICT1 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
 
@@ -85,10 +88,33 @@ _l3.PROMPTS['strict3'] = STRICT3
 RATE = {'gpt-6.1-terra': 0.30, 'gemini-4-hydrogen': 0.40}                                 # прикидка $ за 1000 ключей до первого замера
 
 
-def pool(base, seed):
-    """→ {ключ: [откуда, код цепочки, решение фильтров до моделей]}: годные, которые решал L3, и годные добора."""
+def _toks(s):
+    return re.findall(r"[a-z0-9]+", s.lower())
+
+
+def _stem(t):
+    return t if len(t) <= 4 else t[:max(4, len(t) - 3)]
+
+
+def lacks(seed, key):
+    """В ключе нет хотя бы одного слова сида (в любой форме: сравнение по началу слова; слитное написание считается)."""
+    kt = _toks(key)
+    ks, joined = {_stem(t) for t in kt}, ''.join(kt)
+    return any(_stem(t) not in ks and t not in joined for t in _toks(seed) if t != 's')
+
+
+def pool(base, seed, scope='l3'):
+    """→ {ключ: [откуда, код цепочки, решение фильтров до моделей]}: годные, которые решал L3, и годные добора.
+    scope 'rest' (0.5): годные, принятые БЕЗ L3, в которых нет хотя бы одного слова сида."""
     slug, out = slug_of(seed), {}
     tag = next((t for t in ('w9', 'w8') if os.path.isfile(os.path.join(base, f"{t}-{slug}", 'result.jsonl.gz'))), None)
+    if scope == 'rest':
+        with gzip.open(os.path.join(base, f"{tag}-{slug}", 'result.jsonl.gz'), 'rt', encoding='utf-8') as g:
+            for line in g:
+                o = json.loads(line)
+                if o.get('label') == 'VALID' and o.get('l3') is None and str(o.get('code')) in ('V', 'U') and lacks(seed, o['keyword']):
+                    out.setdefault(o['keyword'], ['цепочка', o.get('code'), o.get('reason')])
+        return out, tag
     for t, src in ((tag, 'цепочка'), ('dobor', 'добор')):
         f = os.path.join(base, f"{t}-{slug}", 'result.jsonl.gz')
         if t and os.path.isfile(f):
@@ -128,18 +154,31 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True)
     a = ap.parse_args(argv)
     job = json.load(open(os.path.join(ROOT, 'ops', 'reclean_en_job.json'), encoding='utf-8'))
-    base, t0 = a.out_base, time.time()
+    t0, all_spent = time.time(), 0.0
+    for stage in (job.get('stages') or [job.get('stage') or 'first']):   # 0.5: этапы подряд в одном запуске
+        rc, spent = run_stage(dict(job, stage=stage), a.out_base, t0)
+        all_spent += spent
+        if rc:
+            print(f"этап {stage} не пройден — дальше не идём", flush=True)
+            break
+    print(f"РАСХОД ЗАПУСКА ${all_spent:.4f}", flush=True)
+    return 0
+
+
+def run_stage(job, base, t0):
+    """Один этап: first — строгая редакция; second — уточнённая на отклонённые первой; third — уточнённая ещё раз на возвращённые. → (0 или 1, расход)."""
+    scope = job.get('scope') or 'l3'
     store_dir = os.path.join(base, 'reclean'); os.makedirs(store_dir, exist_ok=True)
     third = job.get('stage') == 'third'                      # 0.4: третий взгляд — только ключи, которые второй взгляд вернул (той же редакцией)
     second = job.get('stage') == 'second' or third           # 0.2: второй взгляд — только ключи, которые первая редакция удалила
     pname, sfx = (job.get('prompt') or 'strict2', '-third' if third else '-second') if second else ('strict1', '')
     psha = hashlib.sha256(_l3.PROMPTS[pname].encode('utf-8')).hexdigest()[:12]
     psha1 = hashlib.sha256(STRICT1.encode('utf-8')).hexdigest()[:12]
-    print(f"{RECLEAN_EN_BUILD}; инструкция {pname} {psha}{'; второй взгляд на удалённые первой редакцией ' + psha1 if second else ''}", flush=True)
+    print(f"{RECLEAN_EN_BUILD}; этап {job.get('stage')}; набор {scope}; инструкция {pname} {psha}", flush=True)
     pools = {}
     lim, must = int(job.get('limit') or 0), set(job.get('must') or [])
     for seed in job['seeds']:
-        keys, tag = pool(base, seed)
+        keys, tag = pool(base, seed, scope)
         if second:
             f1 = os.path.join(store_dir, slug_of(seed) + '.json')
             first = json.load(open(f1, encoding='utf-8')) if os.path.isfile(f1) else {}
@@ -156,6 +195,9 @@ def main(argv=None) -> int:
         pools[seed] = (keys, tag)
     seeds = sorted(job['seeds'], key=lambda s: len(pools[s][0]))
     print(f"ключей на проверку: {sum(len(p[0]) for p in pools.values())}; по сидам {[len(pools[s][0]) for s in seeds]}", flush=True)
+    if not any(len(p[0]) for p in pools.values()):
+        print('ключей на этом этапе нет', flush=True)
+        return 0, 0.0
     spec, cap, spent, rate = None, 0.0, 0.0, None
     s0 = next((s for s in seeds if len(pools[s][0]) >= 5), seeds[0])
     for cand in job['models']:                                # первая модель, которая отвечает: проба одной пачкой
@@ -165,10 +207,10 @@ def main(argv=None) -> int:
         ok = bool(ans) and all(x is not None for x in ans)
         print(f"проба {cand['spec']}: {'отвечает' if ok else 'не отвечает'}; ${float(st.get('cost_usd') or 0):.4f}; {str(st.get('errors') or '')[:160]}", flush=True)
         if ok:
-            spec, cap, spent = cand['spec'], float(cand['budget_usd']), float(st.get('cost_usd') or 0)
+            spec, cap, spent = cand['spec'], float(cand.get('budget_usd') or 'inf'), float(st.get('cost_usd') or 0)   # 0.5: без budget_usd потолка нет
             break
     if not spec:
-        print('ни одна модель не отвечает — останов'); return 1
+        print('ни одна модель не отвечает — останов'); return 1, 0.0
     model = spec.partition(':')[0]
     print(f"проверяет {spec}; потолок ${cap:.2f}", flush=True)
     total, stopped = collections.Counter(), ''
@@ -210,11 +252,11 @@ def main(argv=None) -> int:
         total.update(c)
         print(f"== {slug} ({tag}): на проверке {len(keys)}, из них добор {sum(1 for v in keys.values() if v[0] == 'добор')}; спрошено {len(need)}, готовых {len(keys) - len(need)}; "
               f"{dict(c)}; уточнения {quals}; замены {len(repl)}; ${cost_seed:.4f}, всего ${spent:.4f}, цена ${rate or 0:.3f} за 1000; {sorted(set(e[:90] for e in errs))[:2]}; {time.time() - t0:.0f} с", flush=True)
-        export('reclean' + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
+        export(('rest' if scope == 'rest' else 'reclean') + ('3' if third else '2' if second else '') + '-' + slug, {'seed': seed, 'tag': tag, 'model': spec, 'prompt': psha, 'rows': rows})
         if stopped:
             break
-    print(f"ИТОГ: {dict(total)}; РАСХОД ${spent:.4f} из ${cap:.2f}; модель {spec}; {'ОСТАНОВЛЕНО — ' + stopped if stopped else 'все сиды пройдены'}", flush=True)
-    return 0
+    print(f"ИТОГ этапа {job.get('stage')}: {dict(total)}; РАСХОД ${spent:.4f} из ${cap:.2f}; модель {spec}; {'ОСТАНОВЛЕНО — ' + stopped if stopped else 'все сиды пройдены'}", flush=True)
+    return (1 if stopped else 0), spent
 
 
 if __name__ == '__main__':
