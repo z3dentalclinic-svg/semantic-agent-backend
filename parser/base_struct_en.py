@@ -1,5 +1,5 @@
 """
-Base Struct EN v0.1 — какие структуры карт приносят какие годные ключи (Andrew 28.12.2026, 18:47: «найди связки по каждому парсеру,
+Base Struct EN v0.2 — какие структуры карт приносят какие годные ключи (Andrew 28.12.2026, 18:47: «найди связки по каждому парсеру,
 где есть пересечение с планировщиком; всегда ли они его дают или только на отдельном сиде»).
 Структура = связка без значения перебора: парсер + агент + блок карты + структура + позиция курсора; обобщение то же, что в
 parser/links_en.py (coarse): убрано то, что зависит от сида, — номер слова в поломке, цифра, место курсора внутри сида.
@@ -76,7 +76,7 @@ def main(argv=None) -> int:
             f = os.path.join(dirs[p][name], 'trace.jsonl.gz') if name in dirs[p] else ''
             if os.path.isfile(f):
                 runs.append((p, f))
-        R, n = read(runs, ids)
+        R, n = read(runs, ids, frozenset((job.get('extra') or {}).get(seed) or ()))   # 0.2: ключи базы вне меток VALID / GREY — по списку хешей
         nl = len(R)
         d, pairs = pack(seed, ids, R)
         print(f"== {slug_of(seed)}: годных {len(ids)}; трасс {len(runs)} из {len(table[seed])}; запросов {sum(v for k, v in n.items() if k in RUNS_ENV)}; связок {nl}; "
