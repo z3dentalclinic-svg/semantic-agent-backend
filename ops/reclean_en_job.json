@@ -1,5 +1,5 @@
 {
- "note": "Временная строгая перепроверка годных ключей, которые принял L3 (Andrew 28.12.2026, 20:02). Проба: can you take ibuprofen, 400 ключей по отпечатку и 26 ключей, названных отпечатками (must — первые 12 знаков sha256 ключа; самих ключей в задании нет).",
+ "note": "Временная строгая перепроверка годных ключей, которые принял L3 (Andrew 28.12.2026, 20:02). Полный запуск: 13 сидов; проба на 425 ключах сида про ибупрофен прошла 28.12 в 20:10 (ответы пробы заново не оплачиваются).",
  "models": [
   {
    "spec": "gpt-6.1-terra:medium",
@@ -11,36 +11,19 @@
   }
  ],
  "threads": 32,
- "limit": 400,
- "must": [
-  "f2ffc7fafb99",
-  "4bd47584b3bf",
-  "47c1d136d647",
-  "6e05507d6b43",
-  "02a309832966",
-  "95da0d4b3cb4",
-  "e1ef6ccf42ac",
-  "5283416f2ea3",
-  "fe08e998c8b2",
-  "4fbec44b17fb",
-  "7a2460ff8486",
-  "03a6f491f14f",
-  "5a58879686fc",
-  "1bfce7e2e449",
-  "4696a7b58d91",
-  "9aadf4b13220",
-  "d586005990b5",
-  "36e795135022",
-  "68bd9b959911",
-  "bcafc98d1ed1",
-  "0fa364ee5d14",
-  "62e3f8194de1",
-  "03c46e2b88c7",
-  "2e9a8927905f",
-  "ce974366b591",
-  "8ca24d414732"
- ],
  "seeds": [
-  "can you take ibuprofen"
+  "rtx 3060 price",
+  "is it worth getting solar panels",
+  "how much does it cost to replace a boiler",
+  "can you take ibuprofen",
+  "import car from uk",
+  "what is a heat pump",
+  "epson et 2850 driver download",
+  "samsung galaxy s21 screen repair",
+  "car hire no deposit",
+  "best women's running shoes",
+  "solicitors london",
+  "mobile tyre fitting near me",
+  "iphone repair"
  ]
 }
