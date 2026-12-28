@@ -1,0 +1,85 @@
+{
+ "note": "Связки, которые дали чистые ключи, по каждому парсеру (Andrew 28.12.2026, 22:17). Только чтение, платных запросов нет. expect — размер чистого набора по сиду из отданного файла «EN чистые годные ключи 13 сидов»: [ключей парсеров, разных записей, ключей добора]; самих ключей в задании нет.",
+ "seeds": [
+  "epson et 2850 driver download",
+  "samsung galaxy s21 screen repair",
+  "is it worth getting solar panels",
+  "how much does it cost to replace a boiler",
+  "what is a heat pump",
+  "mobile tyre fitting near me",
+  "import car from uk",
+  "rtx 3060 price",
+  "car hire no deposit",
+  "solicitors london",
+  "best women's running shoes",
+  "can you take ibuprofen",
+  "iphone repair"
+ ],
+ "expect": {
+  "can you take ibuprofen": [
+   18198,
+   18149,
+   896
+  ],
+  "iphone repair": [
+   23363,
+   23349,
+   383
+  ],
+  "what is a heat pump": [
+   835,
+   835,
+   25
+  ],
+  "best women's running shoes": [
+   3288,
+   3269,
+   49
+  ],
+  "solicitors london": [
+   2963,
+   2944,
+   43
+  ],
+  "rtx 3060 price": [
+   1254,
+   1254,
+   44
+  ],
+  "car hire no deposit": [
+   1307,
+   1307,
+   26
+  ],
+  "is it worth getting solar panels": [
+   296,
+   296,
+   12
+  ],
+  "mobile tyre fitting near me": [
+   868,
+   867,
+   27
+  ],
+  "import car from uk": [
+   913,
+   913,
+   12
+  ],
+  "how much does it cost to replace a boiler": [
+   331,
+   331,
+   7
+  ],
+  "samsung galaxy s21 screen repair": [
+   221,
+   221,
+   2
+  ],
+  "epson et 2850 driver download": [
+   32,
+   30,
+   1
+  ]
+ }
+}
