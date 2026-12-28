@@ -1,13 +1,21 @@
 {
  "tag": "dobor",
  "extra": "planner",
- "paid": ["l25", "l3"],
+ "paid": [
+  "l25",
+  "l3"
+ ],
  "tails": true,
  "rescue": true,
  "new_rescue": false,
  "twins": false,
  "codes": false,
- "budget_usd": 0.5,
+ "budget_usd": 0.6,
  "export": false,
- "seeds": ["epson et 2850 driver download"]
+ "seeds": [
+  "how much does it cost to replace a boiler",
+  "is it worth getting solar panels",
+  "solicitors london",
+  "import car from uk"
+ ]
 }
