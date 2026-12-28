@@ -23,7 +23,7 @@ from parser.raw_count_en import slug_of
 import filters.l3_filter_en as _l3
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RECLEAN_EN_BUILD = 'reclean_en_0.2'
+RECLEAN_EN_BUILD = 'reclean_en_0.3'
 
 STRICT1 = """Проверь список запросов: оставь только те, где человек ищет то же, что в сиде.
 
@@ -69,8 +69,18 @@ STRICT2 = """Проверь список запросов: оставь толь
 Если в запросе названо действие с тем же предметом и ты сомневаешься, близкое ли оно к действию сида, — оставь. В остальных сомнениях — удали.
 
 Ответь только цифрами через запятую: 1 (оставить) или 0 (удалить). Без пояснений и нумерации."""
+# STRICT3 — STRICT2 с одним уточнением (28.12.2026, 20:50): проба STRICT2 вернула «ibuprofen overdose», «dosage of ibuprofen …» —
+# слова о количестве и последствиях модель сочла названным действием. Действие — только глагол или название работы, услуги.
+STRICT3 = STRICT2.replace(
+    "Действие или вопрос должны быть названы в запросе словами, а не подразумеваться;",
+    "Действие должно быть названо в запросе глаголом или названием работы, услуги; слова о самом предмете — количество, свойство, состояние, последствие — действием не считаются. Вопрос должен быть назван словами, а не подразумеваться;"
+).replace(
+    "Если в запросе названо действие с тем же предметом и ты сомневаешься, близкое ли оно к действию сида, — оставь.",
+    "Если в запросе глаголом или названием работы, услуги названо другое действие человека с тем же предметом и ты сомневаешься, близкое ли оно к действию сида, — оставь.")
+assert STRICT3 != STRICT2 and STRICT3.count("глаголом или названием работы") == 2
 _l3.PROMPTS['strict1'] = STRICT1                                                          # только в памяти этого запуска
 _l3.PROMPTS['strict2'] = STRICT2
+_l3.PROMPTS['strict3'] = STRICT3
 RATE = {'gpt-6.1-terra': 0.30, 'gemini-4-hydrogen': 0.40}                                 # прикидка $ за 1000 ключей до первого замера
 
 
@@ -120,7 +130,7 @@ def main(argv=None) -> int:
     base, t0 = a.out_base, time.time()
     store_dir = os.path.join(base, 'reclean'); os.makedirs(store_dir, exist_ok=True)
     second = job.get('stage') == 'second'                    # 0.2: второй взгляд — только ключи, которые первая редакция удалила
-    pname, sfx = ('strict2', '-second') if second else ('strict1', '')
+    pname, sfx = (job.get('prompt') or 'strict2', '-second') if second else ('strict1', '')
     psha = hashlib.sha256(_l3.PROMPTS[pname].encode('utf-8')).hexdigest()[:12]
     psha1 = hashlib.sha256(STRICT1.encode('utf-8')).hexdigest()[:12]
     print(f"{RECLEAN_EN_BUILD}; инструкция {pname} {psha}{'; второй взгляд на удалённые первой редакцией ' + psha1 if second else ''}", flush=True)

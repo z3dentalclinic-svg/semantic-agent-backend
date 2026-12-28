@@ -1,10 +1,10 @@
 {
- "note": "Временная строгая перепроверка, второй взгляд (Andrew 28.12.2026, 20:02): уточнённая редакция STRICT2 только на ключи, которые удалила STRICT1. Проба: по 100 удалённых ключей на сид и ключи, названные отпечатками (must — первые 12 знаков sha256 ключа; самих ключей в задании нет). Потолок — остаток от общего потолка $3 (первая редакция стоила $1.11).",
+ "note": "Временная строгая перепроверка, второй взгляд (Andrew 28.12.2026, 20:02): редакция STRICT3 только на ключи, которые удалила STRICT1. Проба на шести сидах: по 100 удалённых ключей и ключи, названные отпечатками (must — первые 12 знаков sha256 ключа; самих ключей в задании нет). Потолок — остаток от общего потолка $3 (потрачено $1.27).",
  "stage": "second",
  "models": [
   {
    "spec": "gpt-6.1-terra:medium",
-   "budget_usd": 1.85
+   "budget_usd": 1.7
   }
  ],
  "threads": 32,
@@ -67,18 +67,12 @@
   "fe08e998c8b2"
  ],
  "seeds": [
-  "rtx 3060 price",
-  "is it worth getting solar panels",
-  "how much does it cost to replace a boiler",
   "can you take ibuprofen",
-  "import car from uk",
-  "what is a heat pump",
-  "epson et 2850 driver download",
-  "samsung galaxy s21 screen repair",
-  "car hire no deposit",
-  "best women's running shoes",
-  "solicitors london",
   "mobile tyre fitting near me",
+  "how much does it cost to replace a boiler",
+  "samsung galaxy s21 screen repair",
+  "import car from uk",
   "iphone repair"
- ]
+ ],
+ "prompt": "strict3"
 }
