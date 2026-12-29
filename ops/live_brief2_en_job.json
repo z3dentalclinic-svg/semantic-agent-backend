@@ -1,0 +1,4 @@
+{
+ "note": "Вторая живая проверка (parser/live_brief2_en.py): пары после сида через chrome против firefox и «дерево слов», с частотой новых подсказок у Планировщика. Andrew 29.12.2026, 06:03. Шесть сидов: три богатых и три средних.",
+ "seeds": ["iphone repair", "can you take ibuprofen", "solicitors london", "best women's running shoes", "what is a heat pump", "rtx 3060 price"]
+}
