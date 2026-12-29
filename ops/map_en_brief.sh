@@ -22,10 +22,11 @@ echo "код: $(sudo -u fgs -H git -C "$BASE/src" log --format='%h %cd' --date=i
 
 ARGS="--brief ops/map_en_brief.json"
 [ -n "$ONLY" ] && ARGS="$ARGS --only $ONLY"
+# первая отправка (предел 8000, ответы пустые) шла той же командой с модулем parser.l3_brief_en:
+#   "$SVC_PY" -m parser.l3_brief_en $ARGS 2>&1 | grep -vE '^\s*$' || echo "бриф завершился с ошибкой"
 # shellcheck disable=SC2086
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -p Nice=10 -p RuntimeMaxSec=3000 \
-  # "$SVC_PY" -m parser.l3_brief_en $ARGS 2>&1 | grep -vE '^\s*$' || echo "бриф завершился с ошибкой"   # первая отправка: предел 8000, ответы пустые
   "$SVC_PY" -m parser.map_brief_en $ARGS 2>&1 | grep -vE '^\s*$' || echo "бриф завершился с ошибкой"
 echo "после: $(svc_state)"
