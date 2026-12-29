@@ -29,9 +29,12 @@ from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of
 from parser.skip_sim_en import AGENTS, hh, seed_runs, side_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PAIR_SKIP_EN_BUILD = 'pair_skip_en_0.1'
+# PAIR_SKIP_EN_BUILD = 'pair_skip_en_0.1'
+PAIR_SKIP_EN_BUILD = 'pair_skip_en_0.2'   # v0.2: пороги до полного списка агента (у chrome полный список — 15 подсказок, у firefox и safari — 10), сочетания с GATE+
 BG = ('IBG', 'PBG', 'X_BG')                                                               # блоки пар букв
-THR = (10, 8, 5, 3, 1)
+# THR = (10, 8, 5, 3, 1)
+THR = (15, 12, 10, 8, 5, 3, 1)
+FULL = {'chrome': 15, 'firefox': 10, 'safari': 10}                                        # полный список подсказок по агентам (по распределению ответов в трассах, запуск 52443242137)
 
 
 def cpn(q, cp):
@@ -120,7 +123,7 @@ def load(runs, structs, ids, fset):
 
 
 def simulate(order, D, gate=0, gate_plus=False, pair=0, pair_blocks=None, drop=()):
-    """→ (запросов, ключи с частотой, чистые ключи, счётчики). pair — порог родителя (0 — правило выключено)."""
+    """→ (запросов, ключи с частотой, чистые ключи, счётчики). pair — порог родителя (0 — правило выключено); число либо словарь агент → порог."""
     found, clean, req = set(), set(), 0
     probe, sent, probes = {}, set(), set()
     stat = collections.Counter()
@@ -130,6 +133,7 @@ def simulate(order, D, gate=0, gate_plus=False, pair=0, pair_blocks=None, drop=(
             continue
         f = st.split('\t')
         p, blk, sd = f[0], f[2], side_of(st)
+        thr = pair.get(f[1], 0) if isinstance(pair, dict) else pair                       # v0.2: порог родителя может зависеть от агента
         if blk in drop:
             stat['убрано блоком'] += len(vals)
             continue
@@ -145,10 +149,12 @@ def simulate(order, D, gate=0, gate_plus=False, pair=0, pair_blocks=None, drop=(
                 elif pr < gate:
                     stat['пропуск буквы'] += 1
                     continue
-            if pair and x['pn'] is not None and (pair_blocks is None or blk in pair_blocks):
+            # if pair and x['pn'] is not None and (pair_blocks is None or blk in pair_blocks):
+            if thr and x['pn'] is not None and (pair_blocks is None or blk in pair_blocks):
                 if x['pk'] not in sent and x['pk'] not in probes:
                     probes.add(x['pk']); req += 1; stat['проб родителя'] += 1       # родителя нет среди отправленных — шлётся как проба
-                if x['pn'] < pair:
+                # if x['pn'] < pair:
+                if x['pn'] < thr:
                     stat['пропуск пары'] += 1
                     continue
             if x['q'] not in probes:
@@ -164,7 +170,14 @@ RULES = [('без пропусков', {}),
          ('PAIR(10) только пары букв', {'pair': 10, 'pair_blocks': BG}), ('PAIR(5) только пары букв', {'pair': 5, 'pair_blocks': BG}),
          ('GATE(10) + PAIR(10)', {'gate': 10, 'pair': 10}), ('GATE(10) + PAIR(8)', {'gate': 10, 'pair': 8}),
          ('GATE(10) + PAIR(5)', {'gate': 10, 'pair': 5}), ('GATE(10) + PAIR(3)', {'gate': 10, 'pair': 3}),
-         ('без пар букв совсем', {'drop': BG}), ('без пар букв совсем + GATE(10)', {'drop': BG, 'gate': 10})]
+         ('без пар букв совсем', {'drop': BG}), ('без пар букв совсем + GATE(10)', {'drop': BG, 'gate': 10}),
+         # v0.2
+         ('PAIR(полный список)', {'pair': FULL}), ('PAIR(12)', {'pair': 12}),
+         ('PAIR(полный список) только пары букв', {'pair': FULL, 'pair_blocks': BG}),
+         ('GATE(10) + PAIR(полный список)', {'gate': 10, 'pair': FULL}), ('GATE(10) + PAIR(12)', {'gate': 10, 'pair': 12}),
+         ('GATE+(10) + PAIR(10)', {'gate': 10, 'gate_plus': True, 'pair': 10}), ('GATE+(10) + PAIR(12)', {'gate': 10, 'gate_plus': True, 'pair': 12}),
+         ('GATE+(10) + PAIR(полный список)', {'gate': 10, 'gate_plus': True, 'pair': FULL}),
+         ('GATE+(5) + PAIR(полный список)', {'gate': 5, 'gate_plus': True, 'pair': FULL})]
 
 
 def main(argv=None) -> int:
@@ -213,6 +226,8 @@ def main(argv=None) -> int:
                     for T in THR:
                         if x['pn'] < T:
                             c[f'<{T}'] += 1; c[f'k<{T}'] += len(x['k'])
+                    if x['pn'] < FULL.get(st.split('\t')[1], 0):                           # v0.2: родитель вернул неполный список своего агента
+                        c['<полного'] += 1; c['k<полного'] += len(x['k'])
         for b, c in blk.items():
             BLK[b].update(c)
         res, stats = {}, {}
@@ -222,19 +237,21 @@ def main(argv=None) -> int:
             t = TOT[name]; t[0] += rq; t[1] += len(fk); t[2] += len(ck)
         OUT[seed] = {'freq_total': len(fset), 'structs_on_seed': len(D), 'rules': res, 'stats': stats, 'blocks': {b: dict(c) for b, c in blk.items()},
                      'hist': {ag: dict(H[ag]) for ag in AGENTS}}
-        b = res['без пропусков']; r = res['GATE(10) + PAIR(10)']
-        print(f"== {slug} ({tag}): без пропусков {b[0]} запросов, {b[1]} ключей с частотой; GATE(10) + PAIR(10): {r[0]} запросов ({r[0] / max(1, b[0]):.0%}), "
+        # b = res['без пропусков']; r = res['GATE(10) + PAIR(10)']
+        b = res['без пропусков']; r = res['GATE+(10) + PAIR(полный список)']
+        print(f"== {slug} ({tag}): без пропусков {b[0]} запросов, {b[1]} ключей с частотой; GATE+(10) + PAIR(полный список): {r[0]} запросов ({r[0] / max(1, b[0]):.0%}), "
               f"{r[1]} ключей ({r[1] / max(1, b[1]):.1%}); {time.time() - t0:.0f} с; память {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024} МБ", flush=True)
     b = TOT['без пропусков']
     for name, _kw in RULES:
         t = TOT[name]
-        print(f"ПРАВИЛО {name:32}: запросов на сид {t[0] / len(seeds):8,.0f} ({t[0] / b[0]:6.1%}); ключей с частотой {t[1]:6} ({t[1] / b[1]:6.1%}, потеряно {b[1] - t[1]:4}); "
+        print(f"ПРАВИЛО {name:38}: запросов на сид {t[0] / len(seeds):8,.0f} ({t[0] / b[0]:6.1%}); ключей с частотой {t[1]:6} ({t[1] / b[1]:6.1%}, потеряно {b[1] - t[1]:4}); "
               f"всех чистых {t[2]:6} ({t[2] / b[2]:6.1%})", flush=True)
     for bname, c in sorted(BLK.items(), key=lambda kv: -kv[1]['пар']):
         if not c['пар']:
             continue
         print(f"БЛОК {bname:10}: запросов {c['запросов']:6}; пар {c['пар']:6}; родитель найден {c['родитель найден']:6} (по запасному курсору {c['родитель по запасному курсору']}); "
               f"нет в трассах {c['родителя нет в трассах']}; форма не подходит {c['форма не подходит']}; ключей с частотой в парах {c['ключей с частотой в парах']}; "
+              + f"родитель вернул неполный список: {c['<полного']} пар, {c['k<полного']} ключей; "
               + '; '.join(f"родитель <{T}: {c[f'<{T}']} пар, {c[f'k<{T}']} ключей" for T in THR), flush=True)
     for ag in AGENTS:
         h = HT[ag]; n = sum(h.values()) or 1
