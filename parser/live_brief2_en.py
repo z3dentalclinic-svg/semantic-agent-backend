@@ -28,10 +28,12 @@ from parser.deep_prefix_en import ROOT, busy, norm
 from parser.live_brief_en import ABC, Q, context, country_of, send
 from parser.merge_en import canon
 from parser.planner_deep_en import clip, export, fit, metrics
+from parser.planner_en import COUNTRIES, ask, clean, fits
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of
 from parser.skip_sim_en import hh, seed_runs
 
-LIVE_BRIEF2_EN_BUILD = 'live_brief2_en_0.1'
+# LIVE_BRIEF2_EN_BUILD = 'live_brief2_en_0.1'
+LIVE_BRIEF2_EN_BUILD = 'live_brief2_en_0.2'   # v0.2: частота новых подсказок — тем же способом, что у базы (четыре региона, parser/planner_en.ask, замена слова для «iphone repair»)
 OKCH = re.compile(r"[a-z0-9&'/ .+-]+")
 TREE_SFX, TREE_PFX, TREE_IFX, TREE_L2 = 200, 100, 60, 200
 
@@ -48,22 +50,36 @@ def rows_of(pr, tag='lb|'):
     return out
 
 
-async def planner(mod, job, keys):
-    import httpx
-    out = {}
-    async with httpx.AsyncClient(timeout=180) as client:
-        geo, lang = await mod._geo_constant(client, job['country']), await mod._lang_constant(client, 'en')
-        for i in range(0, len(keys), 2000):
-            part = keys[i:i + 2000]
-            try:
-                out.update(await metrics(mod, client, geo, lang, part, job['years']))
-            except Exception as e:                                                        # noqa: BLE001
-                print(f"   планировщик: ошибка на пачке {i // 2000 + 1} ({clip(e)[:120]}) — пачка дробится по 200", flush=True)
-                for j in range(0, len(part), 200):
-                    try:
-                        out.update(await metrics(mod, client, geo, lang, part[j:j + 200], job['years']))
-                    except Exception:                                                     # noqa: BLE001
-                        pass
+# v0.1: одна страна (gb), 4 года — не тот способ, которым считалась частота базы; на сверке ключи базы подтверждались на 40–100%.
+# async def planner(mod, job, keys):
+#     import httpx
+#     out = {}
+#     async with httpx.AsyncClient(timeout=180) as client:
+#         geo, lang = await mod._geo_constant(client, job['country']), await mod._lang_constant(client, 'en')
+#         for i in range(0, len(keys), 2000):
+#             part = keys[i:i + 2000]
+#             try:
+#                 out.update(await metrics(mod, client, geo, lang, part, job['years']))
+#             except Exception as e:
+#                 for j in range(0, len(part), 200):
+#                     try:
+#                         out.update(await metrics(mod, client, geo, lang, part[j:j + 200], job['years']))
+#                     except Exception:
+#                         pass
+#     return out
+async def planner(mod, keys):
+    """Частота как у базы: четыре региона (мир, Ирландия, Великобритания, США), ключ «с частотой», если она больше нуля хотя бы в одном.
+    → {ключ: [частота по регионам]}"""
+    out = {k: [0] * len(COUNTRIES) for k in keys}
+    for ci, (name, code) in enumerate(COUNTRIES):
+        for i in range(0, len(keys), 5000):
+            part = keys[i:i + 5000]
+            m, _st, bad = await ask(mod, part, code)
+            for q, x in m.items():
+                if q in out:
+                    out[q][ci] = x.get('volume') or 0
+            if bad:
+                print(f"   планировщик, {name}: ошибки {bad[:2]}", flush=True)
     return out
 
 
@@ -72,6 +88,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     ld = lambda nm: json.load(open(os.path.join(ROOT, 'ops', nm), encoding='utf-8'))
     table, job, lj, pj, t0 = ld('chain_en_seeds.json')['seeds'], ld('skip_sim_en_job.json'), ld('live_brief2_en_job.json'), ld('planner_groups_en_job.json'), time.time()
+    swap = ld('volume_clean_en_job.json').get('swap') or {}
     if busy():
         print('идёт прогон EN-парсеров — останов'); return 1
     sp = importlib.util.spec_from_file_location('kp_service', os.path.join(a.app, 'utils', 'keyword_planner.py'))
@@ -80,7 +97,7 @@ def main(argv=None) -> int:
     from parser.missed_endpoint_en import _proven_tempo
     tempo = _proven_tempo()
     dirs = {p: run_dirs(p) for p in RUNS_ENV}
-    print(f"{LIVE_BRIEF2_EN_BUILD}; сидов {len(lj['seeds'])}; планировщик {'включён' if plan_on else 'ВЫКЛЮЧЕН — частота новых подсказок не считается'}; страна частоты {pj['country']}", flush=True)
+    print(f"{LIVE_BRIEF2_EN_BUILD}; сидов {len(lj['seeds'])}; планировщик {'включён' if plan_on else 'ВЫКЛЮЧЕН — частота новых подсказок не считается'}; частота — как у базы: {', '.join(n for n, _ in COUNTRIES)}", flush=True)
     rnd = random.Random(29)
     for seed in lj['seeds']:
         slug = slug_of(seed); S = seed.lower(); W = S.split(); L = len(W)
@@ -163,22 +180,27 @@ def main(argv=None) -> int:
                 elif i < 0:
                     g['unk'].add(norm(kw))
             r['fl'] = fl
-        unk_all = sorted({k for g in G.values() for k in g['unk'] if fit(k) and OKCH.fullmatch(k)})
+        def pq(k):                                                                        # ключ → запрос к планировщику (как в parser/volume_clean_en.py)
+            q = clean(k)
+            if seed in swap:
+                a_, b_ = swap[seed]
+                q = ' '.join(b_ if w == a_ else w for w in q.split())
+            return q
+        unk_all = sorted({k for g in G.values() for k in g['unk'] if fits(pq(k))})
         pm, ctrl = {}, {}
         if plan_on:
-            base_f = [k for k in kp if ids.get(canon(k), -1) in fset and fit(k) and OKCH.fullmatch(norm(k))]
-            base_z = [k for k in kp if ids.get(canon(k), -1) not in fset and fit(k) and OKCH.fullmatch(norm(k))]
+            base_f = [k for k in kp if ids.get(canon(k), -1) in fset and fits(pq(k))]
+            base_z = [k for k in kp if ids.get(canon(k), -1) not in fset and fits(pq(k))]
             cf, cz = rnd.sample(base_f, min(300, len(base_f))), rnd.sample(base_z, min(300, len(base_z)))
             try:
-                pm = asyncio.run(planner(mod, pj, unk_all + [norm(k) for k in cf + cz]))
-            except Exception as e:                                                        # noqa: BLE001
+                pm = asyncio.run(planner(mod, sorted({pq(k) for k in unk_all} | {pq(k) for k in cf + cz})))
+            except BaseException as e:                                                    # noqa: BLE001
                 print(f"   планировщик: ошибка {clip(e)[:160]}", flush=True)
-            hit = lambda k: (pm.get(norm(k)) or [0, 0])
-            ctrl = {'с частотой в базе': len(cf), 'из них планировщик дал частоту': sum(1 for k in cf if hit(k)[0] > 0), 'или поиски хоть в одном месяце': sum(1 for k in cf if max(hit(k)) > 0),
-                    'без частоты в базе': len(cz), 'из них планировщик дал частоту ': sum(1 for k in cz if hit(k)[0] > 0), 'или поиски хоть в одном месяце ': sum(1 for k in cz if max(hit(k)) > 0),
-                    'ответ есть': sum(1 for k in cf + cz if norm(k) in pm)}
-            print(f"   планировщик: новых подсказок отправлено {len(unk_all)}, ответ есть по {sum(1 for k in unk_all if k in pm)}; сверка на ключах базы: {ctrl}; {time.time() - t0:.0f} с", flush=True)
-        vol = lambda k: (pm.get(k) or [0, 0])[0]
+            hit = lambda k: max(pm.get(pq(k)) or [0])
+            ctrl = {'с частотой в базе': len(cf), 'из них планировщик дал частоту': sum(1 for k in cf if hit(k) > 0), 'без частоты в базе': len(cz),
+                    'из них планировщик дал частоту ': sum(1 for k in cz if hit(k) > 0)}
+            print(f"   планировщик: новых подсказок отправлено {len(unk_all)}; сверка на ключах базы: {ctrl}; {time.time() - t0:.0f} с", flush=True)
+        vol = lambda k: max(pm.get(pq(k)) or [0])
         for g in sorted(G):
             x = G[g]; uf = {k for k in x['unk'] if vol(k) > 0}
             print(f"   {g[0]:5} {g[1]:10} запросов {x['n']:4} (ответ {x['ok']:4}); подсказок на запрос {x['sug'] / max(1, x['n']):5.1f}; ключей с частотой из базы {len(x['k']):4}: в наборе {len(x['k'] & inset):4} "
@@ -195,7 +217,7 @@ def main(argv=None) -> int:
               f"(сверх набора {len(kc - kf - inset)}) + {len(uc - uf)} новых; firefox сверх chrome: {len(kf - kc)} + {len(uf - uc)}", flush=True)
         print(f"   B. дерево слов: ключей базы с частотой {len(kt)}, из них сверх набора {len(kt - inset)}, только из пар {len(kt & cx['kp'])}; новых с частотой {len(ut)}, из них нет и у пар (chrome, firefox) {len(ut - uc - uf)}", flush=True)
         export(f'lb2-{slug}', {'build': LIVE_BRIEF2_EN_BUILD, 'seed': seed, 'rows': [[r['exp'], r['form'], r['typed'], r['agent'], r['q'], r['cp'], r['st'], r['fl']] for r in ALL],
-                               'kp': sorted(cx['kp']), 'inset': sorted(inset), 'planner': {k: pm[k] for k in unk_all if k in pm}, 'ctrl': ctrl, 'full': [full_ff, full_ch]})
+                               'kp': sorted(cx['kp']), 'inset': sorted(inset), 'planner': {k: pm[pq(k)] for k in unk_all if pq(k) in pm}, 'ctrl': ctrl, 'full': [full_ff, full_ch]})
         if stop:
             print('   прогон остановлен парсером по сбоям — остальные сиды не шлются', flush=True)
             break
