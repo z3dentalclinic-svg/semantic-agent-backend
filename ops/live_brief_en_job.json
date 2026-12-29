@@ -1,0 +1,4 @@
+{
+ "note": "Живая проверка предложений брифа, которых нет в исследовательской карте (parser/live_brief_en.py). Andrew 29.12.2026, 05:50 и 06:03. Четыре сида: три богатых (на них приходится основная масса ключей пар) и один бедный.",
+ "seeds": ["iphone repair", "can you take ibuprofen", "solicitors london", "epson et 2850 driver download"]
+}
