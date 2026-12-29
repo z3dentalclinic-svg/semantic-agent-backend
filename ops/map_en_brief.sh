@@ -8,7 +8,8 @@ set -uo pipefail
 BASE=/opt/fgs/prefilter_en
 BRANCH=en-prefilter
 SVC_PY=/opt/fgs/venv/bin/python
-ONLY=""                                 # модели через запятую; пусто — все из ops/map_en_brief.json
+# ONLY=""                                 # модели через запятую; пусто — все из ops/map_en_brief.json
+ONLY="astra,hydro"                      # Andrew 29.12, 05:25: через API только gpt-6.3-astra и gemini-4-hydrogen, остальные — через вкладки его браузера
 
 [ -d "$BASE/src" ] || { echo "нет установки — сначала ops/l0_en_setup.sh"; exit 1; }
 [ -x "$SVC_PY" ] || { echo "нет $SVC_PY — останов"; exit 1; }
