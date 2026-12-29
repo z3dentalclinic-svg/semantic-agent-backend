@@ -2644,6 +2644,16 @@ register_relevant_worker(app, light_search_endpoint,
     filter_ctx={"apply": apply_filters_traced, "l2": _build_l2_config,   # v0.2: конвейер —
                 "l25": _build_l2_5_config, "l3": _build_l3_config})      # фильтры со своим сидом на источник
 
+# --- Счёт запросов прямого поиска: /api/light-search-count (Andrew 29.12.2026) ---
+# Отдельный эндпоинт РЯДОМ с /api/light-search (тот не меняется): те же три парсера с теми же параметрами,
+# без фильтров; отдаёт только числа — сколько HTTP-запросов ушло, сколько подсказок вернулось, сколько разных.
+# Сбой импорта не должен ронять сервис — только сообщение в лог.
+try:
+    from parser.light_count_endpoint import register_light_count_endpoint
+    register_light_count_endpoint(app, parser, get_suffix_parser, get_prefix_parser, get_infix_parser)
+except Exception as _light_count_err:  # noqa: BLE001
+    print(f"[light-search-count] не подключён: {_light_count_err!r}")
+
 
 @app.get("/api/deep-search")
 async def deep_search_endpoint(
