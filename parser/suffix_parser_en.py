@@ -1428,6 +1428,11 @@ class SuffixParserEN:
         v0.7:
           progress             словарь; парсер кладёт в него progress["snapshot"] — функцию,
                                возвращающую снимок идущего прогона
+        v0.14 (31.12.2026):
+          send_mode            "shared" — запросы идут через общую очередь parser/send_pool_en.py (по умолчанию),
+                               "stages" — прежняя отправка этапами; для всех прогонов сразу — EN_SEND_MODE=stages
+          send_prio            0 — прогон пользователя, 1 — исследование: идёт, только когда у пользователей пусто
+          В общей очереди stage_pause и ip_pause не действуют: темп и счётчик адресов держит отправитель.
 
         Architecture:
         - A/B/C/D queries: run concurrently with semaphore
