@@ -1,0 +1,5 @@
+{
+ "note": "Тестовый английский парсер на пяти новых сидах (Andrew 31.12.2026): Великобритания, Лондон, лимит 3 000 запросов на сид, сиды подряд без пауз.",
+ "seeds": ["delivery service", "workwear clothing", "volkswagen passat battery", "london to paris tickets", "dental implants"],
+ "country": "gb", "language": "en", "city": "London", "limit": 3000, "pause": 0
+}
