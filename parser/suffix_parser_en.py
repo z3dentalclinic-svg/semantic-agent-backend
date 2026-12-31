@@ -114,6 +114,15 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
  40. parse(ip_pause={метка адреса: (от, до)}): у перечисленных адресов своя пауза перед запросом,
      у остальных — общая (stage_pause). Причина: на паузе 0,35 Google блокирует целиком одни и те же
      23 адреса из 50 (ночной и дневной прогон, совпадение полное), остальные 25 темп выдерживают.
+ v0.13 (31.12.2026, решение Andrew «да» на перевод пар после сида на chrome с порогом 10):
+ 41. Биграммы X_BG ("seed xy") идут через chrome (BIGRAM_AGENT = "chrome"), курсор в конце строки,
+     этап chrome_bigrams. Вторая буква — там, где "seed x" вернул у chrome не меньше
+     BIGRAM_CHROME_MIN (10) подсказок; если chrome эту букву не отправлял — по ответу firefox,
+     тот же порог. Основание: живая проверка 29.12.2026 (6 сидов, одни и те же пары): у chrome
+     на 27–30% больше ключей с частотой, из 2 691 ключа firefox теряется 18.
+     Прежняя схема (п. 22) включается одной строкой: BIGRAM_AGENT = "firefox".
+     В урезанной карте (only_requests) пары шлются так, как записаны в карте: и firefox, и chrome.
+     Раскладка v0.5 (SEQUENTIAL_AGENTS = False) не менялась: там пары идут по-старому, через firefox.
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -181,7 +190,8 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.9"
 # PARSER_BUILD = "suffix_parser_en_0.10"
 # PARSER_BUILD = "suffix_parser_en_0.11"
-PARSER_BUILD = "suffix_parser_en_0.12"
+# PARSER_BUILD = "suffix_parser_en_0.12"
+PARSER_BUILD = "suffix_parser_en_0.13"
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -397,6 +407,13 @@ SUBTYPE_TRENDS = 143          # тренд дня — в ключи не кла�
 # Берётся максимум из этого числа и наблюдаемого в прогоне: на редком сиде, где ни один
 # ответ до лимита не дошёл, «полных» букв нет и биграммы не отправляются.
 FIREFOX_SUGGEST_LIMIT = 10
+
+# v0.13: агент пар букв после сида ("seed xy") в раскладке «агенты по очереди».
+#   "chrome"  — пара шлётся там, где буква "seed x" вернула у chrome не меньше BIGRAM_CHROME_MIN подсказок
+#               (chrome букву не отправлял — по ответу firefox, тот же порог); курсор в конце строки;
+#   "firefox" — прежняя схема (до v0.13): буква вернула у firefox полный лимит клиента, курсор не отправляется.
+BIGRAM_AGENT = "chrome"
+BIGRAM_CHROME_MIN = 10
 
 # Блоки «человеческая сессия» и «мобильный»: столько сбоев подряд (429, ошибка сети) — и проход останавливается
 EXPERIMENT_MAX_FAILS_IN_ROW = 5
@@ -2431,8 +2448,50 @@ class SuffixParserEN:
                             suffix_type="E_simple", priority=1, markers=["e_simple"], cp_override=-1))
                 return plan
 
+            # v0.13: пары букв после сида через chrome (Andrew 31.12.2026: «да»).
+            # Родитель пары "seed xy" — запрос "seed x" с курсором в конце строки либо без курсора.
+            # Пара шлётся, если родитель вернул у chrome не меньше BIGRAM_CHROME_MIN подсказок; если chrome
+            # эту букву не отправлял (или запрос не дошёл) — по ответу firefox на ту же букву, тот же порог.
+            # Курсор пары — в конце строки, как в живой проверке 29.12.2026 (parser/live_brief2_en.py).
+            def _bigram_plan_chrome() -> list:
+                first_chr: Dict[str, int] = {}
+                first_ff: Dict[str, int] = {}
+                for t in trace_entries:
+                    if t.status not in ("ok", "empty"):
+                        continue
+                    if t.agent == "chrome" and t.suffix_type in ("E", "E_simple_chr"):
+                        dst = first_chr
+                    elif t.agent == "firefox" and t.suffix_type in ("E", "E_simple"):
+                        dst = first_ff
+                    else:
+                        continue
+                    if t.cp_override not in (None, -1, len(t.query_sent)):
+                        continue                                   # курсор не в конце строки — не родитель пары
+                    k = t.query_sent.lower()
+                    dst[k] = max(dst.get(k, 0), t.results_count)
+                full, by_ff = [], []
+                for c in ALPHABET:
+                    k = f"{_seed_lower} {c}"
+                    if k in first_chr:
+                        if first_chr[k] >= BIGRAM_CHROME_MIN:
+                            full.append(c)
+                    elif first_ff.get(k, 0) >= BIGRAM_CHROME_MIN:
+                        full.append(c)
+                        by_ff.append(c)
+                sqs = [SuffixQuery(
+                           query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
+                           suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
+                           cp_override=len(_seed_lower) + 3, variant="bigram", agents=("chrome",))
+                       for x in full for y in ALPHABET]
+                _bigram_info.update(agent="chrome", limit=BIGRAM_CHROME_MIN, full_letters=sorted(full),
+                                    by_firefox=sorted(by_ff), requests=len(sqs))
+                return sqs
+
             # Биграммы — та же логика, что в run_bigrams (раскладка по ролям)
             def _bigram_plan() -> list:
+                # v0.13: пары через chrome — отдельная ветка выше; код ниже работает при BIGRAM_AGENT = "firefox"
+                if BIGRAM_AGENT == "chrome":
+                    return _bigram_plan_chrome()
                 ff_ok = [t for t in trace_entries
                          if t.agent == "firefox" and t.status == "ok"
                          and not t.suffix_type.startswith(("M_", "X_"))]
@@ -2620,16 +2679,28 @@ class SuffixParserEN:
             await run_stage("firefox", _ff_plan, "firefox")
             if include_experiments and include_base:
                 # await run_stage("firefox", _bigram_plan(), "firefox_bigrams")
+                _bg_plan_chr: list = []                  # v0.13: пары через chrome
                 if _only is None:
                     _bg_plan = _bigram_plan()
+                    if BIGRAM_AGENT == "chrome":         # v0.13: план собран для chrome — уходит этапом chrome_bigrams
+                        _bg_plan_chr, _bg_plan = _bg_plan, []
                 else:
                     _bg_plan = [sq for sq in (
                         SuffixQuery(query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
                                     suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
                                     cp_override=-1, variant="bigram", agents=("firefox",))
                         for x in ALPHABET for y in ALPHABET) if _in_map("firefox", sq)]
-                    _bigram_info.update(requests=len(_bg_plan), from_map=True)
+                    # v0.13: в урезанной карте пары могут быть записаны и на chrome (курсор в конце строки)
+                    _bg_plan_chr = [sq for sq in (
+                        SuffixQuery(query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
+                                    suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
+                                    cp_override=len(_seed_lower) + 3, variant="bigram", agents=("chrome",))
+                        for x in ALPHABET for y in ALPHABET) if _in_map("chrome", sq)]
+                    # _bigram_info.update(requests=len(_bg_plan), from_map=True)
+                    _bigram_info.update(requests=len(_bg_plan) + len(_bg_plan_chr), from_map=True,
+                                        requests_firefox=len(_bg_plan), requests_chrome=len(_bg_plan_chr))
                 await run_stage("firefox", _bg_plan, "firefox_bigrams")
+                await run_stage("chrome", _bg_plan_chr, "chrome_bigrams")      # v0.13
             for _ag in _extra_agents:
                 # await run_stage(_ag, _extra_plan, _ag)
                 await run_stage(_ag, _extra_plans[_ag], _ag)

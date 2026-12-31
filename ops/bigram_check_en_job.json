@@ -1,0 +1,4 @@
+{
+ "note": "Проверка правки suffix_parser_en 0.13 (parser/bigram_check_en.py): пары после сида через chrome, порог 10. Два сида: iphone repair (все буквы с полным ответом) и solicitors london (часть букв ниже порога, у j ответы chrome и firefox расходятся).",
+ "seeds": ["iphone repair", "solicitors london"]
+}
