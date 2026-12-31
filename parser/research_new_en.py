@@ -32,7 +32,10 @@ import urllib.parse
 import urllib.request
 
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.1'
-RESEARCH_NEW_EN_BUILD = 'research_new_en_0.2'   # перезапуск скрипта не плодит повторных прогонов: идущая или уже готовая очередь этого же сида подхватывается;
+# RESEARCH_NEW_EN_BUILD = 'research_new_en_0.2'
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.3'   # адрес, который очередь перевела на медленный темп после 403, остаётся на нём и в следующих очередях
+                                                # (у каждого парсера и сида очередь своя, сама она этого между очередями не помнит)
+# 0.2:                                          # перезапуск скрипта не плодит повторных прогонов: идущая или уже готовая очередь этого же сида подхватывается;
                                                 # фильтры стартуют при 3 000 МБ свободной памяти (было 5 000: столько после большого прогона не набирается)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -89,7 +92,8 @@ class State:
     def __init__(self, out: str, seeds):
         self.path, self.lock = os.path.join(out, 'state.json'), threading.Lock()
         self.d = {'build': RESEARCH_NEW_EN_BUILD, 'started': now(), 'updated': now(), 'finished': None, 'region': [COUNTRY, CITY],
-                  'seeds': list(seeds), 'now': None, 'runs': {s: {} for s in seeds}, 'seeds_done': [], 'chain': {}}
+                  'seeds': list(seeds), 'now': None, 'runs': {s: {} for s in seeds}, 'seeds_done': [], 'chain': {},
+                  'slow_ips': sorted(SLOW_IPS.split(','))}
         if os.path.isfile(self.path):                        # продолжение после остановки: готовые прогоны не повторяются
             try:
                 old = json.load(open(self.path, encoding='utf-8'))
@@ -97,6 +101,8 @@ class State:
                     self.d['runs'][s] = {p: r for p, r in (old.get('runs') or {}).get(s, {}).items() if r.get('ok')}
                 self.d['chain'] = {s: c for s, c in (old.get('chain') or {}).items() if c.get('status') == 'done' and s in seeds}
                 self.d['started'] = old.get('started') or self.d['started']
+                self.d['slow_ips'] = sorted(set(self.d['slow_ips']) | set(old.get('slow_ips') or []))        # 0.3
+                self.d['seeds_done'] = [s for s in (old.get('seeds_done') or []) if s in seeds]
             except Exception as e:                           # noqa: BLE001
                 log(f'прежнее состояние не прочитано ({type(e).__name__}) — начинаю заново')
         self.save()
@@ -153,7 +159,8 @@ def run_parser(st: State, seed: str, parser: str) -> dict:
     if bid:
         log(f'{seed} / {parser}: подхвачена очередь {bid}')
     else:
-        params = {'seeds': seed, 'country': COUNTRY, 'language': LANGUAGE, 'city': CITY, 'slow_ips': SLOW_IPS}
+        # params = {'seeds': seed, 'country': COUNTRY, 'language': LANGUAGE, 'city': CITY, 'slow_ips': SLOW_IPS}
+        params = {'seeds': seed, 'country': COUNTRY, 'language': LANGUAGE, 'city': CITY, 'slow_ips': ','.join(st.d['slow_ips'])}      # 0.3
         if parser == 'suffix':
             params.update(SUFFIX_PACE)
         d, code = call(f'/api/{parser}-map-en/batch', timeout=90, **params)
@@ -186,6 +193,10 @@ def run_parser(st: State, seed: str, parser: str) -> dict:
         if time.time() - t0 > RUN_MAX_SEC:
             call(f'/api/{parser}-map-en/batch/stop')
             return {'ok': False, 'why': f'дольше {RUN_MAX_SEC // 3600} ч — очередь остановлена после текущего прогона', 'batch_id': bid}
+    slow = sorted(set(st.d['slow_ips']) | set((view.get('ip_levels') or {}).keys()))                # 0.3
+    if slow != st.d['slow_ips']:
+        log(f"{seed} / {parser}: на медленный темп переведены {sorted(set(slow) - set(st.d['slow_ips']))}; всего медленных {len(slow)}")
+        st.d['slow_ips'] = slow
     it = (view.get('items') or [{}])[0]
     out = {'ok': it.get('status') in ('done', 'done_analysis_error') and bool(it.get('run_id')), 'batch_id': bid,
            'batch_status': view.get('status'), 'item_status': it.get('status'), 'run_id': it.get('run_id'),
