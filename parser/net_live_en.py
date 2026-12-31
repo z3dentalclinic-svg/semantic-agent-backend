@@ -39,7 +39,8 @@ from utils.proxy_pool import ProxyPool
 # NET_LIVE_EN_BUILD = 'net_live_en_0.1'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.2'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.3'
-NET_LIVE_EN_BUILD = 'net_live_en_0.4'   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+# NET_LIVE_EN_BUILD = 'net_live_en_0.4'
+NET_LIVE_EN_BUILD = 'net_live_en_0.5'   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -325,8 +326,13 @@ async def t_bursts(lab, t):
             if lab.stop.is_set():
                 break
             step = f'всплеск {i + 1}'
+            if t.get('fresh') and i:                                                      # v0.5: новый клиент (чистые cookie) на каждый всплеск, как у нового прогона
+                for c in cs.values():
+                    await c.aclose()
+                cs = {ip: lab.client(ip) for ip in ips}
             await asyncio.gather(*[lab.rate(ip, cs[ip], its[ip], t['rate'], t['dur'], cap, rec, step) for ip in ips])
-            print(f"   — {step} (отдых перед ним {rest} с): {t['rate']} запр./с × {t['dur']} с", flush=True)
+            ck = collections.Counter(len({k.name for k in c.cookies.jar}) for c in cs.values())
+            print(f"   — {step} (отдых перед ним {rest} с): {t['rate']} запр./с × {t['dur']} с; {'новый клиент' if t.get('fresh') or not i else 'тот же клиент'}; cookie у клиента: {dict(ck)}", flush=True)
             lab.table(rec, step, t['dur']); lab.flush(rec, t['name'])
     finally:
         for c in cs.values():
@@ -477,6 +483,46 @@ async def t_queue(lab, t):
     return rec
 
 
+async def t_session(lab, t):
+    """Что именно считает «предел соединения»: cookie клиента или TCP-соединение. Темп — нынешний (3 запр./с), до первого 403 или до конца.
+    cookie: cookie сохраняются, каждое соединение новое; соединение: соединение живёт, cookie стираются после каждого ответа; без cookie: и то и другое новое."""
+    rec = []; cs = {}; names = collections.Counter()
+    for ip, mode in t['plan'].items():
+        lim = httpx.Limits(max_keepalive_connections=0) if mode in ('cookie', 'без cookie') else httpx.Limits(max_connections=2, keepalive_expiry=600)
+        cs[ip] = httpx.AsyncClient(proxy=lab.px[ip], verify=lab.ctx, limits=lim)
+
+    async def one(ip, mode, off):
+        its = iter(queries(off)); lp = asyncio.get_running_loop(); t0 = lp.time(); sem = asyncio.Semaphore(3); run = set()
+
+        async def go(q, ag):
+            try:
+                r = await lab.fetch(cs[ip], q, ag); lab.note(ip, r, rec, mode, ag, q)
+                for k in cs[ip].cookies.jar:
+                    names[k.name] += 1
+                if mode != 'cookie':
+                    cs[ip].cookies.clear()
+            finally:
+                sem.release()
+        for k in range(t['n']):
+            if lab.stop.is_set():
+                break
+            w = t0 + k / t['rate'] - lp.time()
+            if w > 0:
+                await asyncio.sleep(w)
+            await sem.acquire(); q, ag = next(its); tk = asyncio.ensure_future(go(q, ag)); run.add(tk); tk.add_done_callback(run.discard)
+        if run:
+            await asyncio.gather(*list(run), return_exceptions=True)
+    await asyncio.gather(*[one(ip, m, 1500 * j) for j, (ip, m) in enumerate(t['plan'].items())])
+    print(f"   имена cookie, которые ставит Google: {sorted(names) or 'нет ни одной'}", flush=True)
+    for ip, mode in t['plan'].items():
+        q = sorted((r for r in rec if r['ip'] == ip), key=lambda r: r['t']); f = next((i + 1 for i, r in enumerate(q) if r['st'] in ('http_403', 'rate_limit')), None)
+        print(f"   {ip} «{mode}»: запросов {len(q)}; первый 403 — {'на № %d' % f if f else 'нет'}; ответы {dict(collections.Counter(r['st'] for r in q))}; медиана {med([r['d'] * 1000 for r in q if r['st'] in FAIL_OK_STATUSES]):.0f} мс", flush=True)
+    for c in cs.values():
+        await c.aclose()
+    lab.flush(rec, t['name'])
+    return rec
+
+
 async def t_sched(lab, t):
     """Расписание на адресе при одной и той же частоте: ровный интервал против 1, 2 и 3 потоков с паузой. Не быстрее нынешнего темпа."""
     ips = t['ips']; rec = []; f = t['rate']; k = 0
@@ -615,7 +661,7 @@ async def t_recover(lab, t):
         await asyncio.sleep(t.get('every', 300))
 
 
-RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget}
+RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget, 'session': t_session}
 SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http, 'sched': t_sched}
 FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek}
 POOL = {'queue': t_queue}
@@ -640,11 +686,16 @@ async def amain(a, job) -> int:
             if lab.led.total >= MAX_TOTAL:
                 print('   лимит запросов исчерпан — останов', flush=True); return 1
         if kind in RISKY:
+            if 'plan' in t:
+                t['plan'] = {ip: m for ip, m in t['plan'].items() if ip not in lab.led.resting()}; t['ips'] = list(t['plan'])
             t['ips'] = [ip for ip in t['ips'] if ip not in lab.led.resting()]
             if not t['ips'] or not set(t['ips']) <= set(GROUP) or len(set(t['ips'])) > 6:
                 print('   адреса вне тестовой группы или все отдыхают — тест пропущен', flush=True); continue
-            if len(lab.led.d['blocked']) >= MAX_BLOCKED:
-                print('   заблокировано уже 6 адресов — рискованные тесты закончены', flush=True); continue
+            # if len(lab.led.d['blocked']) >= MAX_BLOCKED:                                 # v0.1–v0.4: считались все отказы, а не адреса — строже, чем в ТЗ
+            if len(lab.led.blocked_ips()) > MAX_BLOCKED:                                  # v0.5: как в ТЗ — «заблокировано больше 6 адресов»: разные адреса; в группе их всего шесть
+                print('   заблокировано больше 6 адресов — рискованные тесты закончены', flush=True); continue
+            if any(time.time() - b['at'] > 600 and not b.get('free_at') for b in lab.led.d['blocked']):
+                print('   есть адрес, не отошедший за 10 минут (часовая блокировка) — рискованные тесты закончены', flush=True); continue
         if kind in SAFE:
             t['ips'] = [ip for ip in t['ips'] if ip not in lab.led.resting()]
             if t.get('rate', 0) > 3.0 or ('pause' in t and t['pause'] < 0.25):            # один запрос за раз с паузой от 0,25 с или ровный ход до 3 запр./с — не быстрее нынешнего темпа
