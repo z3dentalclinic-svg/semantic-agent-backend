@@ -37,7 +37,8 @@ from parser.suffix_parser_en import FAIL_OK_STATUSES, SuffixParserEN, _resolve_g
 from utils.proxy_pool import ProxyPool
 
 # NET_LIVE_EN_BUILD = 'net_live_en_0.1'
-NET_LIVE_EN_BUILD = 'net_live_en_0.2'   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+# NET_LIVE_EN_BUILD = 'net_live_en_0.2'
+NET_LIVE_EN_BUILD = 'net_live_en_0.3'   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -529,6 +530,32 @@ async def t_http(lab, t):
     return rec
 
 
+async def t_peek(lab, t):
+    """Без запросов: что было перед первым 403 в сохранённом тесте — счёт адреса за короткие окна и сами отказы."""
+    import glob
+    fs = sorted(f for f in glob.glob(os.path.join(lab.led.dir, t['file'] + '-*.jsonl.gz')))
+    rows = []
+    for f in fs:
+        with gzip.open(f, 'rt', encoding='utf-8') as h:
+            rows += [json.loads(x) for x in h]
+    rows.sort(key=lambda r: r['t'])
+    print(f"   файлов {len(fs)}, записей {len(rows)}", flush=True)
+    if not rows:
+        return
+    t0 = rows[0]['t']
+    for ip in dict.fromkeys(r['ip'] for r in rows):
+        q = [r for r in rows if r['ip'] == ip]; T = [r['t'] for r in q]
+        k = next((i for i, r in enumerate(q) if r['st'] in ('http_403', 'rate_limit')), None)
+        if k is None:
+            best = {w: max(sum(1 for x in T if y - w < x <= y) for y in T) for w in (1, 5, 10, 20, 30, 60)}
+            print(f"   {ip}: 403 нет, запросов {len(q)}; наибольшее за 1/5/10/20/30/60 с: {'/'.join(str(best[w]) for w in best)}", flush=True); continue
+        c = {w: sum(1 for x in T[:k + 1] if T[k] - w < x) for w in (1, 5, 10, 20, 30, 60, 120, 300)}
+        prev = max((x for x in T[:k] if x < T[k] - 1), default=None)
+        same = [r for r in q if abs(r['t'] - T[k]) < 1.5]
+        print(f"   {ip}: первый 403 на {T[k] - t0:.1f}-й с, запрос № {k + 1}; до него пауза {T[k] - prev if prev else 0:.1f} с; за 1/5/10/20/30/60/120/300 с: {'/'.join(str(c[w]) for w in c)}; "
+              f"одновременно с ним {len(same)}: {', '.join(r['ag'] + ' ' + r['st'] + ' ' + format(r['d'] * 1000, '.0f') + ' мс' for r in same)}", flush=True)
+
+
 async def t_recover(lab, t):
     """Восстановление: раз в 5 минут по одному запросу с заблокированных адресов, пока не ответят."""
     t0 = time.time()
@@ -557,7 +584,7 @@ async def t_recover(lab, t):
 
 RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget}
 SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http}
-FREE = {'env': t_env, 'recover': t_recover}
+FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek}
 POOL = {'queue': t_queue}
 
 

@@ -28,7 +28,8 @@ import numpy as np
 from parser.raw_count_en import ROOT, RUNS_ENV, run_dirs
 
 # NET_LIMITS_EN_BUILD = 'net_limits_en_0.1'
-NET_LIMITS_EN_BUILD = 'net_limits_en_0.2'   # v0.2: разделы H–K (уточнение окна, первые секунды быстрых прогонов, восстановление от момента блокировки, 400 по меткам)
+# NET_LIMITS_EN_BUILD = 'net_limits_en_0.2'
+NET_LIMITS_EN_BUILD = 'net_limits_en_0.3'   # v0.2: разделы H–K (уточнение окна, первые секунды быстрых прогонов, восстановление от момента блокировки, 400 по меткам)
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])   # = MISSED_SLOW_IPS
 WINS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 750, 900, 1050, 1200, 1500, 1800, 2700, 3600)
 OK, F403, F429, F400, ERR, OTHER = 0, 1, 2, 3, 4, 5
@@ -452,6 +453,53 @@ def part_j(A, runs, bl):
         print(f"  восстановление: не раньше {np.median(lo_all):.0f} мин и не позже {np.median(hi_all):.0f} мин (медианы), случаев {len(lo_all)}", flush=True)
 
 
+def part_l(A, runs, bl):
+    print('L. ДРУГИЕ СЧЁТЧИКИ: час, сутки, подсеть (предложения консилиума)', flush=True)
+    day = {}
+    for ip in range(50):
+        m = A['I'] == ip
+        T, C = A['T'][m], A['C'][m]
+        bad = T[C == F403]
+        for w in (3600, 6 * 3600, 24 * 3600):
+            idx = np.arange(len(T)); c = idx - np.searchsorted(T, T - w) + 1
+            nb = np.searchsorted(bad, T, side='right') - np.searchsorted(bad, T - w)       # 403 внутри окна
+            k = np.searchsorted(bad, T); nx = np.where(k < len(bad), bad[np.minimum(k, max(0, len(bad) - 1))] if len(bad) else np.inf, np.inf)
+            good = (nb == 0) & (nx - T > 300)
+            day.setdefault(w, []).append(int(c[good].max()) if good.any() else 0)
+    for w, v in day.items():
+        print(f"  за {w // 3600} ч без единого 403 адрес проходил: медиана по адресам {np.median(v):.0f}, наибольшее {max(v)}, наименьшее {min(v)}", flush=True)
+    print('  одна подсеть /24 (метки): сколько запросов за 15 минут прошла вся группа без 403 у её адресов', flush=True)
+    for grp in ((14, 26, 38), (5, 6), (8, 33), (10, 23)):
+        m = np.isin(A['I'], [g - 1 for g in grp]); o = np.argsort(A['T'][m], kind='stable'); T, C = A['T'][m][o], A['C'][m][o]
+        bad = T[C == F403]; idx = np.arange(len(T)); c = idx - np.searchsorted(T, T - 900) + 1
+        k = np.searchsorted(bad, T); k0 = np.searchsorted(bad, T - 900)
+        nx = np.where(k < len(bad), bad[np.minimum(k, max(0, len(bad) - 1))] if len(bad) else np.inf, np.inf)
+        good = (k == k0) & (nx - T > 120)
+        own = [(b['ip'] + 1, b['c900'], runs[b['run']]['name'][:8]) for b in bl if b['ip'] + 1 in grp]
+        print(f"    {', '.join('ip%02d' % g for g in grp)}: {int(c[good].max()) if good.any() else 0}; собственный счёт адресов к их блокировкам: {', '.join(f'ip{a:02d} {n}' for a, n, _ in own) or 'блокировок не было'}", flush=True)
+    by = collections.defaultdict(list)
+    for b in bl:
+        by[b['run']].append(b['t'])
+    for ri, ts in by.items():
+        if len(ts) > 4:
+            ts = sorted(ts); print(f"    {runs[ri]['name']}: {len(ts)} адресов блокировались не разом, а в течение {ts[-1] - ts[0]:.0f} с", flush=True)
+    # доля блокировок и чистых адресо-прогонов ниже ступеней: выбор потолка
+    print('  потолок за 15 минут → блокировок ниже него: ' + ', '.join(f"{x} — {sum(b['c900'] <= x for b in bl)}" for x in (2000, 2200, 2400, 2600, 2800, 3000, 3100)) + f" (всего {len(bl)})", flush=True)
+    e = A['E'][A['C'] == ERR]
+    print(f"  сбоев сети на миллион запросов: {len(e) / len(A['T']) * 1e6:.0f}; ждали в сумме {e.sum():.0f} с", flush=True)
+    ce = np.bincount(A['I'][A['C'] == ERR], minlength=50); o = np.argsort(-ce)[:8]
+    print('  сбои сети по адресам: ' + ', '.join(f"ip{i + 1:02d} {ce[i]}" for i in o) + f" (всего {ce.sum()})", flush=True)
+    # подряд ли идут сбои одного адреса
+    runs5 = 0
+    for ip in range(50):
+        c = (A['C'][A['I'] == ip] == ERR).astype(int); k = 0
+        for v in c[np.maximum(0, np.where(c)[0])] if False else c.tolist():
+            k = k + 1 if v else 0
+            if k == 5:
+                runs5 += 1
+    print(f"  случаев «пять сбоев сети подряд на адресе»: {runs5}", flush=True)
+
+
 def part_k():
     print('K. ОШИБКА 400 У SAFARI И GWS-WIZ: есть ли в метке запроса ds', flush=True)
     for ag in ('safari', 'gws-wiz'):
@@ -473,7 +521,7 @@ def main(argv=None) -> int:
             bl = part_h(A, runs)
         except Exception as e:                                                            # noqa: BLE001
             print(f"  раздел H: ошибка {type(e).__name__}: {str(e)[:160]}", flush=True)
-        for fn, args in ((part_i, (A, runs)), (part_j, (A, runs, bl)), (part_k, ())):
+        for fn, args in (((part_l, (A, runs, bl)),) if 'l' in pa.parts else ((part_i, (A, runs)), (part_j, (A, runs, bl)), (part_k, ()))):   # v0.3: --parts hl — только раздел L
             try:
                 fn(*args)
             except Exception as e:                                                        # noqa: BLE001

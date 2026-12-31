@@ -1,14 +1,12 @@
 {
- "note": "Живые тесты пропускной способности, ТЗ Andrew 31.12.2026. Рискованные — только на шести адресах тестовой группы (ip22 отдыхает после таймаутов).",
+ "note": "Живые тесты пропускной способности, ТЗ Andrew 31.12.2026. Третий запуск: разбор 403, проба отдыхающих адресов, безопасные тесты на нынешнем темпе вне тестовой группы.",
  "tests": [
-  {"name": "ladder2", "kind": "ladder", "note": "всплеск 20 секунд ступенями: 7, 10, 15, 20, 30 запр./с на адрес", "ips": ["ip02", "ip40", "ip12", "ip14", "ip19"], "rates": [7, 10, 15, 20, 30], "dur": 20, "rest": 40, "offset": 3000},
-  {"name": "burst1m", "kind": "bursts", "note": "всплеск после минуты отдыха", "ips": ["ip02", "ip40", "ip12", "ip14", "ip19"], "rate": 20, "dur": 20, "rests": [], "rest_since": 60, "probe": false, "offset": 9000},
-  {"name": "conn1", "kind": "conn", "note": "HTTP/1.1 против HTTP/2 на нынешнем темпе", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "modes": ["h1", "h2"], "rounds": 3, "n": 25, "pause": 0.3, "probe": false},
-  {"name": "variants1", "kind": "variants", "note": "страна запроса и узел подсказок на нынешнем темпе", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "n": 25, "pause": 0.3, "probe": false, "offset": 5000,
+  {"name": "peek1", "kind": "peek", "note": "что было перед 403 в тесте ladder2 — без запросов", "file": "ladder2"},
+  {"name": "recover1", "kind": "recover", "note": "проба адресов, получивших 403", "max_sec": 1, "every": 1},
+  {"name": "conn1", "kind": "conn", "note": "HTTP/1.1 против HTTP/2 на нынешнем темпе", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "modes": ["h1", "h2"], "rounds": 3, "n": 25, "pause": 0.3, "go_on": 1},
+  {"name": "variants1", "kind": "variants", "note": "страна запроса и узел подсказок на нынешнем темпе", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "n": 25, "pause": 0.3, "probe": false, "offset": 5000, "go_on": 1,
    "variants": [{"name": "google.com, ie"}, {"name": "google.com, gb", "gl": "gb"}, {"name": "google.com, us", "gl": "us"}, {"name": "suggestqueries, ie", "host": "suggestqueries.google.com"}, {"name": "clients1, ie", "host": "clients1.google.com"}, {"name": "google.ie, ie", "host": "www.google.ie"}]},
-  {"name": "burst5m", "kind": "bursts", "note": "всплеск после пяти минут отдыха", "ips": ["ip02", "ip40", "ip12", "ip14", "ip19"], "rate": 20, "dur": 20, "rests": [], "rest_since": 300, "probe": false, "offset": 11000},
-  {"name": "queue1", "kind": "queue", "note": "весь пул без тестовой группы, нынешний темп: 9 этапов по очереди против одной общей очереди, по 3000 запросов", "modes": ["этапы", "общая"], "stages": 9, "total": 3000, "rounds": 2, "rest": 25, "exclude": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "probe": false, "offset": 7000},
-  {"name": "http1", "kind": "http", "note": "цена запроса для процессора: httpx против aiohttp", "ips": ["ip01", "ip03", "ip04", "ip08", "ip09", "ip13", "ip10", "ip16", "ip18", "ip23", "ip30", "ip31"], "modes": ["httpx", "aiohttp"], "rate": 2.5, "dur": 20, "rounds": 2, "probe": false},
-  {"name": "burst15m", "kind": "bursts", "note": "всплеск после пятнадцати минут отдыха", "ips": ["ip02", "ip40", "ip12", "ip14", "ip19"], "rate": 20, "dur": 20, "rests": [], "rest_since": 900, "offset": 13000, "probe": false}
+  {"name": "queue1", "kind": "queue", "note": "весь пул без тестовой группы, нынешний темп: 9 этапов по очереди против одной общей очереди, по 3000 запросов", "modes": ["этапы", "общая"], "stages": 9, "total": 3000, "rounds": 2, "rest": 25, "exclude": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "probe": false, "offset": 7000, "go_on": 1},
+  {"name": "http1", "kind": "http", "note": "цена запроса для процессора: httpx против aiohttp", "ips": ["ip01", "ip03", "ip04", "ip08", "ip09", "ip13", "ip10", "ip16", "ip18", "ip23", "ip30", "ip31"], "modes": ["httpx", "aiohttp"], "rate": 2.5, "dur": 20, "rounds": 2, "go_on": 1}
  ]
 }

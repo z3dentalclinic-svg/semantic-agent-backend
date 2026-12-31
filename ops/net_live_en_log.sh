@@ -4,6 +4,7 @@ set -uo pipefail
 D=/opt/fgs/prefilter_en/out/net-live
 echo "сейчас $(date -u +%T) UTC; фоновая проба: $(systemctl is-active fgs-net-bg 2>/dev/null || true)"
 [ -f "$D/bg.log" ] && grep -vE 'Warning|warn' "$D/bg.log" | tail -60
+[ -f "$D/limits.log" ] && { echo "== разбор журналов ($(systemctl is-active fgs-net-limits 2>/dev/null || true))"; sed -n '/^L\./,$p' "$D/limits.log"; }
 [ -f "$D/ledger.json" ] && /opt/fgs/venv/bin/python - "$D/ledger.json" <<'PY'
 import json, os, sys, time
 d = json.load(open(sys.argv[1], encoding='utf-8'))
