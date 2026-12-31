@@ -17,6 +17,10 @@ fp = lambda p: hashlib.sha256(f"{urlsplit(p).hostname}:{urlsplit(p).port}".encod
 print(f"разных адресов: {len({fp(p) for p in pool})}")
 for n in (40, 42, 43):
     print(f"ip{n:02d}: {fp(pool[n - 1])}" if len(pool) >= n else f"ip{n:02d}: нет такого места")
+# все метки: нужны, чтобы после замены адресов проверить, что метки остальных адресов не сдвинулись (по меткам задан медленный темп 23 адресов).
+# «env» — адрес стоит на своём месте из PROXY_POOL, «new» — место занято адресом из свежего списка провайдера.
+envfp = {fp(p.strip()) for p in env}
+print("ВСЕ " + " ".join(f"{i + 1:02d}:{fp(p)}:{'env' if fp(p) in envfp else 'new'}" for i, p in enumerate(pool)))
 PY
 chmod 644 /tmp/ip_marks.py
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p EnvironmentFile=/opt/fgs/.env /opt/fgs/venv/bin/python /tmp/ip_marks.py
