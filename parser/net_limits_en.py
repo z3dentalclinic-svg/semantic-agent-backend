@@ -27,10 +27,12 @@ import numpy as np
 
 from parser.raw_count_en import ROOT, RUNS_ENV, run_dirs
 
-NET_LIMITS_EN_BUILD = 'net_limits_en_0.1'
+# NET_LIMITS_EN_BUILD = 'net_limits_en_0.1'
+NET_LIMITS_EN_BUILD = 'net_limits_en_0.2'   # v0.2: разделы H–K (уточнение окна, первые секунды быстрых прогонов, восстановление от момента блокировки, 400 по меткам)
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])   # = MISSED_SLOW_IPS
 WINS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 750, 900, 1050, 1200, 1500, 1800, 2700, 3600)
 OK, F403, F429, F400, ERR, OTHER = 0, 1, 2, 3, 4, 5
+LAB, LABX = collections.Counter(), collections.Counter()
 pct = lambda a, p: float(np.percentile(a, p)) if len(a) else 0.0
 
 
@@ -82,6 +84,11 @@ def load():
                     T.append(base + float(x['t_start'])); E.append(float(x['t_end']) - float(x['t_start'])); I.append(int(cid[2:]) - 1); C.append(c); R.append(ri)
                     G.append(stages.setdefault((ri, stage_of(ag, ty)), len(stages)))
                     form = (p, ag, ty, str(x.get('variant') or '')[:28])
+                    if ag in ('safari', 'gws-wiz'):
+                        lb = str(x.get('suffix_label') or '')
+                        LAB[(ag, 'ds_it' if 'ds_it' in lb else 'ds_sh' if 'ds_sh' in lb else 'ds' if re.search(r'(^|[|_:])ds([|_:]|$)', lb) else 'без ds', c == F400)] += 1
+                        if c == F400 and len(LABX) < 4000:
+                            LABX[re.sub(r'[^A-Za-z_|:]', '', re.sub(r'(?<![A-Za-z])[a-z](?![A-Za-z])', '', lb))[:40]] += 1
                     ftot[form] += 1
                     if c == F400:
                         f400[form] += 1
@@ -324,11 +331,155 @@ def part_g(A, runs, stages):
             print(f"  {nm}, с: 10% {pct(v, 10):.2f}, медиана {np.median(v):.2f}, 90% {pct(v, 90):.2f}, максимум {v.max():.2f} (этапов {len(v)})", flush=True)
 
 
+def blocks_of(A, runs):
+    """Блокировки адреса (не соединения): первый 403 после получаса без отказов, дальше отказы идут подряд, счёт за 15 минут не меньше 1500."""
+    out = []
+    for ip in range(50):
+        m = A['I'] == ip
+        T, C, R = A['T'][m], A['C'][m], A['R'][m]
+        bad = np.where(C == F403)[0]
+        for j, b in enumerate(bad):
+            if j and T[b] - T[bad[j - 1]] <= 1800:
+                continue
+            after = C[b:b + 6]
+            if len(after) < 5 or np.mean(after == F403) < 0.6:
+                continue
+            c900 = b - int(np.searchsorted(T, T[b] - 900)) + 1
+            if c900 >= 1500:
+                out.append({'ip': ip, 't': float(T[b]), 'k': int(b), 'run': int(R[b]), 'c900': c900})
+    return out
+
+
+def part_h(A, runs):
+    print('H. ОКНО СЧЁТА, УТОЧНЕНИЕ (только блокировки адреса, без предела соединения)', flush=True)
+    bl = blocks_of(A, runs)
+    print(f"  блокировок адреса {len(bl)}; запросов за 15 минут к блокировке: минимум {min(b['c900'] for b in bl)}, 5% {pct([b['c900'] for b in bl], 5):.0f}, медиана {np.median([b['c900'] for b in bl]):.0f}, максимум {max(b['c900'] for b in bl)}", flush=True)
+    res = []
+    per = {}
+    for ip in range(50):
+        m = A['I'] == ip
+        T, C = A['T'][m], A['C'][m]
+        bad = np.where(C == F403)[0]
+        idx = np.arange(len(T)); nxt = np.full(len(T), np.inf); prv = np.full(len(T), -np.inf)
+        if len(bad):
+            k = np.searchsorted(bad, idx); has = k < len(bad); nxt[has] = T[bad[k[has]]]
+            k2 = np.searchsorted(bad, idx, side='right') - 1; h2 = k2 >= 0; prv[h2] = T[bad[k2[h2]]]
+        per[ip] = (T, idx, (nxt - T > 60) & (T - prv > 5400))
+    for w in list(range(300, 800, 100)) + list(range(800, 1101, 20)) + [1200, 1500, 1800]:
+        cl = {}
+        for ip, (T, idx, good) in per.items():
+            c = idx - np.searchsorted(T, T - w) + 1
+            cl[ip] = int(c[good].max()) if good.any() else 0
+        bc = [(b['ip'], b['k'] - int(np.searchsorted(per[b['ip']][0], b['t'] - w)) + 1) for b in bl]
+        v = np.array([c for _, c in bc]); mx = max(cl.values())
+        own = np.mean([c <= cl[i] for i, c in bc])                                        # блокировка при счёте не выше чистого максимума ЭТОГО ЖЕ адреса
+        res.append((w, np.median(list(cl.values())), mx, v.min(), pct(v, 5), np.median(v), np.mean(v <= mx), own))
+    print('  окно, с | чистый максимум адреса: медиана / наибольший | к блокировке: минимум / 5% / медиана | блокировок ниже наибольшего чистого | ниже чистого максимума того же адреса', flush=True)
+    for r in res:
+        print(f"  {r[0]:5} | {r[1]:6.0f} {r[2]:6} | {r[3]:6} {r[4]:6.0f} {r[5]:6.0f} | {r[6]:4.0%} | {r[7]:4.0%}", flush=True)
+    by = collections.defaultdict(list)
+    for b in bl:
+        by[b['run']].append(b)
+    for ri, q in sorted(by.items(), key=lambda kv: runs[kv[0]]['base']):
+        c = [b['c900'] for b in q]; dt = [b['t'] - runs[ri]['base'] for b in q]
+        print(f"    {runs[ri]['p']} {runs[ri]['name']} пауза {runs[ri]['pause']}: блокировок {len(q)}; за 15 минут {min(c)}–{np.median(c):.0f}–{max(c)}; на {min(dt):.0f}–{np.median(dt):.0f}–{max(dt):.0f}-й секунде", flush=True)
+    # чистые верхи: сколько адресо-прогонов прошло 15-минутный счёт выше ступеней
+    tops = []
+    for ip, (T, idx, good) in per.items():
+        c = idx - np.searchsorted(T, T - 900) + 1; R = A['R'][A['I'] == ip]
+        for ri in np.unique(R):
+            g = good & (R == ri)
+            if g.any():
+                tops.append(int(c[g].max()))
+    tops = np.array(tops)
+    print('  адресо-прогонов без блокировки со счётом за 15 минут не ниже: ' + ', '.join(f"{x} — {int(np.sum(tops >= x))}" for x in (2500, 3000, 3200, 3400, 3500, 3600, 3700, 3800, 3900)) + f" (всего {len(tops)})", flush=True)
+    print('  блокировок со счётом за 15 минут не выше: ' + ', '.join(f"{x} — {sum(b['c900'] <= x for b in bl)}" for x in (2500, 3000, 3200, 3400, 3500, 3600, 3700, 3800, 3900)) + f" (всего {len(bl)})", flush=True)
+    return bl
+
+
+def part_i(A, runs):
+    print('I. ПЕРВЫЕ СЕКУНДЫ БЫСТРЫХ ПРОГОНОВ (весь пул)', flush=True)
+    print('  прогон, пауза | запросов за первые 10 / 20 / 30 / 60 с | 403 за первые 20 / 60 / 300 с | отдых адресов до прогона, мин (медиана)', flush=True)
+    o = np.argsort(A['T'], kind='stable'); T, C, R = A['T'][o], A['C'][o], A['R'][o]
+    for ri, r in sorted(enumerate(runs), key=lambda kv: kv[1]['base']):
+        ps = r['pause']; fast = (not ps) or float(ps[0]) < 0.34
+        if not fast or r['n'] < 3000:
+            continue
+        s = np.where(R == ri)[0]; t, c = T[s], C[s]; t0 = t[0]
+        prev = T[:s[0]]; rest = (t0 - prev[-1]) / 60 if len(prev) else np.inf
+        n = lambda w: int(np.sum(t < t0 + w)); f = lambda w: int(np.sum((t < t0 + w) & (c == F403)))
+        print(f"    {r['p']} {r['name']} {ps if ps else '0,15 (до v0.9)'} | {n(10)} / {n(20)} / {n(30)} / {n(60)} | {f(20)} / {f(60)} / {f(300)} | {rest:.0f}", flush=True)
+    # все прогоны: быстрейшие 20 секунд прогона
+    best = []
+    for ri, r in enumerate(runs):
+        s = np.where(R == ri)[0]
+        if len(s) < 3000:
+            continue
+        t = T[s]; k = np.arange(len(t)) - np.searchsorted(t, t - 20) + 1; j = int(k.argmax()); best.append((int(k[j]), r['name'], r['pause'], int(np.sum(C[s][max(0, j - k[j]):j + 1] == F403))))
+    best.sort(reverse=True)
+    print('  самые быстрые 20 секунд по прогонам: ' + '; '.join(f"{n} запросов (403 в них {f}; {nm[:8]}, пауза {p})" for n, nm, p, f in best[:8]), flush=True)
+
+
+def part_j(A, runs, bl):
+    print('J. ВОССТАНОВЛЕНИЕ ОТ МОМЕНТА БЛОКИРОВКИ (пробы пула из очередей раз в 5 минут)', flush=True)
+    lo_all, hi_all = [], []
+    for p, (env, nm) in RUNS_ENV.items():
+        for d in dict.fromkeys(x for x in (os.getenv(env), os.path.join('/var/data', nm)) if x and os.path.isdir(x)):
+            for path in sorted(glob.glob(os.path.join(d, '_batch-*.json'))):
+                try:
+                    b = json.load(open(path, encoding='utf-8')); its = b.get('items') or []
+                except Exception:                                                         # noqa: BLE001
+                    continue
+                for it in (list(its.values()) if isinstance(its, dict) else its):
+                    pr = (it or {}).get('pool_probes') or []
+                    try:
+                        ts = [calendar.timegm(time.strptime(x['at'][:19], '%Y-%m-%dT%H:%M:%S')) for x in pr]
+                    except Exception:                                                     # noqa: BLE001
+                        continue
+                    bb = [i for i, x in enumerate(pr) if (x.get('blocked') or 0)]
+                    if not bb or bb[-1] + 1 >= len(pr) or (pr[bb[-1] + 1].get('blocked') or 0):
+                        continue
+                    lastb, free = ts[bb[-1]], ts[bb[-1] + 1]
+                    q = [x['t'] for x in bl if 0 < lastb - x['t'] < 3 * 3600]
+                    if not q:
+                        continue
+                    q.sort(); near = [x for x in q if q[-1] - x < 1500]
+                    lo, hi = (lastb - max(near)) / 60, (free - min(near)) / 60
+                    lo2 = (lastb - np.median(near)) / 60; hi2 = (free - np.median(near)) / 60
+                    lo_all.append(lo2); hi_all.append(hi2)
+                    print(f"    {p} {os.path.basename(path)[7:22]}: блокировок перед пробами {len(near)}; ещё заблокирован через {lo2:.0f} мин после блокировки, свободен через {hi2:.0f} мин (крайние {lo:.0f}–{hi:.0f})", flush=True)
+    if lo_all:
+        print(f"  восстановление: не раньше {np.median(lo_all):.0f} мин и не позже {np.median(hi_all):.0f} мин (медианы), случаев {len(lo_all)}", flush=True)
+
+
+def part_k():
+    print('K. ОШИБКА 400 У SAFARI И GWS-WIZ: есть ли в метке запроса ds', flush=True)
+    for ag in ('safari', 'gws-wiz'):
+        for tag in ('ds_it', 'ds_sh', 'ds', 'без ds'):
+            a, b = LAB[(ag, tag, True)], LAB[(ag, tag, False)]
+            if a + b:
+                print(f"  {ag} {tag}: 400 — {a}, остальные — {b}", flush=True)
+    print('  частые метки с 400: ' + ', '.join(f"{k} {v}" for k, v in LABX.most_common(12)), flush=True)
+
+
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.parse_args(argv)
+    ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--parts', default='hijk'); pa = ap.parse_args(argv)
     t0 = time.time()
     A, runs, stages, f400, ftot, errs = load()
     print(f"{NET_LIMITS_EN_BUILD}; прогонов с журналом {len(runs)}, запросов {len(A['T'])}; чтение {time.time() - t0:.0f} с", flush=True)
+    if 'h' in pa.parts:                                                                   # v0.2: уточнения; разделы A–G — по --parts all
+        bl = []
+        try:
+            bl = part_h(A, runs)
+        except Exception as e:                                                            # noqa: BLE001
+            print(f"  раздел H: ошибка {type(e).__name__}: {str(e)[:160]}", flush=True)
+        for fn, args in ((part_i, (A, runs)), (part_j, (A, runs, bl)), (part_k, ())):
+            try:
+                fn(*args)
+            except Exception as e:                                                        # noqa: BLE001
+                print(f"  раздел {fn.__name__}: ошибка {type(e).__name__}: {str(e)[:160]}", flush=True)
+        print(f"ИТОГ: {time.time() - t0:.0f} с", flush=True)
+        return 0
     for fn, args in ((part_a, (A, runs)), (part_b, (A, runs, stages)), (part_c, (A, runs)), (part_d, (A, runs)), (part_e, (f400, ftot)), (part_f, (A, errs)), (part_g, (A, runs, stages))):
         try:
             fn(*args)
