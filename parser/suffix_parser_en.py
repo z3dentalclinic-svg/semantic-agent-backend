@@ -114,6 +114,15 @@ v0.5 — дополнительные агенты на ПОЛНОЙ карте 
  40. parse(ip_pause={метка адреса: (от, до)}): у перечисленных адресов своя пауза перед запросом,
      у остальных — общая (stage_pause). Причина: на паузе 0,35 Google блокирует целиком одни и те же
      23 адреса из 50 (ночной и дневной прогон, совпадение полное), остальные 25 темп выдерживают.
+ v0.13 (31.12.2026, решение Andrew «да» на перевод пар после сида на chrome с порогом 10):
+ 41. Биграммы X_BG ("seed xy") идут через chrome (BIGRAM_AGENT = "chrome"), курсор в конце строки,
+     этап chrome_bigrams. Вторая буква — там, где "seed x" вернул у chrome не меньше
+     BIGRAM_CHROME_MIN (10) подсказок; если chrome эту букву не отправлял — по ответу firefox,
+     тот же порог. Основание: живая проверка 29.12.2026 (6 сидов, одни и те же пары): у chrome
+     на 27–30% больше ключей с частотой, из 2 691 ключа firefox теряется 18.
+     Прежняя схема (п. 22) включается одной строкой: BIGRAM_AGENT = "firefox".
+     В урезанной карте (only_requests) пары шлются так, как записаны в карте: и firefox, и chrome.
+     Раскладка v0.5 (SEQUENTIAL_AGENTS = False) не менялась: там пары идут по-старому, через firefox.
 
 v0.6 — агенты по очереди на всех IP пула (решение Andrew 05.12.2026):
  32. SEQUENTIAL_AGENTS = True: сначала блоки «человеческая сессия» и «мобильный» на двух адресах,
@@ -181,7 +190,9 @@ except ImportError:
 # PARSER_BUILD = "suffix_parser_en_0.9"
 # PARSER_BUILD = "suffix_parser_en_0.10"
 # PARSER_BUILD = "suffix_parser_en_0.11"
-PARSER_BUILD = "suffix_parser_en_0.12"
+# PARSER_BUILD = "suffix_parser_en_0.12"
+# PARSER_BUILD = "suffix_parser_en_0.13"
+PARSER_BUILD = "suffix_parser_en_0.14"   # общая очередь запросов вместо этапов (parser/send_pool_en.py), прежняя отправка — EN_SEND_MODE=stages
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -190,6 +201,17 @@ except ImportError:
         from proxy_pool import ProxyPool
     except ImportError:
         ProxyPool = None
+
+# v0.14: общая очередь запросов на все парсеры, агентов и пользователей (parser/send_pool_en.py; решение Andrew 31.12.2026)
+try:
+    from parser.send_pool_en import SEND_POOL_EN_BUILD, get_sender
+except ImportError:
+    try:
+        from send_pool_en import SEND_POOL_EN_BUILD, get_sender
+    except ImportError:
+        SEND_POOL_EN_BUILD, get_sender = None, None
+# "shared" — общая очередь; "stages" — прежняя отправка этапами. Откат без правки кода: переменная EN_SEND_MODE=stages
+SEND_MODE = os.getenv("EN_SEND_MODE", "shared")
 
 try:
     from utils.geo_uule import get_uule
@@ -397,6 +419,13 @@ SUBTYPE_TRENDS = 143          # тренд дня — в ключи не кла�
 # Берётся максимум из этого числа и наблюдаемого в прогоне: на редком сиде, где ни один
 # ответ до лимита не дошёл, «полных» букв нет и биграммы не отправляются.
 FIREFOX_SUGGEST_LIMIT = 10
+
+# v0.13: агент пар букв после сида ("seed xy") в раскладке «агенты по очереди».
+#   "chrome"  — пара шлётся там, где буква "seed x" вернула у chrome не меньше BIGRAM_CHROME_MIN подсказок
+#               (chrome букву не отправлял — по ответу firefox, тот же порог); курсор в конце строки;
+#   "firefox" — прежняя схема (до v0.13): буква вернула у firefox полный лимит клиента, курсор не отправляется.
+BIGRAM_AGENT = "chrome"
+BIGRAM_CHROME_MIN = 10
 
 # Блоки «человеческая сессия» и «мобильный»: столько сбоев подряд (429, ошибка сети) — и проход останавливается
 EXPERIMENT_MAX_FAILS_IN_ROW = 5
@@ -902,7 +931,9 @@ class SuffixParserEN:
         headers = self._headers_for(client, google_client, language, country, ua_family, extra_headers)
 
         try:
-            response = await client.get(url, params=params, headers=headers, timeout=10.0)
+            # response = await client.get(url, params=params, headers=headers, timeout=10.0)
+            # v0.14: у клиентов общей очереди таймаут свой (2 с) — зависший запрос быстрее повторить через другой адрес
+            response = await client.get(url, params=params, headers=headers, timeout=getattr(client, "_fgs_timeout", 10.0))
         except Exception as e:
             return [], f"error:{type(e).__name__}", None
 
@@ -1378,7 +1409,10 @@ class SuffixParserEN:
                     abort_fail_share: Optional[float] = None,
                     exclude_ips: Optional[list] = None,
                     only_requests: Optional[list] = None,
-                    ip_pause: Optional[dict] = None) -> SuffixParseResult:
+                    # ip_pause: Optional[dict] = None) -> SuffixParseResult:
+                    ip_pause: Optional[dict] = None,
+                    send_mode: Optional[str] = None,
+                    send_prio: int = 0) -> SuffixParseResult:
         """
         Main parse method.
 
@@ -1394,6 +1428,11 @@ class SuffixParserEN:
         v0.7:
           progress             словарь; парсер кладёт в него progress["snapshot"] — функцию,
                                возвращающую снимок идущего прогона
+        v0.14 (31.12.2026):
+          send_mode            "shared" — запросы идут через общую очередь parser/send_pool_en.py (по умолчанию),
+                               "stages" — прежняя отправка этапами; для всех прогонов сразу — EN_SEND_MODE=stages
+          send_prio            0 — прогон пользователя, 1 — исследование: идёт, только когда у пользователей пусто
+          В общей очереди stage_pause и ip_pause не действуют: темп и счётчик адресов держит отправитель.
 
         Architecture:
         - A/B/C/D queries: run concurrently with semaphore
@@ -1504,6 +1543,8 @@ class SuffixParserEN:
                                   else (float(_v), float(_v)))
         _fail_final = [0]                 # итоговых сбоев на этапах
         _abort: dict = {}                 # заполняется при остановке прогона
+        # v0.14: "shared" — общая очередь (send_mode, иначе SEND_MODE); send_prio: 0 — прогон пользователя, 1 — исследование (после пользователей)
+        _shared = bool(get_sender) and SEQUENTIAL_AGENTS and (send_mode or SEND_MODE) == "shared"
 
         def _snapshot() -> dict:
             return {
@@ -2376,7 +2417,56 @@ class SuffixParserEN:
                              rotate_every=STAGE_ROTATE_EVERY,                                    # v0.11
                              ip_pause={k: list(v) for k, v in _ip_pause.items()})                # v0.12
 
+            # ── v0.14: общая очередь ──
+            # Вызовы run_stage ниже те же, но этап не ждёт окончания прежнего: его план сразу встаёт в общую очередь на все адреса, парсеры и
+            # прогоны. Темп и счётчик адресов держит отправитель (stage_pause и ip_pause здесь не действуют). Прежний run_stage остаётся ниже.
+            _seq_info["send_mode"] = "shared" if _shared else "stages"
+            _send_run = None
+            if _shared:
+                async def _shared_fetch(sq, c, agent, last, label):
+                    _client_ids[id(c)] = label
+                    _st = await fetch_one_tracked(sq, c, force_client=agent, defer_fail=not last)
+                    _fail_final[0] = _send_run.fails
+                    return _st
+
+                def _shared_unsent(sq, agent, status):
+                    _record_results(sq, [], 0.0, agent=getattr(sq, "client_override", None) or agent, status=status)
+
+                _seq_info["send_pool"] = SEND_POOL_EN_BUILD
+                _send_run = get_sender().open_run(
+                    _shared_fetch, _shared_unsent, name=f"suffix: {seed}"[:60], prio=send_prio, skip=list(_dead_ips),
+                    fail_share=abort_fail_share, planned=lambda: _progress_state["planned"])
+                # прогон отменили или он упал — его запросы уходят из очереди вместе с задачей
+                _send_task, _send_cb = asyncio.current_task(), (lambda _t, _r=_send_run: _r.close())
+                _send_task.add_done_callback(_send_cb)
+
+            async def _shared_wait(done: bool = False):
+                """Дождаться всех поставленных этапов; done=True — прогон закончен, итоги переносятся в сводку."""
+                _logged = _seq_info.setdefault("_logged", [0])
+                try:
+                    for _s in list(_send_run.stages):
+                        await _s.wait()
+                finally:
+                    if done:
+                        _send_run.close()
+                        _send_task.remove_done_callback(_send_cb)      # иначе долгая задача держала бы в памяти все свои прогоны
+                for _s in _send_run.stages[_logged[0]:]:
+                    _stage_log.append(_s.log_row())
+                _logged[0] = len(_send_run.stages)
+                _retries[0], _fail_final[0] = _send_run.retried, _send_run.fails
+                if _send_run.aborted:
+                    _abort.update(_send_run.aborted, recorded=len(trace_entries))
+                for _l, _d in _send_run.dead.items():
+                    _dead_ips.setdefault(_l, _d)
+                if done:
+                    _seq_info.pop("_logged", None)
+
             # ── 1. Блоки — первыми, на двух адресах, по которым ещё ничего не шло ──
+            # v0.14: в общей очереди блокам отдаются два адреса с наибольшим запасом; пока блоки идут, очередь эти адреса не трогает
+            _lease = None
+            if _shared and include_base and (include_human or include_mobile):
+                _lease = get_sender().lease(2)
+                _live0 = await _lease.take()
             _b_names, _b_coros = [], []
             if include_human and include_base:
                 _b_names.append("human")
@@ -2392,7 +2482,8 @@ class SuffixParserEN:
             if _b_coros:
                 _progress_state["stage"] = "blocks"
                 _t_blocks = time.time()
-                _b_done = await asyncio.gather(*_b_coros, return_exceptions=True)
+                # _b_done = await asyncio.gather(*_b_coros, return_exceptions=True)
+                _b_done = await (_lease.run(_b_coros) if _lease else asyncio.gather(*_b_coros, return_exceptions=True))   # v0.14
                 for _name, _res in zip(_b_names, _b_done):
                     _experiments[_name] = _res if isinstance(_res, dict) else {"status": f"error:{type(_res).__name__}"}
                 _seq_info["blocks_seconds"] = round(time.time() - _t_blocks, 1)
@@ -2431,8 +2522,50 @@ class SuffixParserEN:
                             suffix_type="E_simple", priority=1, markers=["e_simple"], cp_override=-1))
                 return plan
 
+            # v0.13: пары букв после сида через chrome (Andrew 31.12.2026: «да»).
+            # Родитель пары "seed xy" — запрос "seed x" с курсором в конце строки либо без курсора.
+            # Пара шлётся, если родитель вернул у chrome не меньше BIGRAM_CHROME_MIN подсказок; если chrome
+            # эту букву не отправлял (или запрос не дошёл) — по ответу firefox на ту же букву, тот же порог.
+            # Курсор пары — в конце строки, как в живой проверке 29.12.2026 (parser/live_brief2_en.py).
+            def _bigram_plan_chrome() -> list:
+                first_chr: Dict[str, int] = {}
+                first_ff: Dict[str, int] = {}
+                for t in trace_entries:
+                    if t.status not in ("ok", "empty"):
+                        continue
+                    if t.agent == "chrome" and t.suffix_type in ("E", "E_simple_chr"):
+                        dst = first_chr
+                    elif t.agent == "firefox" and t.suffix_type in ("E", "E_simple"):
+                        dst = first_ff
+                    else:
+                        continue
+                    if t.cp_override not in (None, -1, len(t.query_sent)):
+                        continue                                   # курсор не в конце строки — не родитель пары
+                    k = t.query_sent.lower()
+                    dst[k] = max(dst.get(k, 0), t.results_count)
+                full, by_ff = [], []
+                for c in ALPHABET:
+                    k = f"{_seed_lower} {c}"
+                    if k in first_chr:
+                        if first_chr[k] >= BIGRAM_CHROME_MIN:
+                            full.append(c)
+                    elif first_ff.get(k, 0) >= BIGRAM_CHROME_MIN:
+                        full.append(c)
+                        by_ff.append(c)
+                sqs = [SuffixQuery(
+                           query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
+                           suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
+                           cp_override=len(_seed_lower) + 3, variant="bigram", agents=("chrome",))
+                       for x in full for y in ALPHABET]
+                _bigram_info.update(agent="chrome", limit=BIGRAM_CHROME_MIN, full_letters=sorted(full),
+                                    by_firefox=sorted(by_ff), requests=len(sqs))
+                return sqs
+
             # Биграммы — та же логика, что в run_bigrams (раскладка по ролям)
             def _bigram_plan() -> list:
+                # v0.13: пары через chrome — отдельная ветка выше; код ниже работает при BIGRAM_AGENT = "firefox"
+                if BIGRAM_AGENT == "chrome":
+                    return _bigram_plan_chrome()
                 ff_ok = [t for t in trace_entries
                          if t.agent == "firefox" and t.status == "ok"
                          and not t.suffix_type.startswith(("M_", "X_"))]
@@ -2593,6 +2726,29 @@ class SuffixParserEN:
                     "rotations": dict(_rot),                 # v0.11
                 })
 
+            # v0.14: пары букв собираются по ответам на «сид + буква» — эти запросы идут первыми, их окончания и ждёт план пар
+            _send_letters: list = []
+            _pair_keys = {f"{_seed_lower} {c}" for c in ALPHABET}
+
+            def _is_pair_parent(agent: str, sq) -> bool:
+                if BIGRAM_AGENT != "chrome":
+                    return agent == "firefox"                # прежний вариант пар смотрит на все ответы firefox
+                return (sq.suffix_type in (("E", "E_simple_chr") if agent == "chrome" else ("E", "E_simple"))
+                        and sq.query.lower() in _pair_keys)
+
+            if _shared:                                      # v0.14: тот же вызов, но план уходит в общую очередь и этап не ждёт
+                async def run_stage(agent: str, plan: list, stage: str, skip_proxies: tuple = ()):
+                    if not plan or _send_run.aborted:
+                        return
+                    _progress_state["stage"] = "shared"
+                    if stage in ("chrome", "firefox") and _only is None and include_experiments and include_base:
+                        _first = [sq for sq in plan if _is_pair_parent(agent, sq)]
+                        plan = [sq for sq in plan if not _is_pair_parent(agent, sq)]
+                        if _first:
+                            _send_letters.append(_send_run.submit(agent, _first, f"{stage}_letters", front=True))
+                    if plan:
+                        _send_run.submit(agent, plan, stage, front=stage.endswith("_bigrams"))
+
             # ── 4. Агенты по очереди ──
             # await run_stage("chrome", _base_agent_plan("chrome"), "chrome")
             # await run_stage("firefox", _base_agent_plan("firefox"), "firefox")
@@ -2620,22 +2776,39 @@ class SuffixParserEN:
             await run_stage("firefox", _ff_plan, "firefox")
             if include_experiments and include_base:
                 # await run_stage("firefox", _bigram_plan(), "firefox_bigrams")
+                _bg_plan_chr: list = []                  # v0.13: пары через chrome
                 if _only is None:
+                    if _shared:                          # v0.14: дождаться только букв, остальной план в это время идёт
+                        for _s in _send_letters:
+                            await _s.wait()
                     _bg_plan = _bigram_plan()
+                    if BIGRAM_AGENT == "chrome":         # v0.13: план собран для chrome — уходит этапом chrome_bigrams
+                        _bg_plan_chr, _bg_plan = _bg_plan, []
                 else:
                     _bg_plan = [sq for sq in (
                         SuffixQuery(query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
                                     suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
                                     cp_override=-1, variant="bigram", agents=("firefox",))
                         for x in ALPHABET for y in ALPHABET) if _in_map("firefox", sq)]
-                    _bigram_info.update(requests=len(_bg_plan), from_map=True)
+                    # v0.13: в урезанной карте пары могут быть записаны и на chrome (курсор в конце строки)
+                    _bg_plan_chr = [sq for sq in (
+                        SuffixQuery(query=f"{_seed_lower} {x}{y}", suffix_val=f"{x}{y}", suffix_label=f"bg_{x}{y}",
+                                    suffix_type="X_BG", priority=1, markers=["experiment", "bigram"],
+                                    cp_override=len(_seed_lower) + 3, variant="bigram", agents=("chrome",))
+                        for x in ALPHABET for y in ALPHABET) if _in_map("chrome", sq)]
+                    # _bigram_info.update(requests=len(_bg_plan), from_map=True)
+                    _bigram_info.update(requests=len(_bg_plan) + len(_bg_plan_chr), from_map=True,
+                                        requests_firefox=len(_bg_plan), requests_chrome=len(_bg_plan_chr))
                 await run_stage("firefox", _bg_plan, "firefox_bigrams")
+                await run_stage("chrome", _bg_plan_chr, "chrome_bigrams")      # v0.13
             for _ag in _extra_agents:
                 # await run_stage(_ag, _extra_plan, _ag)
                 await run_stage(_ag, _extra_plans[_ag], _ag)
             if _only is not None:
                 _seq_info["only_requests"] = {"given": len(_only), "sent_plan": _progress_state["planned"]
                                               + (_bigram_info.get("requests") or 0)}
+            if _shared:                                      # v0.14: все этапы стоят в очереди — дождаться их
+                await _shared_wait(done=True)
             _seq_info["retried"] = _retries[0]
             _seq_info["fails_final"] = _fail_final[0]          # v0.9
             _seq_info["aborted"] = dict(_abort) if _abort else None
@@ -2801,7 +2974,8 @@ class SuffixParserEN:
                              # "ips_per_agent": EXTRA_AGENT_IPS if _extra_agents else 0},
                              "ips_per_agent": (_seq_info.get("ips", 0) if SEQUENTIAL_AGENTS else EXTRA_AGENT_IPS) if _extra_agents else 0},
             # v0.6
-            "run_mode": "sequential" if SEQUENTIAL_AGENTS else "parallel_roles",
+            # "run_mode": "sequential" if SEQUENTIAL_AGENTS else "parallel_roles",
+            "run_mode": "shared" if _shared else "sequential" if SEQUENTIAL_AGENTS else "parallel_roles",      # v0.14
             "sequential": _seq_info,
         }
 
