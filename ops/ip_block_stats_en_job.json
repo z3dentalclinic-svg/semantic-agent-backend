@@ -1,0 +1,4 @@
+{
+ "note": "К вопросу Andrew 31.12.2026, 08:14 (parser/ip_block_stats_en.py): на каком по счёту запросе и агенте адрес получает первый отказ. Только чтение журналов запросов.",
+ "runs": ["suffix=20261205-190714-iphone-repair", "suffix=20261205-212447-iphone-repair", "suffix=20261205-230657-iphone-repair", "suffix=20261206-002709-iphone-repair", "suffix=20261206-125816-can-you-take-ibuprofen", "suffix=20261206-171026-solicitors-london", "missed=20261209-073307-iphone-repair"]
+}
