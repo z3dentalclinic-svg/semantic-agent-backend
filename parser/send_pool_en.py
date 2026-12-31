@@ -48,7 +48,8 @@ except ImportError:
     except ImportError:
         ProxyPool = None
 
-SEND_POOL_EN_BUILD = "send_pool_en_0.1"
+# SEND_POOL_EN_BUILD = "send_pool_en_0.1"
+SEND_POOL_EN_BUILD = "send_pool_en_0.2"   # прогон может брать запросы у источника (очередь карты решает по ответам, что слать дальше): SendRun.attach_source
 logger = logging.getLogger(__name__)
 
 WINDOW_SEC = 900.0                        # окно, за которое Google считает запросы адреса
@@ -232,6 +233,7 @@ class SendStage:
         self.t0 = self.t1 = None
         self.labels: set = set()
         self._done = asyncio.Event()
+        self.open = False                 # v0.2: этап источника — запросы ещё добавляются, окончание объявляет прогон
         if not total:
             self._done.set()
 
@@ -266,6 +268,81 @@ class SendRun:
         self.dead: Dict[str, dict] = {}
         self.t0 = time.time()
         self.closed = False
+        # v0.2: источник запросов (см. attach_source)
+        self._src: Optional[Callable[[], Iterable]] = None
+        self._src_left: Optional[Callable[[], int]] = None
+        self._src_stage: Optional[SendStage] = None
+        self._src_buf: collections.deque = collections.deque()
+        self._src_wait = False
+
+    # ── v0.2: источник вместо готового списка ──
+    def attach_source(self, pull: Callable[[], Iterable], name: str = "source", agent: str = "mix",
+                      remaining: Optional[Callable[[], int]] = None) -> SendStage:
+        """
+        Запросы прогона выдаёт источник, а не готовый план: pull() → список пар (запрос, агент) — что слать дальше, или пустой список
+        («пока нечего»: источник ждёт ответов на уже отправленное). Отправитель зовёт pull() прямо перед отправкой, после паузы адреса.
+        Ответ источник получает в fetch прогона; после каждого записанного запроса отправитель спрашивает источник снова.
+        Этап закончен, когда pull() вернул пусто, а в пути, в повторах и в запасе у прогона ничего нет. remaining() — сколько запросов
+        источник ещё собирается выдать (для eta и status). Повторы сбойных запросов по-прежнему лежат в run.q.
+        """
+        st = SendStage(name, agent, 0)
+        st.open = True
+        st._done.clear()
+        self.stages.append(st)
+        self._src, self._src_left, self._src_stage, self._src_wait = pull, remaining, st, False
+        self._src_buf.clear()
+        if self.aborted or self.closed:
+            self._src_end()
+            return st
+        self.sender._kick()
+        return st
+
+    def _src_ready(self) -> bool:
+        """Есть ли смысл спрашивать источник: он жив и либо в запасе есть запросы, либо после его «пока нечего» уже пришёл ответ."""
+        return self._src is not None and not self.closed and not self.aborted and (bool(self._src_buf) or not self._src_wait)
+
+    def _src_pull(self) -> None:
+        st = self._src_stage
+        try:
+            items = list(self._src() or ())
+        except Exception as e:                           # noqa: BLE001 — ошибка источника не должна ронять поток адреса
+            logger.error(f"[SendPoolEN] источник прогона {self.name}: {type(e).__name__}: {str(e)[:120]}")
+            self.aborted = self.aborted or {"stage": st.name, "reason": f"source:{type(e).__name__}", "at_s": round(time.time() - self.t0, 1)}
+            self._src_end()
+            return
+        if items:
+            for sq, agent in items:
+                self._src_buf.append(_Job(sq, agent, st))
+            st.total += len(items)
+            st.left += len(items)
+        else:
+            self._src_wait = True
+            if st.left <= 0:                             # пусто, и ждать больше нечего: источник кончился
+                self._src_end()
+
+    def _src_next(self) -> Optional[_Job]:
+        if not self._src_ready():
+            return None
+        if not self._src_buf:
+            self._src_pull()
+        return self._src_buf.popleft() if self._src_buf else None
+
+    def _src_end(self) -> None:
+        """Источник больше не спрашивается; этап закончится, когда запишутся запросы, которые ещё в пути."""
+        st, self._src = self._src_stage, None
+        if st is not None and st.open:
+            st.open = False
+            if st.left <= 0 and not st._done.is_set():
+                st.t1 = time.time()
+                st._done.set()
+
+    def _src_remaining(self) -> int:
+        if self._src is None:
+            return 0
+        try:
+            return len(self._src_buf) + max(0, int(self._src_left())) if self._src_left else len(self._src_buf)
+        except Exception:                                # noqa: BLE001
+            return len(self._src_buf)
 
     def submit(self, agent: str, plan: Iterable, name: Optional[str] = None, front: bool = False) -> SendStage:
         """Поставить запросы в очередь прогона. front=True — вперёд остальных запросов этого прогона."""
@@ -298,15 +375,25 @@ class SendRun:
         s = j.stage
         s.statuses[status] += 1
         s.left -= 1
-        if s.left <= 0 and not s._done.is_set():
+        # if s.left <= 0 and not s._done.is_set():
+        if s.left <= 0 and not s.open and not s._done.is_set():      # v0.2: этап источника закрывает _src_end
             s.t1 = time.time()
             s._done.set()
+        if s is self._src_stage and self._src is not None:           # v0.2: записан ответ — источник мог открыть новые запросы
+            self._src_wait = False
+            if s.left <= 0 and not self._src_buf:
+                self._src_pull()                                     # в пути пусто: либо источник даст ещё, либо он кончился
+            if self._src is not None:
+                self.sender._kick()
 
     def abort(self, why: dict, status: str = "error:aborted") -> None:
         """Остановить прогон: всё, что ещё не отправлено, записывается как неотправленное."""
         if self.aborted is None and why is not None:
             self.aborted = dict(why)
-        jobs, self.q = list(self.q), collections.deque()
+        # jobs, self.q = list(self.q), collections.deque()
+        jobs, self.q = list(self.q) + list(self._src_buf), collections.deque()      # v0.2: и запас источника
+        self._src_buf.clear()
+        self._src_end()
         self._drop(jobs, status)
 
     def check_fails(self, stage_name: str, reason: Optional[str] = None) -> None:
@@ -322,6 +409,8 @@ class SendRun:
         """Прогон закончен или отменён: его запросы уходят из очереди без записи."""
         self.closed = True
         self.q.clear()
+        self._src_buf.clear()                            # v0.2
+        self._src = None
         for s in self.stages:
             if not s._done.is_set():
                 s.t1 = time.time()
@@ -423,8 +512,13 @@ class SendPool:
             self.runs.remove(run)
         self._mark()
 
+    def _pending(self) -> bool:
+        """v0.2: есть что слать — в очереди какого-нибудь прогона или у его источника."""
+        return any(r.q or r._src_ready() for r in self.runs)
+
     def _mark(self) -> None:
-        if any(r.q for r in self.runs):
+        # if any(r.q for r in self.runs):
+        if self._pending():
             self._have.set()
         else:
             self._have.clear()
@@ -442,21 +536,36 @@ class SendPool:
     def _fail_if_dead(self) -> bool:
         dead = False
         for run in list(self.runs):
-            if run.q and not self._alive(run):
+            # if run.q and not self._alive(run):
+            if (run.q or run._src_ready()) and not self._alive(run):
                 dead = True
-                jobs, run.q = list(run.q), collections.deque()
-                name = jobs[0].stage.name
+                # jobs, run.q = list(run.q), collections.deque()
+                # name = jobs[0].stage.name
+                jobs, run.q = list(run.q) + list(run._src_buf), collections.deque()      # v0.2
+                run._src_buf.clear()
+                name = jobs[0].stage.name if jobs else (run._src_stage.name if run._src_stage else "source")
+                if run._src is not None:                 # источнику слать не через что: прогон остановлен
+                    run.aborted = run.aborted or {"stage": name, "reason": "no_live_ip", "at_s": round(time.time() - run.t0, 1)}
+                    run._src_end()
                 run._drop(jobs, "error:no_live_ip")
                 run.check_fails(name, "no_live_ip")
         if dead:
             self._mark()
-        return dead and not any(r.q for r in self.runs)
+        # return dead and not any(r.q for r in self.runs)
+        return dead and not self._pending()
 
     def _pop(self, a: _Addr) -> Optional[Tuple[SendRun, _Job]]:
         for run in self.runs:
             q = run.q
-            if not q or a.label in run.skip:
+            # if not q or a.label in run.skip:
+            #     continue
+            if a.label in run.skip:
                 continue
+            if not q:                                    # v0.2: повторов нет — следующий запрос даёт источник прогона
+                job = run._src_next() if run._src is not None else None
+                if job is None:
+                    continue
+                return run, job
             i, n = 0, min(len(q), 8)
             while i < n and q[i].bad == a.key:           # этот запрос только что не прошёл через этот адрес — пусть возьмёт другой
                 i += 1
@@ -496,7 +605,8 @@ class SendPool:
                     self._mark()
                     await asyncio.sleep(0.05 if self._have.is_set() else 0)
                     continue
-                if not any(r.q for r in self.runs):
+                # if not any(r.q for r in self.runs):
+                if not self._pending():                  # v0.2
                     self._have.clear()
                 await self._send(a, *got)
                 await asyncio.sleep(PAUSE_SEC)
@@ -516,7 +626,8 @@ class SendPool:
     async def _revive(self) -> None:
         """Поток упал, а очередь не пуста — через секунду запустить недостающие."""
         await asyncio.sleep(1.0)
-        if any(r.q for r in self.runs):
+        # if any(r.q for r in self.runs):
+        if self._pending():                              # v0.2
             self._kick()
 
     async def _send(self, a: _Addr, run: SendRun, job: _Job) -> None:
@@ -621,7 +732,8 @@ class SendPool:
         """Через сколько секунд примерно уйдёт всё, что сейчас стоит в очереди до этого прогона и у него самого."""
         k = 0
         for r in self.runs:
-            k += len(r.q)
+            # k += len(r.q)
+            k += len(r.q) + r._src_remaining()           # v0.2
             if r is run:
                 break
         spare = sum(max(0.0, self.budget.state(a.key)["tokens"]) for a in self._alive())
@@ -632,7 +744,7 @@ class SendPool:
         return {"build": SEND_POOL_EN_BUILD, "ips": len(self.addrs), "alive": len(self._alive()),
                 "resting": {a.label: round(a.rest_until - now) for a in self.addrs if a.rest_until > now},
                 "rate_now": round(self.rate_now(), 1), "capacity": round(self.capacity(), 1),
-                "runs": [{"name": r.name, "prio": r.prio, "queued": len(r.q), "sent": r.sent, "eta_sec": round(self.eta(r))} for r in self.runs],
+                "runs": [{"name": r.name, "prio": r.prio, "queued": len(r.q) + r._src_remaining(), "sent": r.sent, "eta_sec": round(self.eta(r))} for r in self.runs],
                 "window_max": WINDOW_MAX, "shared_counter": bool(self.budget.path)}
 
 
