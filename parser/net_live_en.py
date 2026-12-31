@@ -40,7 +40,8 @@ from utils.proxy_pool import ProxyPool
 # NET_LIVE_EN_BUILD = 'net_live_en_0.2'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.3'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.4'
-NET_LIVE_EN_BUILD = 'net_live_en_0.5'   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+# NET_LIVE_EN_BUILD = 'net_live_en_0.5'
+NET_LIVE_EN_BUILD = 'net_live_en_0.6'   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -636,6 +637,24 @@ async def t_peek(lab, t):
               f"одновременно с ним {len(same)}: {', '.join(r['ag'] + ' ' + r['st'] + ' ' + format(r['d'] * 1000, '.0f') + ' мс' for r in same)}", flush=True)
 
 
+async def t_errs(lab, t):
+    """Без запросов: сбои сети и 403 по адресам во всех сохранённых тестах."""
+    import glob
+    n, e, f, hrs = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(set)
+    kinds = collections.Counter(); lost = 0.0
+    for p in glob.glob(os.path.join(lab.led.dir, '*.jsonl.gz')):
+        with gzip.open(p, 'rt', encoding='utf-8') as h:
+            for x in h:
+                r = json.loads(x); n[r['ip']] += 1
+                if r['st'].startswith('error:'):
+                    e[r['ip']] += 1; kinds[r['st']] += 1; lost += r['d']; hrs[r['ip']].add(int(r['t'] // 60))
+                elif r['st'] in ('http_403', 'rate_limit'):
+                    f[r['ip']] += 1
+    print(f"   записей {sum(n.values())}; сбоев сети {sum(e.values())} ({sum(e.values()) / max(1, sum(n.values())):.2%}): {dict(kinds)}; ждали в сумме {lost:.0f} с", flush=True)
+    print('   по адресам (сбоев / запросов, в скольких разных минутах): ' + ', '.join(f"{ip}{'*' if ip in SLOW else ''} {c}/{n[ip]} в {len(hrs[ip])}" for ip, c in e.most_common(16)), flush=True)
+    print(f"   403 по адресам: {dict(f) or 'нет'}", flush=True)
+
+
 async def t_recover(lab, t):
     """Восстановление: раз в 5 минут по одному запросу с заблокированных адресов, пока не ответят."""
     t0 = time.time()
@@ -664,7 +683,7 @@ async def t_recover(lab, t):
 
 RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget, 'session': t_session}
 SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http, 'sched': t_sched}
-FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek}
+FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek, 'errs': t_errs}
 POOL = {'queue': t_queue}
 
 
