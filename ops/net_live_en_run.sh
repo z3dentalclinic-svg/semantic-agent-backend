@@ -39,9 +39,9 @@ done
 case " ${ENVV[*]:-}" in *" GEOBASE_PATH="*) ;; *) ENVV+=(-E "GEOBASE_PATH=/var/data/geobase.sqlite") ;; esac
 install -d -o fgs -g fgs -m 750 "$BASE/out"
 NET_SITE="$BASE/net_site"
-if [ ! -d "$NET_SITE/h2" ]; then
+if [ ! -d "$NET_SITE/h2" ] || [ ! -d "$NET_SITE/aiohttp" ]; then
   install -d -o fgs -g fgs -m 750 "$NET_SITE"
-  sudo -u fgs -H env HOME=/opt/fgs/home "$BASE/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-cache-dir --target "$NET_SITE" 'h2>=4,<5' >/dev/null 2>&1 && echo "h2 поставлен в папку опытов" || echo "h2 не поставился — HTTP/2 не проверяется"
+  sudo -u fgs -H env HOME=/opt/fgs/home "$BASE/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-cache-dir --upgrade --target "$NET_SITE" 'h2>=4,<5' aiohttp >/dev/null 2>&1 && echo "h2 и aiohttp поставлены в папку опытов" || echo "h2 и aiohttp не поставились"
 fi
 
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$BASE/src" \

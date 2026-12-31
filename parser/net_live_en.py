@@ -36,7 +36,8 @@ from parser.deep_prefix_en import ROOT, busy
 from parser.suffix_parser_en import FAIL_OK_STATUSES, SuffixParserEN, _resolve_geo
 from utils.proxy_pool import ProxyPool
 
-NET_LIVE_EN_BUILD = 'net_live_en_0.1'
+# NET_LIVE_EN_BUILD = 'net_live_en_0.1'
+NET_LIVE_EN_BUILD = 'net_live_en_0.2'   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -468,6 +469,66 @@ async def t_queue(lab, t):
     return rec
 
 
+async def t_http(lab, t):
+    """Сколько процессора стоит один запрос: httpx (как в парсере) против aiohttp. Темп — не быстрее нынешнего."""
+    ips = t['ips']; rec = []
+    try:
+        import aiohttp
+    except ImportError:
+        aiohttp = None
+    for rnd in range(t.get('rounds', 1)):
+        for mode in t['modes']:
+            if lab.stop.is_set() or (mode == 'aiohttp' and aiohttp is None):
+                if aiohttp is None and mode == 'aiohttp':
+                    print('   aiohttp не установлен', flush=True)
+                continue
+            step = f'{mode} {rnd + 1}'
+            if mode == 'aiohttp':
+                ses = {ip: aiohttp.ClientSession(connector=aiohttp.TCPConnector(limit=8, ssl=lab.ctx), timeout=aiohttp.ClientTimeout(total=10)) for ip in ips}
+                keep = lab.fetch
+
+                async def fetch(c, q, agent, host='www.google.com', timeout=10.0, gl='ie', extra=None):
+                    prm = {'q': q, 'client': agent, 'hl': 'en', 'gl': gl, 'ie': 'utf-8', 'oe': 'utf-8'}
+                    if lab.uule:
+                        prm['uule'] = lab.uule
+                    if agent != 'firefox':
+                        prm['cp'] = str(len(q))
+                    ip, sess = c
+                    h = lab.p._headers_for(sess, agent, 'en', gl, None, None); t0 = time.time(); p0 = time.perf_counter()
+                    try:
+                        async with sess.get(f'https://{host}/complete/search', params=prm, headers=h, proxy=lab.px[ip]) as r:
+                            body = await r.read(); code = r.status
+                    except Exception as e:                                                # noqa: BLE001
+                        return {'t': t0, 'd': time.perf_counter() - p0, 'st': f'error:{type(e).__name__}', 'n': 0, 'h': None, 'v': ''}
+                    d = time.perf_counter() - p0
+                    if code != 200:
+                        return {'t': t0, 'd': d, 'st': 'rate_limit' if code == 429 else f'http_{code}', 'n': 0, 'h': None, 'v': ''}
+                    it = lab.p._parse_suggest_meta(type('R', (), {'text': body.decode('utf-8', 'replace')})()) or []
+                    tx = [x['text'] for x in it if not x['trend']]
+                    return {'t': t0, 'd': d, 'st': 'ok' if tx else 'empty', 'n': len(tx), 'h': None, 'v': 'HTTP/1.1'}
+                lab.fetch = fetch; cs = {ip: (ip, ses[ip]) for ip in ips}
+            else:
+                cs = {ip: lab.client(ip) for ip in ips}
+            its = {ip: iter(queries(t.get('offset', 0) + (rnd * 31 + j) * 211)) for j, ip in enumerate(ips)}
+            try:
+                await asyncio.gather(*[lab.warm(ip, cs[ip], 2, rec, step) for ip in ips]); await asyncio.sleep(0.5)
+                c0, w0 = time.process_time(), time.time()
+                await asyncio.gather(*[lab.rate(ip, cs[ip], its[ip], t['rate'], t['dur'], 3, rec, step) for ip in ips])
+                cpu, wall = time.process_time() - c0, time.time() - w0
+            finally:
+                if mode == 'aiohttp':
+                    lab.fetch = keep
+                    for x in ses.values():
+                        await x.close()
+                else:
+                    for c in cs.values():
+                        await c.aclose()
+            q = [r for r in rec if r['step'] == step]; d = [r['d'] * 1000 for r in q if r['st'] in FAIL_OK_STATUSES]
+            print(f"   {step}: {len(q)} запросов, {len(q) / wall:.0f}/с; процессор {cpu / max(1, len(q)) * 1000:.2f} мс на запрос; медиана {med(d):.0f} мс, 90% {pct(d, 90):.0f}; ответы {dict(collections.Counter(r['st'] for r in q))}", flush=True)
+    lab.flush(rec, t['name'])
+    return rec
+
+
 async def t_recover(lab, t):
     """Восстановление: раз в 5 минут по одному запросу с заблокированных адресов, пока не ответят."""
     t0 = time.time()
@@ -495,7 +556,7 @@ async def t_recover(lab, t):
 
 
 RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget}
-SAFE = {'conn': t_conn, 'variants': t_variants}
+SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http}
 FREE = {'env': t_env, 'recover': t_recover}
 POOL = {'queue': t_queue}
 
@@ -526,6 +587,14 @@ async def amain(a, job) -> int:
                 print('   заблокировано уже 6 адресов — рискованные тесты закончены', flush=True); continue
         if kind in SAFE:
             t['ips'] = [ip for ip in t['ips'] if ip not in lab.led.resting()]
+            if t.get('rate', 0) > 3.0 or ('pause' in t and t['pause'] < 0.25):            # один запрос за раз с паузой от 0,25 с или ровный ход до 3 запр./с — не быстрее нынешнего темпа
+                print('   темп выше нынешнего для безопасного теста — пропущен', flush=True); continue
+        if t.get('rest_since') and t.get('ips'):                                          # отдых считается от последнего запроса этих адресов
+            last = max((max(lab.led.d['times'].get(ip) or [0]) for ip in t['ips']), default=0)
+            w = t['rest_since'] - (time.time() - last)
+            if w > 0:
+                await asyncio.sleep(w)
+            print(f"   отдых адресов перед тестом: {(time.time() - last) / 60:.1f} мин", flush=True)
         if kind not in FREE and t.get('probe', True):
             pr = await probe(lab, 'до')
             if set(pr['blocked']) - lab.led.resting():
