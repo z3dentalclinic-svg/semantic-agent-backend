@@ -41,7 +41,8 @@ from utils.proxy_pool import ProxyPool
 # NET_LIVE_EN_BUILD = 'net_live_en_0.3'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.4'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.5'
-NET_LIVE_EN_BUILD = 'net_live_en_0.6'   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+# NET_LIVE_EN_BUILD = 'net_live_en_0.6'
+NET_LIVE_EN_BUILD = 'net_live_en_0.7'   # v0.7: время ответа по адресам сегодня (byip)   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -655,6 +656,21 @@ async def t_errs(lab, t):
     print(f"   403 по адресам: {dict(f) or 'нет'}", flush=True)
 
 
+async def t_byip(lab, t):
+    """Без запросов: время ответа и сбои каждого адреса по записям всех живых тестов — сравнить с декабрьскими журналами."""
+    import glob
+    d, e = collections.defaultdict(list), collections.Counter()
+    for p in glob.glob(os.path.join(lab.led.dir, '*.jsonl.gz')):
+        with gzip.open(p, 'rt', encoding='utf-8') as h:
+            for x in h:
+                r = json.loads(x)
+                if r['st'] in FAIL_OK_STATUSES:
+                    d[r['ip']].append(r['d'] * 1000)
+                elif r['st'].startswith('error:'):
+                    e[r['ip']] += 1
+    print('   адрес медиана/90%/99% мс (запросов, сбоев): ' + '; '.join(f"{ip}{'*' if ip in SLOW else ''} {med(v):.0f}/{pct(v, 90):.0f}/{pct(v, 99):.0f} ({len(v)}, {e[ip]})" for ip, v in sorted(d.items())), flush=True)
+
+
 async def t_recover(lab, t):
     """Восстановление: раз в 5 минут по одному запросу с заблокированных адресов, пока не ответят."""
     t0 = time.time()
@@ -683,7 +699,7 @@ async def t_recover(lab, t):
 
 RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget, 'session': t_session}
 SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http, 'sched': t_sched}
-FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek, 'errs': t_errs}
+FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek, 'errs': t_errs, 'byip': t_byip}
 POOL = {'queue': t_queue}
 
 
