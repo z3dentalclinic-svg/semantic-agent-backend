@@ -34,6 +34,9 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+_extra = os.environ.get('EN_EXTRA_SITE')                    # как в parser/chain_run_en.py: дополнительные библиотеки отдельной папкой
+if _extra and os.path.isdir(_extra) and _extra not in sys.path:
+    sys.path.append(_extra)
 
 from parser.generators_en import drop_dead_gaps, probe_requests, requests_from_generators      # noqa: E402
 from parser.infix_generator_en import InfixGeneratorEN                                           # noqa: E402
