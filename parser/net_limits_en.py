@@ -29,7 +29,8 @@ from parser.raw_count_en import ROOT, RUNS_ENV, run_dirs
 
 # NET_LIMITS_EN_BUILD = 'net_limits_en_0.1'
 # NET_LIMITS_EN_BUILD = 'net_limits_en_0.2'
-NET_LIMITS_EN_BUILD = 'net_limits_en_0.3'   # v0.2: разделы H–K (уточнение окна, первые секунды быстрых прогонов, восстановление от момента блокировки, 400 по меткам)
+# NET_LIMITS_EN_BUILD = 'net_limits_en_0.3'
+NET_LIMITS_EN_BUILD = 'net_limits_en_0.4'   # v0.4: раздел M — возраст клиента и число его запросов к «отказу соединения»   # v0.2: разделы H–K (уточнение окна, первые секунды быстрых прогонов, восстановление от момента блокировки, 400 по меткам)
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])   # = MISSED_SLOW_IPS
 WINS = (1, 2, 5, 10, 20, 30, 60, 120, 300, 600, 750, 900, 1050, 1200, 1500, 1800, 2700, 3600)
 OK, F403, F429, F400, ERR, OTHER = 0, 1, 2, 3, 4, 5
@@ -500,6 +501,39 @@ def part_l(A, runs, bl):
     print(f"  случаев «пять сбоев сети подряд на адресе»: {runs5}", flush=True)
 
 
+def part_m(A, runs):
+    print('M. ОТКАЗ НА 440–620-М ЗАПРОСЕ: ВОЗРАСТ КЛИЕНТА ИЛИ ЧИСЛО ЗАПРОСОВ (прогоны без смены клиента, один клиент = этап × адрес)', flush=True)
+    lim = calendar.timegm((2026, 12, 6, 9, 0, 0)); R = []
+    for ip in range(50):
+        m = A['I'] == ip
+        T, C, G, Q = A['T'][m], A['C'][m], A['G'][m], A['R'][m]
+        for g in np.unique(G):
+            s = np.where(G == g)[0]
+            if runs[int(Q[s[0]])]['base'] >= lim or len(s) < 100:
+                continue
+            c = C[s]; b = np.where(c == F403)[0]; t0 = T[s[0]]
+            full = b[0] - int(np.searchsorted(T, T[s[b[0]]] - 900)) + s[0] if len(b) else 0
+            c900 = int(s[b[0]] - np.searchsorted(T, T[s[b[0]]] - 900) + 1) if len(b) else 0
+            R.append({'ip': ip, 'fast': ('ip%02d' % (ip + 1)) in SLOW, 'run': int(Q[s[0]]), 'n': int(b[0]) + 1 if len(b) else len(s), 'age': float(T[s[b[0]]] - t0) if len(b) else float(T[s[-1]] - t0),
+                      'hit': bool(len(b)), 'c900': c900, 'rps': len(s) / max(1.0, float(T[s[-1]] - t0))})
+    hit = [r for r in R if r['hit'] and r['c900'] < 2800]                                  # отказ не из-за счёта за 15 минут
+    for nm, f in (('быстрые (европейские)', True), ('медленные (американские)', False)):
+        h = [r for r in hit if r['fast'] is f]; ok = [r for r in R if not r['hit'] and r['fast'] is f]
+        if h:
+            print(f"  {nm}: отказов {len(h)}; возраст клиента к отказу, с: 5% {pct([r['age'] for r in h], 5):.0f}, медиана {np.median([r['age'] for r in h]):.0f}, 95% {pct([r['age'] for r in h], 95):.0f}; "
+                  f"номер запроса: 5% {pct([r['n'] for r in h], 5):.0f}, медиана {np.median([r['n'] for r in h]):.0f}, 95% {pct([r['n'] for r in h], 95):.0f}", flush=True)
+        else:
+            print(f"  {nm}: отказов нет", flush=True)
+        print(f"    без отказа: клиентов {len(ok)}, из них старше 150 с — {sum(r['age'] > 150 for r in ok)}, старше 180 с — {sum(r['age'] > 180 for r in ok)}, старше 200 с — {sum(r['age'] > 200 for r in ok)}; больше 500 запросов — {sum(r['n'] > 500 for r in ok)}", flush=True)
+    by = collections.defaultdict(list)
+    for r in R:
+        by[r['run']].append(r)
+    for ri, q in sorted(by.items(), key=lambda kv: runs[kv[0]]['base']):
+        h = [r for r in q if r['hit'] and r['c900'] < 2800]
+        print(f"    {runs[ri]['name']} пауза {runs[ri]['pause']}: клиентов {len(q)}, отказов {len(h)}" + (f"; возраст {pct([r['age'] for r in h], 10):.0f}–{np.median([r['age'] for r in h]):.0f}–{pct([r['age'] for r in h], 90):.0f} с, запрос № {pct([r['n'] for r in h], 10):.0f}–{np.median([r['n'] for r in h]):.0f}–{pct([r['n'] for r in h], 90):.0f}, "
+              f"темп {np.median([r['rps'] for r in h]):.1f}/с, быстрых адресов {sum(r['fast'] for r in h)}" if h else ''), flush=True)
+
+
 def part_k():
     print('K. ОШИБКА 400 У SAFARI И GWS-WIZ: есть ли в метке запроса ds', flush=True)
     for ag in ('safari', 'gws-wiz'):
@@ -521,7 +555,7 @@ def main(argv=None) -> int:
             bl = part_h(A, runs)
         except Exception as e:                                                            # noqa: BLE001
             print(f"  раздел H: ошибка {type(e).__name__}: {str(e)[:160]}", flush=True)
-        for fn, args in (((part_l, (A, runs, bl)),) if 'l' in pa.parts else ((part_i, (A, runs)), (part_j, (A, runs, bl)), (part_k, ()))):   # v0.3: --parts hl — только раздел L
+        for fn, args in (((part_m, (A, runs)),) if 'm' in pa.parts else ((part_l, (A, runs, bl)),) if 'l' in pa.parts else ((part_i, (A, runs)), (part_j, (A, runs, bl)), (part_k, ()))):   # v0.3: --parts hl — только раздел L
             try:
                 fn(*args)
             except Exception as e:                                                        # noqa: BLE001

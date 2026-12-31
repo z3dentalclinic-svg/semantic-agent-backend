@@ -487,11 +487,12 @@ async def t_session(lab, t):
     """Что именно считает «предел соединения»: cookie клиента или TCP-соединение. Темп — нынешний (3 запр./с), до первого 403 или до конца.
     cookie: cookie сохраняются, каждое соединение новое; соединение: соединение живёт, cookie стираются после каждого ответа; без cookie: и то и другое новое."""
     rec = []; cs = {}; names = collections.Counter()
-    for ip, mode in t['plan'].items():
+    plan = {ip: (v if isinstance(v, list) else [v, t['rate']]) for ip, v in t['plan'].items()}      # адрес → [способ, запросов в секунду]
+    for ip, (mode, _r) in plan.items():
         lim = httpx.Limits(max_keepalive_connections=0) if mode in ('cookie', 'без cookie') else httpx.Limits(max_connections=2, keepalive_expiry=600)
         cs[ip] = httpx.AsyncClient(proxy=lab.px[ip], verify=lab.ctx, limits=lim)
 
-    async def one(ip, mode, off):
+    async def one(ip, mode, rate, off):
         its = iter(queries(off)); lp = asyncio.get_running_loop(); t0 = lp.time(); sem = asyncio.Semaphore(3); run = set()
 
         async def go(q, ag):
@@ -503,20 +504,20 @@ async def t_session(lab, t):
                     cs[ip].cookies.clear()
             finally:
                 sem.release()
-        for k in range(t['n']):
+        for k in range(int(t['dur'] * rate)):
             if lab.stop.is_set():
                 break
-            w = t0 + k / t['rate'] - lp.time()
+            w = t0 + k / rate - lp.time()
             if w > 0:
                 await asyncio.sleep(w)
             await sem.acquire(); q, ag = next(its); tk = asyncio.ensure_future(go(q, ag)); run.add(tk); tk.add_done_callback(run.discard)
         if run:
             await asyncio.gather(*list(run), return_exceptions=True)
-    await asyncio.gather(*[one(ip, m, 1500 * j) for j, (ip, m) in enumerate(t['plan'].items())])
+    await asyncio.gather(*[one(ip, m, r, 1500 * j) for j, (ip, (m, r)) in enumerate(plan.items())])
     print(f"   имена cookie, которые ставит Google: {sorted(names) or 'нет ни одной'}", flush=True)
-    for ip, mode in t['plan'].items():
+    for ip, (mode, rt) in plan.items():
         q = sorted((r for r in rec if r['ip'] == ip), key=lambda r: r['t']); f = next((i + 1 for i, r in enumerate(q) if r['st'] in ('http_403', 'rate_limit')), None)
-        print(f"   {ip} «{mode}»: запросов {len(q)}; первый 403 — {'на № %d' % f if f else 'нет'}; ответы {dict(collections.Counter(r['st'] for r in q))}; медиана {med([r['d'] * 1000 for r in q if r['st'] in FAIL_OK_STATUSES]):.0f} мс", flush=True)
+        print(f"   {ip}{'*' if ip in SLOW else ''} «{mode}», {rt} запр./с: запросов {len(q)} за {q[-1]['t'] - q[0]['t'] if q else 0:.0f} с; первый 403 — {'на № %d, клиенту %.0f с' % (f, q[f - 1]['t'] - q[0]['t']) if f else 'нет'}; ответы {dict(collections.Counter(r['st'] for r in q))}; медиана {med([r['d'] * 1000 for r in q if r['st'] in FAIL_OK_STATUSES]):.0f} мс", flush=True)
     for c in cs.values():
         await c.aclose()
     lab.flush(rec, t['name'])

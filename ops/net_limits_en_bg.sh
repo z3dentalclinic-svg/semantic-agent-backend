@@ -2,7 +2,7 @@
 # Форма предела запросов с адреса: чтение журналов сделанных прогонов (parser/net_limits_en.py), запросов нет. Отдельный запуск: карты,
 # парсеры и сервис fgs-backend не меняются и не перезапускаются; прежние прогоны только читаются. Платных запросов нет.
 # На экран — только числа; ключи — зашифрованной выгрузкой.
-# Вариант в фоне: раздел L (часовой, суточный счёт, подсеть); вывод — out/net-live/limits.log, читать — ops/net_live_en_log.sh. Очередь Actions не держит.
+# Вариант в фоне: раздел M (возраст клиента и число его запросов к отказу); вывод — out/net-live/limits.log, читать — ops/net_live_en_log.sh. Очередь Actions не держит.
 # Запуск: Actions → «Server task» → ветка en-prefilter → ops/net_limits_en_bg.sh
 set -uo pipefail
 BASE=/opt/fgs/prefilter_en
@@ -48,6 +48,6 @@ systemd-run --quiet --collect --unit=fgs-net-limits -p User=fgs -p WorkingDirect
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -E EN_EXTRA_SITE="$SITE" "${ENVV[@]}" \
   -p Nice=19 -p IOSchedulingClass=idle -p OOMScoreAdjust=900 -p MemoryMax="$MEM_MAX" -p RuntimeMaxSec=1800 -p UMask=0027 \
   -p StandardOutput="append:$BASE/out/net-live/limits.log" -p StandardError="append:$BASE/out/net-live/limits.log" \
-  "$SVC_PY" -m parser.net_limits_en --out-base "$BASE/out" --parts hl
+  "$SVC_PY" -m parser.net_limits_en --out-base "$BASE/out" --parts hm
 sleep 2; echo "разбор журналов: $(systemctl is-active fgs-net-limits || true)"
 exit 0
