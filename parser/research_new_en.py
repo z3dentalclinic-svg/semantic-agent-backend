@@ -33,7 +33,10 @@ import urllib.request
 
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.1'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.2'
-RESEARCH_NEW_EN_BUILD = 'research_new_en_0.3'   # адрес, который очередь перевела на медленный темп после 403, остаётся на нём и в следующих очередях
+# RESEARCH_NEW_EN_BUILD = 'research_new_en_0.3'
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.4'   # Andrew 31.12.2026, 23:56 «да давай так»: после каждого готового сида, пока пул свободен, этот сид проходит тестовый
+                                                # парсер (parser/test_parser_en.py из ветки en-test-parsers); после фильтров — сверка найденного с годными ключами
+# 0.3:                                          # адрес, который очередь перевела на медленный темп после 403, остаётся на нём и в следующих очередях
                                                 # (у каждого парсера и сида очередь своя, сама она этого между очередями не помнит)
 # 0.2:                                          # перезапуск скрипта не плодит повторных прогонов: идущая или уже готовая очередь этого же сида подхватывается;
                                                 # фильтры стартуют при 3 000 МБ свободной памяти (было 5 000: столько после большого прогона не набирается)
@@ -59,6 +62,11 @@ CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': T
 CHAIN_NEED_MB = 3000                      # 0.2: потолок памяти процесса тот же (4,7 ГБ на весь скрипт); при нехватке ядро гасит цепочку, а не сервис
 CHAIN_MAX_SEC = 60 * 60
 CHAIN_MEM_WAIT_SEC = 90 * 60
+# 0.4: тестовый парсер на готовом сиде — в паузе между сидами исследования (пул адресов один)
+TEST_SRC = os.environ.get('EN_TEST_SRC') or '/opt/fgs/prefilter_en/src_test'      # отдельная папка кода ветки en-test-parsers
+TEST_COOL_SEC = 180                       # исследовательские парсеры идут мимо счётчика адресов: даём адресам остыть после прогона
+TEST_MAX_SEC = 300
+TEST_LIMIT = 3000
 
 now = lambda: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
 slug_of = lambda seed: ''.join(ch if ch.isalnum() else '-' for ch in seed.lower())[:40]
@@ -93,7 +101,7 @@ class State:
         self.path, self.lock = os.path.join(out, 'state.json'), threading.Lock()
         self.d = {'build': RESEARCH_NEW_EN_BUILD, 'started': now(), 'updated': now(), 'finished': None, 'region': [COUNTRY, CITY],
                   'seeds': list(seeds), 'now': None, 'runs': {s: {} for s in seeds}, 'seeds_done': [], 'chain': {},
-                  'slow_ips': sorted(SLOW_IPS.split(','))}
+                  'slow_ips': sorted(SLOW_IPS.split(',')), 'test': {}, 'compare': []}
         if os.path.isfile(self.path):                        # продолжение после остановки: готовые прогоны не повторяются
             try:
                 old = json.load(open(self.path, encoding='utf-8'))
@@ -103,6 +111,8 @@ class State:
                 self.d['started'] = old.get('started') or self.d['started']
                 self.d['slow_ips'] = sorted(set(self.d['slow_ips']) | set(old.get('slow_ips') or []))        # 0.3
                 self.d['seeds_done'] = [s for s in (old.get('seeds_done') or []) if s in seeds]
+                self.d['test'] = {s: c for s, c in (old.get('test') or {}).items() if c.get('status') == 'done' and s in seeds}      # 0.4
+                self.d['compare'] = list(old.get('compare') or [])
             except Exception as e:                           # noqa: BLE001
                 log(f'прежнее состояние не прочитано ({type(e).__name__}) — начинаю заново')
         self.save()
@@ -266,11 +276,82 @@ def chain_seed(st: State, out: str, out_base: str, seed: str) -> None:
     log(f"{seed} / фильтры: {'готово' if done else 'ОШИБКА, код ' + str(rc)}; {spent}")
 
 
+# ── 0.4: тестовый парсер на готовом сиде и сверка ─────────────────────────────────────────────────────────────────────
+def test_seed(st: State, out: str, out_base: str, seed: str) -> None:
+    """Пул свободен (исследование этого сида кончилось, следующего ещё не началось) → тестовый парсер на этом сиде, лимит 3 000."""
+    import glob
+    slug, c = slug_of(seed), st.d['test'].setdefault(seed, {})
+    if not os.path.isfile(os.path.join(TEST_SRC, 'parser', 'test_parser_en.py')):
+        c.update(status='нет кода тестового парсера')
+        st.save()
+        log(f'{seed} / тестовый парсер: нет кода в {os.path.basename(TEST_SRC)} — пропущен')
+        return
+    c.update(status='пауза перед тестом', at=now())
+    st.d['now'] = {'seed': seed, 'parser': 'тестовый парсер', 'stage': f'пауза {TEST_COOL_SEC} с перед запуском', 'at': now()}
+    st.save()
+    time.sleep(TEST_COOL_SEC)
+    b = any_busy()
+    if b:
+        c.update(status=f'не запущен: идёт прогон {b}')
+        st.save()
+        log(f'{seed} / тестовый парсер: пул занят прогоном {b} — пропущен')
+        return
+    c.update(status='идёт', started=now())
+    st.d['now'] = {'seed': seed, 'parser': 'тестовый парсер', 'stage': 'идёт', 'at': now()}
+    st.save()
+    log_path = os.path.join(out, f'test.log-{slug}')
+    try:
+        with open(log_path, 'a', encoding='utf-8') as f:
+            f.write(f'=== {now()} {RESEARCH_NEW_EN_BUILD}\n')
+            f.flush()
+            r = subprocess.run([sys.executable, '-m', 'parser.test_parser_en', '--out-base', out_base, '--seeds', seed, '--country', COUNTRY,
+                                '--language', LANGUAGE, '--city', CITY, '--limit', str(TEST_LIMIT)], cwd=TEST_SRC, stdout=f,
+                               stderr=subprocess.STDOUT, timeout=TEST_MAX_SEC)
+        rc = r.returncode
+    except subprocess.TimeoutExpired:
+        rc = f'дольше {TEST_MAX_SEC} с'
+    except Exception as e:                                   # noqa: BLE001
+        rc = type(e).__name__
+    summ = sorted(glob.glob(os.path.join(out_base, 'test-parser', f'*-{slug}', 'summary.json')))
+    s = {}
+    if rc == 0 and summ:
+        try:
+            s = json.load(open(summ[-1], encoding='utf-8'))
+        except Exception:                                    # noqa: BLE001
+            s = {}
+    if s and str(s.get('at') or '') >= c['started']:
+        c.update(status='done', finished=now(), **{k: s.get(k) for k in ('seconds', 'probe_s', 'build_s', 'sent_by_queue', 'sent_total', 'retried', 'lost',
+                                                                           'statuses', 'by_parser', 'by_agent', 'suggestions', 'in_flight', 'ips_used', 'ip_max',
+                                                                           'gaps_live', 'gaps_dead', 'aborted', 'dir')})
+        log(f"{seed} / тестовый парсер: {s.get('seconds')} с; запросов {s.get('sent_by_queue')} + повторов {s.get('retried')}, потеряно {s.get('lost')}; "
+            f"подсказок {s.get('suggestions')}; статусы {s.get('statuses')}; в пути {s.get('in_flight')}; с адреса до {s.get('ip_max')}; остановлен {s.get('aborted')}")
+    else:
+        c.update(status=f'ошибка: код {rc}', finished=now())
+        log(f'{seed} / тестовый парсер: ОШИБКА, код {rc} (журнал {os.path.basename(log_path)})')
+    st.d['now'] = None
+    st.save()
+
+
+def compare_log(st: State, out_base: str) -> None:
+    """Сверка тестового парсера с годными ключами исследования по всем сидам, где есть и то и другое (parser/test_compare_en.py) — строки с числами."""
+    try:
+        r = subprocess.run([sys.executable, '-m', 'parser.test_compare_en', '--out-base', out_base, '--tag', CHAIN_JOB['tag']], cwd=ROOT,
+                           capture_output=True, text=True, timeout=600, preexec_fn=lambda: os.nice(10))
+        lines = [x.strip()[:700] for x in (r.stdout or '').splitlines() if '%' in x]
+    except Exception as e:                                   # noqa: BLE001
+        lines = [f'сверка не прошла: {type(e).__name__}']
+    st.d['compare'] = lines
+    st.save()
+    for x in lines:
+        log('СВЕРКА ' + x)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description='Исследовательские прогоны EN-парсеров на новых сидах и сразу фильтры')
     ap.add_argument('--out-base', required=True)
     ap.add_argument('--seeds', default='', help='свои сиды через вертикальную черту; не указано — пять новых сидов')
     ap.add_argument('--no-chain', action='store_true')
+    ap.add_argument('--no-test', action='store_true')
     a = ap.parse_args(argv)
     seeds = [' '.join(x.split()) for x in a.seeds.split('|') if x.strip()] or list(SEEDS)
     out = os.path.join(a.out_base, 'research-new')
@@ -287,6 +368,8 @@ def main(argv=None) -> int:
             s = queue.pop(0)
             try:
                 chain_seed(st, out, a.out_base, s)
+                if st.d['chain'].get(s, {}).get('status') == 'done' and st.d['test'].get(s, {}).get('status') == 'done':      # 0.4
+                    compare_log(st, a.out_base)
             except Exception as e:                           # noqa: BLE001
                 st.d['chain'].setdefault(s, {}).update(status=f'ошибка: {type(e).__name__}')
                 st.save()
@@ -295,7 +378,9 @@ def main(argv=None) -> int:
     th = threading.Thread(target=chain_worker, name='chain', daemon=True)
     th.start()
     for seed in seeds:
-        if all(st.d['runs'][seed].get(p, {}).get('ok') for p in PARSERS) and st.d['chain'].get(seed, {}).get('status') == 'done':
+        # if all(st.d['runs'][seed].get(p, {}).get('ok') for p in PARSERS) and st.d['chain'].get(seed, {}).get('status') == 'done':
+        if (all(st.d['runs'][seed].get(p, {}).get('ok') for p in PARSERS) and st.d['chain'].get(seed, {}).get('status') == 'done'
+                and (a.no_test or st.d['test'].get(seed, {}).get('status') == 'done')):                                        # 0.4
             continue
         for parser in PARSERS:
             if st.d['runs'][seed].get(parser, {}).get('ok'):
@@ -320,10 +405,23 @@ def main(argv=None) -> int:
         ready = [p for p in PARSERS if st.d['runs'][seed].get(p, {}).get('ok')]
         need = [p for p in PARSERS if not st.d['runs'][seed].get(p, {}).get('skip')]
         if len(ready) == len(need):
-            st.d['seeds_done'].append(seed)
+            # st.d['seeds_done'].append(seed)
+            if seed not in st.d['seeds_done']:
+                st.d['seeds_done'].append(seed)
             st.save()
-            log(f'СИД ГОТОВ: {seed} — все прогоны есть, отправлен в фильтры')
-            if not a.no_chain:
+            # log(f'СИД ГОТОВ: {seed} — все прогоны есть, отправлен в фильтры')
+            log(f'СИД ГОТОВ: {seed} — все прогоны исследования есть')
+            if not a.no_test and st.d['test'].get(seed, {}).get('status') != 'done':                # 0.4: пул свободен — тестовый парсер на этом сиде
+                try:
+                    test_seed(st, out, a.out_base, seed)
+                except Exception as e:                       # noqa: BLE001
+                    st.d['test'].setdefault(seed, {}).update(status=f'ошибка: {type(e).__name__}')
+                    st.d['now'] = None
+                    st.save()
+                    log(f'{seed} / тестовый парсер: ошибка {type(e).__name__}')
+            # if not a.no_chain:
+            if not a.no_chain and st.d['chain'].get(seed, {}).get('status') != 'done':
+                log(f'{seed}: отправлен в фильтры')
                 queue.append(seed)
         else:
             log(f'СИД НЕ ГОТОВ: {seed} — есть {ready}, фильтры не запускаю')

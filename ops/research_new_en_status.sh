@@ -25,10 +25,16 @@ for s in d.get('seeds') or []:
         elif x.get('ok'): row.append(f"{p}: {x.get('total_queries')} запр., {x.get('total_keywords')} сырых ключей, {x.get('minutes')} мин" + (f", попыток {len(x.get('attempts') or [])}" if len(x.get('attempts') or []) > 1 else ''))
         else: row.append(f"{p}: НЕТ ({str(x.get('why'))[:90]})")
     c = (d.get('chain') or {}).get(s) or {}
-    print(f"{'ГОТОВ ' if s in (d.get('seeds_done') or []) else '      '}{s}: " + '; '.join(row) + f" | фильтры: {c.get('status', '—')} {c.get('spent', '')}")
+    t = (d.get('test') or {}).get(s) or {}
+    tt = (f"{t.get('seconds')} с, запросов {t.get('sent_by_queue')} + повторов {t.get('retried')}, потеряно {t.get('lost')}, подсказок {t.get('suggestions')}, в пути {(t.get('in_flight') or {}).get('median')}, "
+          f"с адреса до {t.get('ip_max')}, статусы {t.get('statuses')}, остановлен {t.get('aborted')}") if t.get('status') == 'done' else t.get('status', '—')
+    print(f"{'ГОТОВ ' if s in (d.get('seeds_done') or []) else '      '}{s}: " + '; '.join(row) + f" | фильтры: {c.get('status', '—')} {c.get('spent', '')} | тестовый парсер: {tt}")
 tot = sum((x.get('total_queries') or 0) for r in (d.get('runs') or {}).values() for x in r.values() if x.get('ok'))
-print(f"всего запросов в готовых прогонах: {tot}")
+print(f"всего запросов в готовых прогонах: {tot}; медленных адресов {len(d.get('slow_ips') or [])}")
+for x in d.get('compare') or []:
+    print('СВЕРКА ' + x)
 PY
 echo "== журнал =="; tail -n 14 "$OUT/bg.log" 2>/dev/null | cut -c1-230
+for f in "$OUT"/test.log-*; do [ -f "$f" ] || continue; echo "== тестовый парсер: $(basename "$f") =="; tail -n 4 "$f" | cut -c1-500; done
 for f in "$OUT"/chain.log-*; do [ -f "$f" ] || continue; echo "== фильтры: $(basename "$f") =="; grep -vE 'Warning|warn|Fetching|%\||^\s*$' "$f" | tail -n 14 | cut -c1-230; done
 exit 0
