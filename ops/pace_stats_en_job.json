@@ -1,0 +1,33 @@
+{
+ "note": "На что уходит время прогона (parser/pace_stats_en.py): только чтение журналов запросов уже сделанных прогонов. Andrew 31.12.2026, 06:29.",
+ "seeds": [
+  "iphone repair",
+  "solicitors london",
+  "can you take ibuprofen"
+ ],
+ "slow_ips": [
+  "ip01",
+  "ip02",
+  "ip03",
+  "ip04",
+  "ip07",
+  "ip08",
+  "ip09",
+  "ip11",
+  "ip13",
+  "ip15",
+  "ip17",
+  "ip22",
+  "ip24",
+  "ip25",
+  "ip27",
+  "ip29",
+  "ip32",
+  "ip33",
+  "ip36",
+  "ip40",
+  "ip44",
+  "ip45",
+  "ip48"
+ ]
+}
