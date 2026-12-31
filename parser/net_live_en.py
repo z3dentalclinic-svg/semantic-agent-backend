@@ -5,6 +5,7 @@ Net Live EN v0.1 — живые тесты пропускной способно
 Правила, зашитые в код:
   — рискованные тесты (быстрее нынешнего темпа) идут только на тестовой группе GROUP из шести адресов: трёх чувствительных и трёх выносливых;
   — весь пул — только на нынешнем темпе (_proven_tempo, 2 одновременных запроса на адрес);
+    v0.9: быстрый темп всем пулом — отдельный вид теста poolfast, только с ключом ok в задании (разрешение Andrew в чате), первый 403 останавливает весь прогон;
   — первый 403 или пять сбоев подряд на любом адресе останавливают тест;
   — всего не больше 300 000 запросов и не больше 6 заблокированных адресов за всё время (учёт — out/net-live/ledger.json);
   — перед тестом: не идёт ли прогон EN-парсеров, проба пула; после теста — проба ещё раз.
@@ -15,12 +16,14 @@ Net Live EN v0.1 — живые тесты пропускной способно
 """
 import argparse
 import asyncio
+import calendar
 import collections
 import gzip
 import hashlib
 import json
 import os
 import random
+import re
 import ssl
 import sys
 import time
@@ -42,7 +45,8 @@ from utils.proxy_pool import ProxyPool
 # NET_LIVE_EN_BUILD = 'net_live_en_0.4'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.5'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.6'
-NET_LIVE_EN_BUILD = 'net_live_en_0.8'   # v0.7: время ответа по адресам сегодня (byip); v0.8: общая очередь с соединениями, открытыми до старта   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+# NET_LIVE_EN_BUILD = 'net_live_en_0.8'
+NET_LIVE_EN_BUILD = 'net_live_en_0.9'   # v0.9: один прогон всем пулом на быстрой паузе с разрешения Andrew (poolfast), счёт запросов чужих прогонов за 15 минут, отдельная проба пула (probe)   # v0.7: время ответа по адресам сегодня (byip); v0.8: общая очередь с соединениями, открытыми до старта   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -712,10 +716,105 @@ async def t_recover(lab, t):
         await asyncio.sleep(t.get('every', 300))
 
 
+def others_900(now):
+    """v0.9: сколько запросов отправили с каждого адреса прогоны EN-парсеров за последние 15 минут (по их журналам) и когда был последний запрос."""
+    from parser.raw_count_en import RUNS_ENV, run_dirs
+    n, last, k, nolog = collections.Counter(), 0.0, 0, 0
+    for p in RUNS_ENV:
+        for name, d in run_dirs(p).items():
+            m = re.match(r'(\d{8})-(\d{6})', name)
+            if not m:
+                continue
+            base = calendar.timegm(time.strptime(m[1] + m[2], '%Y%m%d%H%M%S'))
+            if now - base > 4 * 3600:
+                continue
+            k += 1; path = os.path.join(d, 'request_log.jsonl.gz')
+            if not os.path.isfile(path):
+                nolog += 1; continue
+            with gzip.open(path, 'rt', encoding='utf-8') as f:
+                for line in f:
+                    try:
+                        x = json.loads(line); t = base + float(x['t_start'])
+                    except (ValueError, KeyError, TypeError):
+                        continue
+                    last = max(last, t)
+                    if now - 900 < t <= now + 5:
+                        n[str(x.get('client_id') or '')] += 1
+    return n, last, k, nolog
+
+
+async def t_probe(lab, t):
+    """v0.9: только проба пула, при надобности — через wait секунд после предыдущего теста."""
+    if t.get('wait'):
+        await asyncio.sleep(t['wait'])
+    pr = await probe(lab, t.get('tag', ''))
+    for ip in pr['blocked']:
+        if ip not in lab.led.resting():
+            lab.led.d['blocked'].append({'ip': ip, 'at': time.time(), 'step': t['name'], 'sent_test': 0, 'st': 'проба'})
+    lab.led.save()
+
+
+async def t_poolfast(lab, t):
+    """v0.9: ОДИН прогон всем пулом на быстрой паузе, одна общая очередь, два потока на адрес — как будущий парсер. Только с разрешением Andrew (ключ ok).
+    Защита: первый 403 останавливает весь прогон; адрес с пятью сбоями сети подряд выходит, его запросы уходят другим; сбоев больше 3% — останов;
+    с адреса не больше cap запросов; перед стартом счёт адреса за 15 минут (свой и чужих прогонов) не выше start_max."""
+    if not t.get('ok'):
+        print('   нет разрешения на быстрый темп всем пулом — пропущен', flush=True); return []
+    now = time.time(); oth, last, k, nolog = others_900(now)
+    before = {ip: lab.led.c900(ip, now) + oth.get(ip, 0) for ip in lab.px}
+    print(f"   прогонов EN-парсеров за 4 часа {k} (без журнала {nolog}), последний их запрос {'%.0f мин назад' % ((now - last) / 60) if last else 'раньше'}; счёт адресов за 15 минут до старта: медиана {med(list(before.values())):.0f}, наибольший {max(before.values())}", flush=True)
+    if max(before.values()) > t.get('start_max', 500):
+        print('   адреса не отдохнули — тест отложен', flush=True); lab.why = 'адреса не отдохнули'; return []
+    live = [ip for ip in lab.px if ip not in lab.led.resting()]
+    plan = collections.deque(queries(t.get('offset', 0))[:t['total']]); lo, hi = t['pause']
+    cs = {ip: lab.client(ip) for ip in live}; rec, out, sent, errs = [], {}, collections.Counter(), 0
+    bad403 = ('http_403', 'rate_limit')
+    c0, t0 = time.process_time(), time.time()
+
+    async def w(ip):
+        nonlocal errs
+        while plan and ip not in out and not lab.stop.is_set():
+            await asyncio.sleep(random.uniform(lo, hi))
+            if not plan or ip in out or lab.stop.is_set() or time.time() - t0 >= t['dur'] or sent[ip] >= t['cap']:
+                return
+            x, ag = plan.popleft(); sent[ip] += 1
+            r = await lab.fetch(cs[ip], x, ag, timeout=t.get('timeout', 2.0))
+            r.update(ip=ip, step='весь пул', ag=ag, q=hash((x, ag))); rec.append(r); st = str(r['st'])
+            if st in FAIL_OK_STATUSES or st == 'http_400':
+                lab.fails[ip] = 0; continue
+            if st in bad403:
+                if ip not in lab.led.resting():
+                    lab.led.d['blocked'].append({'ip': ip, 'at': r['t'], 'step': t['name'], 'sent_test': sent[ip], 'st': st})
+                if not lab.stop.is_set():
+                    lab.why = f"{ip}: {st} на {r['t'] - t0:.1f}-й с, запрос адреса № {sent[ip]}"; lab.stop.set()
+                continue
+            errs += 1; lab.fails[ip] += 1; plan.append((x, ag))                            # сбой сети — запрос уходит в конец очереди, его возьмёт другой адрес
+            if lab.fails[ip] >= FAILS_ROW:
+                out[ip] = round(r['t'] - t0, 1)
+            if errs > 0.03 * max(1000, len(rec)) and not lab.stop.is_set():
+                lab.why = f'сбоев сети {errs} из {len(rec)}'; lab.stop.set()
+    try:
+        await asyncio.gather(*[w(ip) for ip in live for _ in range(t.get('workers', 2))])
+        cpu, wall = time.process_time() - c0, time.time() - t0
+    finally:
+        for c in cs.values():
+            await c.aclose()
+    done = sum(1 for r in rec if r['t'] + r['d'] <= t0 + 20); ok = [r for r in rec if r['st'] in FAIL_OK_STATUSES]
+    print(f"   ИТОГО: отправлено {len(rec)} за {wall:.1f} с; за первые 20 с готово {done}; ответы {dict(collections.Counter(r['st'] for r in rec))}; пустых {np.mean([r['st'] == 'empty' for r in ok]) if ok else 0:.1%}; в очереди осталось {len(plan)}", flush=True)
+    print(f"   по 5 секунд: {[sum(1 for r in rec if a <= r['t'] + r['d'] - t0 < a + 5) for a in range(0, 25, 5)]}; процессор {cpu / max(1, len(rec)) * 1000:.2f} мс на запрос, {cpu / wall:.0%} ядра", flush=True)
+    for nm, g in (('быстрые', [ip for ip in live if ip in SLOW]), ('остальные', [ip for ip in live if ip not in SLOW])):
+        v = [sent[ip] for ip in g]; d = [r['d'] * 1000 for r in ok if r['ip'] in set(g)]
+        print(f"   {nm} адреса ({len(g)}): запросов с адреса {min(v)}–{med(v):.0f}–{max(v)}, ответ {med(d):.0f} мс, 90% {pct(d, 90):.0f}, 99% {pct(d, 99):.0f}", flush=True)
+    er = collections.Counter(r['ip'] for r in rec if str(r['st']).startswith('error:'))
+    print(f"   сбои сети: {dict(er) or 'нет'}; вышли из прогона: {out or 'никто'}; счёт адресов за 15 минут после прогона: наибольший {max(before[ip] + sent[ip] for ip in live)}", flush=True)
+    lab.flush(rec, t['name'])
+    return rec
+
+
 RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget, 'session': t_session}
 SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http, 'sched': t_sched}
-FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek, 'errs': t_errs, 'byip': t_byip}
-POOL = {'queue': t_queue}
+FREE = {'probe': t_probe, 'env': t_env, 'recover': t_recover, 'peek': t_peek, 'errs': t_errs, 'byip': t_byip}
+POOL = {'queue': t_queue, 'poolfast': t_poolfast}
 
 
 async def probe(lab, tag):
