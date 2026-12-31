@@ -42,7 +42,7 @@ from utils.proxy_pool import ProxyPool
 # NET_LIVE_EN_BUILD = 'net_live_en_0.4'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.5'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.6'
-NET_LIVE_EN_BUILD = 'net_live_en_0.7'   # v0.7: время ответа по адресам сегодня (byip)   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+NET_LIVE_EN_BUILD = 'net_live_en_0.8'   # v0.7: время ответа по адресам сегодня (byip); v0.8: общая очередь с соединениями, открытыми до старта   # v0.6: сбои сети по адресам из записей всех тестов (errs)   # v0.5: новый клиент на каждый всплеск (fresh), проверка сессии клиента: cookie против соединения (session)   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -472,6 +472,20 @@ async def t_queue(lab, t):
                     await stage(plan[s * n // m:(s + 1) * n // m], cs, name)
                     for c in cs.values():
                         await c.aclose()
+            elif mode == 'общая, соединения заранее':                                     # v0.8: по два соединения на адрес открываются до старта лёгким запросом /generate_204 (не подсказки)
+                cs = {ip: lab.client(ip) for ip in live}; bad = []
+
+                async def pre(ip):
+                    try:
+                        await cs[ip].get('https://www.google.com/generate_204', timeout=2.0)
+                    except Exception as e:                                                # noqa: BLE001
+                        bad.append(type(e).__name__)
+                await asyncio.gather(*[pre(ip) for ip in live for _ in range(2)]); lab.led.d['total'] += 2 * len(live)
+                print(f"   соединения открыты за {time.time() - t0:.2f} с, не открылось {len(bad)} из {2 * len(live)}", flush=True)
+                await asyncio.sleep(0.2); t0 = time.time()
+                await stage(plan, cs, name, resend=2.0)
+                for c in cs.values():
+                    await c.aclose()
             else:
                 cs = {ip: lab.client(ip) for ip in live}
                 await stage(plan, cs, name, resend=2.0)
@@ -479,7 +493,8 @@ async def t_queue(lab, t):
                     await c.aclose()
             dt = time.time() - t0; q = [r for r in rec if r['step'] == name]
             t20 = sum(1 for r in q if r['t'] + r['d'] <= t0 + 20)
-            print(f"   {name}: {len(q)} запросов за {dt:.1f} с ({len(q) / dt:.0f}/с); за первые 20 с готово {t20}; ответы {dict(collections.Counter(r['st'] for r in q))}", flush=True)
+            fst = [r['d'] * 1000 for ip in live for r in sorted((x for x in q if x['ip'] == ip), key=lambda x: x['t'])[:2]]
+            print(f"   {name}: {len(q)} запросов за {dt:.1f} с ({len(q) / dt:.0f}/с); за первые 20 с готово {t20}; первые два запроса адреса {med(fst):.0f} мс, все {med([r['d'] * 1000 for r in q]):.0f}; ответы {dict(collections.Counter(r['st'] for r in q))}", flush=True)
             await asyncio.sleep(t.get('rest', 20))
     lab.flush(rec, t['name'])
     return rec
