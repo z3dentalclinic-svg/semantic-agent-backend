@@ -3,7 +3,8 @@
 # Запуск: Actions → «Server task» → ветка en-research-new → ops/research_new_en_status.sh
 set -uo pipefail
 OUT=/opt/fgs/prefilter_en/out/research-new
-echo "сейчас $(date -u +'%F %T') UTC; скрипт исследования: $(systemctl is-active fgs-research-new 2>/dev/null || true); сервис: $(systemctl is-active fgs-backend || true); свободной памяти $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) МБ"
+PID=$(systemctl show -p MainPID --value fgs-backend 2>/dev/null || echo 0)
+echo "сейчас $(date -u +'%F %T') UTC; скрипт исследования: $(systemctl is-active fgs-research-new 2>/dev/null || true); сервис: $(systemctl is-active fgs-backend || true), в памяти $(awk '/VmRSS/ {print int($2/1024)}' "/proc/$PID/status" 2>/dev/null || echo '?') МБ; свободной памяти $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) МБ; нагрузка $(cut -d' ' -f1-3 /proc/loadavg)"
 [ -f "$OUT/state.json" ] || { echo "состояния ещё нет"; exit 0; }
 /opt/fgs/venv/bin/python - "$OUT/state.json" <<'PY'
 import json, sys

@@ -31,7 +31,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-RESEARCH_NEW_EN_BUILD = 'research_new_en_0.1'
+# RESEARCH_NEW_EN_BUILD = 'research_new_en_0.1'
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.2'   # перезапуск скрипта не плодит повторных прогонов: идущая или уже готовая очередь этого же сида подхватывается;
+                                                # фильтры стартуют при 3 000 МБ свободной памяти (было 5 000: столько после большого прогона не набирается)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
@@ -50,7 +52,8 @@ RUNS_DIRS = {p: os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en
 
 CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': True, 'rescue': True, 'twins': True,
              'codes': False, 'budget_usd': 3.0, 'export': False}
-CHAIN_NEED_MB = 5000                      # как в ops/chain_en_run.sh: цепочке нужно до 4,6 ГБ
+# CHAIN_NEED_MB = 5000                    # как в ops/chain_en_run.sh: цепочке нужно до 4,6 ГБ (0.1)
+CHAIN_NEED_MB = 3000                      # 0.2: потолок памяти процесса тот же (4,7 ГБ на весь скрипт); при нехватке ядро гасит цепочку, а не сервис
 CHAIN_MAX_SEC = 60 * 60
 CHAIN_MEM_WAIT_SEC = 90 * 60
 
@@ -116,6 +119,16 @@ def any_busy() -> str:
     return ''
 
 
+def adopt(st: 'State', seed: str, parser: str) -> str:
+    """→ batch_id очереди этого парсера, если она из одного этого сида, начата после старта исследования и идёт либо уже прошла; иначе ''."""
+    v, _code = call(f'/api/{parser}-map-en/batch/status')
+    items = (v or {}).get('items') or []
+    if (v and len(items) == 1 and str(items[0].get('seed') or '').lower() == seed.lower() and str(v.get('started_at') or '') >= st.d['started']
+            and (v.get('status') == 'running' or items[0].get('status') in ('done', 'done_analysis_error'))):
+        return str(v.get('batch_id') or '')
+    return ''
+
+
 def run_numbers(parser: str, run_id: str) -> dict:
     try:
         m = json.load(open(os.path.join(RUNS_DIRS[parser], run_id, 'meta.json'), encoding='utf-8'))
@@ -129,21 +142,25 @@ def run_parser(st: State, seed: str, parser: str) -> dict:
     t0 = time.time()
     while True:                                              # пул один: ждём, пока не кончится чужой прогон
         b = any_busy()
-        if not b:
+        if not b or (b == parser and adopt(st, seed, parser)):
             break
         if time.time() - t0 > BUSY_WAIT_MAX_SEC:
             return {'ok': False, 'why': f'пул занят прогоном {b} дольше {BUSY_WAIT_MAX_SEC // 60} мин'}
         st.d['now'] = {'seed': seed, 'parser': parser, 'stage': f'жду: идёт прогон {b}', 'at': now()}
         st.save()
         time.sleep(30)
-    params = {'seeds': seed, 'country': COUNTRY, 'language': LANGUAGE, 'city': CITY, 'slow_ips': SLOW_IPS}
-    if parser == 'suffix':
-        params.update(SUFFIX_PACE)
-    d, code = call(f'/api/{parser}-map-en/batch', timeout=90, **params)
-    if not d or d.get('status') != 'running':
-        return {'ok': False, 'why': f"очередь не запустилась: {code} {(d or {}).get('status')} {str((d or {}).get('note') or (d or {}).get('error') or '')[:80]}"}
-    bid = d.get('batch_id')
-    log(f"{seed} / {parser}: очередь {bid} запущена, пауза {d.get('pace')}, медленных адресов {len(d.get('ip_levels') or {})}")
+    bid = adopt(st, seed, parser)                            # 0.2: скрипт перезапускали — очередь этого сида уже идёт или готова
+    if bid:
+        log(f'{seed} / {parser}: подхвачена очередь {bid}')
+    else:
+        params = {'seeds': seed, 'country': COUNTRY, 'language': LANGUAGE, 'city': CITY, 'slow_ips': SLOW_IPS}
+        if parser == 'suffix':
+            params.update(SUFFIX_PACE)
+        d, code = call(f'/api/{parser}-map-en/batch', timeout=90, **params)
+        if not d or d.get('status') != 'running':
+            return {'ok': False, 'why': f"очередь не запустилась: {code} {(d or {}).get('status')} {str((d or {}).get('note') or (d or {}).get('error') or '')[:80]}"}
+        bid = d.get('batch_id')
+        log(f"{seed} / {parser}: очередь {bid} запущена, пауза {d.get('pace')}, медленных адресов {len(d.get('ip_levels') or {})}")
     t0, misses, view = time.time(), 0, None
     while True:
         time.sleep(POLL_SEC)
