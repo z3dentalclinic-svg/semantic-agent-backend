@@ -17,8 +17,10 @@ import statistics as st
 from parser.deep_prefix_en import ROOT
 from parser.raw_count_en import RUNS_ENV, run_dirs
 
-IP_BLOCK_STATS_EN_BUILD = 'ip_block_stats_en_0.1'
-BLOCK = lambda s: s == 'rate_limit' or s.startswith('http_4')
+# IP_BLOCK_STATS_EN_BUILD = 'ip_block_stats_en_0.1'
+# BLOCK = lambda s: s == 'rate_limit' or s.startswith('http_4')
+IP_BLOCK_STATS_EN_BUILD = 'ip_block_stats_en_0.2'   # v0.2: отказ — только 403 и 429 (http_400 — ошибка формы запроса, не блокировка адреса)
+BLOCK = lambda s: s in ('rate_limit', 'http_403', 'http_429')
 
 
 def main(argv=None) -> int:
@@ -46,7 +48,7 @@ def main(argv=None) -> int:
                     continue
                 s = str(x.get('status') or '')
                 per[str(x.get('client_id') or '')].append((float(x.get('t_start') or 0), str(x.get('agent') or ''), s))
-                stc[s if (s in ('ok', 'empty') or BLOCK(s)) else 'другое'] += 1
+                stc[s if (s in ('ok', 'empty', 'http_400') or BLOCK(s)) else 'другое'] += 1
         first, agents_before, after_ok, after_n, clean = [], [], [], [], 0
         ag_at = collections.Counter()
         for ip, rows in per.items():
