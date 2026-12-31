@@ -1,12 +1,11 @@
 {
- "note": "Живые тесты пропускной способности, ТЗ Andrew 31.12.2026. Третий запуск: разбор 403, проба отдыхающих адресов, безопасные тесты на нынешнем темпе вне тестовой группы.",
+ "note": "Живые тесты пропускной способности, ТЗ Andrew 31.12.2026. Четвёртый запуск: рабочий режим всплеска 9 запр./с на адрес после отдыха 1, 5 и 15 минут; в паузах — безопасные тесты на остальных адресах.",
  "tests": [
-  {"name": "peek1", "kind": "peek", "note": "что было перед 403 в тесте ladder2 — без запросов", "file": "ladder2"},
-  {"name": "recover1", "kind": "recover", "note": "проба адресов, получивших 403", "max_sec": 1, "every": 1},
-  {"name": "conn1", "kind": "conn", "note": "HTTP/1.1 против HTTP/2 на нынешнем темпе", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "modes": ["h1", "h2"], "rounds": 3, "n": 25, "pause": 0.3, "go_on": 1},
-  {"name": "variants1", "kind": "variants", "note": "страна запроса и узел подсказок на нынешнем темпе", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "n": 25, "pause": 0.3, "probe": false, "offset": 5000, "go_on": 1,
-   "variants": [{"name": "google.com, ie"}, {"name": "google.com, gb", "gl": "gb"}, {"name": "google.com, us", "gl": "us"}, {"name": "suggestqueries, ie", "host": "suggestqueries.google.com"}, {"name": "clients1, ie", "host": "clients1.google.com"}, {"name": "google.ie, ie", "host": "www.google.ie"}]},
-  {"name": "queue1", "kind": "queue", "note": "весь пул без тестовой группы, нынешний темп: 9 этапов по очереди против одной общей очереди, по 3000 запросов", "modes": ["этапы", "общая"], "stages": 9, "total": 3000, "rounds": 2, "rest": 25, "exclude": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "probe": false, "offset": 7000, "go_on": 1},
-  {"name": "http1", "kind": "http", "note": "цена запроса для процессора: httpx против aiohttp", "ips": ["ip01", "ip03", "ip04", "ip08", "ip09", "ip13", "ip10", "ip16", "ip18", "ip23", "ip30", "ip31"], "modes": ["httpx", "aiohttp"], "rate": 2.5, "dur": 20, "rounds": 2, "go_on": 1}
+  {"name": "rest1m", "kind": "bursts", "note": "9 запр./с × 20 с (180 запросов на адрес), отдых по минуте", "ips": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "rate": 9, "dur": 20, "rests": [60, 60, 60], "offset": 1000},
+  {"name": "queue2", "kind": "queue", "note": "44 адреса, нынешний темп, по 3000 запросов: 9 этапов, 9 этапов без пересоздания клиентов, одна очередь", "modes": ["этапы", "этапы+", "общая"], "stages": 9, "total": 3000, "rounds": 1, "rest": 20, "exclude": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "probe": false, "offset": 2000, "go_on": 1},
+  {"name": "rest5m", "kind": "bursts", "note": "тот же всплеск после пяти минут отдыха", "ips": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "rate": 9, "dur": 20, "rests": [], "rest_since": 300, "probe": false, "offset": 16000},
+  {"name": "sched1", "kind": "sched", "note": "ровный интервал против 1, 2, 3 потоков при 2,8 запр./с", "ips": ["ip01", "ip09", "ip44", "ip10", "ip16", "ip30"], "modes": ["ровный интервал", "1 поток", "2 потока", "3 потока"], "rate": 2.8, "dur": 25, "rounds": 2, "probe": false, "go_on": 1},
+  {"name": "queue3", "kind": "queue", "note": "повтор: этапы без пересоздания клиентов и одна очередь", "modes": ["общая", "этапы+", "этапы"], "stages": 9, "total": 3000, "rounds": 1, "rest": 20, "exclude": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "probe": false, "offset": 12000, "go_on": 1},
+  {"name": "rest15m", "kind": "bursts", "note": "тот же всплеск после пятнадцати минут отдыха", "ips": ["ip02", "ip22", "ip40", "ip12", "ip14", "ip19"], "rate": 9, "dur": 20, "rests": [], "rest_since": 900, "offset": 9000, "probe": false}
  ]
 }

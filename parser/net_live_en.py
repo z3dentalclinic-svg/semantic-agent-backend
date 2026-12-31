@@ -38,7 +38,8 @@ from utils.proxy_pool import ProxyPool
 
 # NET_LIVE_EN_BUILD = 'net_live_en_0.1'
 # NET_LIVE_EN_BUILD = 'net_live_en_0.2'
-NET_LIVE_EN_BUILD = 'net_live_en_0.3'   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
+# NET_LIVE_EN_BUILD = 'net_live_en_0.3'
+NET_LIVE_EN_BUILD = 'net_live_en_0.4'   # v0.4: этапы без пересоздания клиентов («этапы+»), расписание запросов на адресе (sched)   # v0.3: разбор сохранённых записей (peek), проба отдыхающих адресов в общем задании   # v0.2: отдых с последнего запроса (rest_since), сравнение библиотек (http), темп безопасных тестов ограничен кодом
 GROUP = ('ip02', 'ip22', 'ip40', 'ip12', 'ip14', 'ip19')                                  # три быстрых («чувствительных») и три выносливых
 SLOW = set(json.load(open(os.path.join(ROOT, 'ops', 'pace_stats_en_job.json'), encoding='utf-8'))['slow_ips'])
 MAX_TOTAL, MAX_BLOCKED, FAILS_ROW = 300_000, 6, 5
@@ -450,7 +451,13 @@ async def t_queue(lab, t):
                 break
             n = t['total']; plan = [pool[(k + i) % len(pool)] for i in range(n)]; k += n
             name = f"{mode} {rnd + 1}"; t0 = time.time()
-            if mode == 'этапы':
+            if mode == 'этапы+':                                                          # v0.4: те же этапы, но клиенты живут весь прогон, общий SSL-контекст, таймаут 2 с
+                m = t['stages']; cs = {ip: lab.client(ip) for ip in live}
+                for s in range(m):
+                    await stage(plan[s * n // m:(s + 1) * n // m], cs, name, resend=2.0)
+                for c in cs.values():
+                    await c.aclose()
+            elif mode == 'этапы':
                 m = t['stages']
                 for s in range(m):
                     cs = {ip: httpx.AsyncClient(proxy=lab.px[ip]) for ip in live}         # как в run_stage: новые клиенты на каждый этап
@@ -466,6 +473,32 @@ async def t_queue(lab, t):
             t20 = sum(1 for r in q if r['t'] + r['d'] <= t0 + 20)
             print(f"   {name}: {len(q)} запросов за {dt:.1f} с ({len(q) / dt:.0f}/с); за первые 20 с готово {t20}; ответы {dict(collections.Counter(r['st'] for r in q))}", flush=True)
             await asyncio.sleep(t.get('rest', 20))
+    lab.flush(rec, t['name'])
+    return rec
+
+
+async def t_sched(lab, t):
+    """Расписание на адресе при одной и той же частоте: ровный интервал против 1, 2 и 3 потоков с паузой. Не быстрее нынешнего темпа."""
+    ips = t['ips']; rec = []; f = t['rate']; k = 0
+    lat = {ip: 0.08 if ip in SLOW else 0.17 for ip in ips}
+    for rnd in range(t.get('rounds', 1)):
+        order = list(t['modes']); random.shuffle(order)
+        for mode in order:
+            if lab.stop.is_set():
+                break
+            step = f'{mode}'; cs = {ip: lab.client(ip) for ip in ips}; k += 1
+            its = {ip: iter(queries(t.get('offset', 0) + (k * 17 + j) * 131)) for j, ip in enumerate(ips)}
+            if mode == 'ровный интервал':
+                await asyncio.gather(*[lab.rate(ip, cs[ip], its[ip], f, t['dur'], 4, rec, step) for ip in ips])
+            else:
+                n = int(mode.split()[0]); ps = {ip: max(0.02, n / f - lat[ip]) for ip in ips}
+                await asyncio.gather(*[lab.loop(ip, cs[ip], its[ip], (ps[ip], ps[ip] * 1.05), t['dur'], n, rec, step) for ip in ips])
+            for c in cs.values():
+                await c.aclose()
+            await asyncio.sleep(3)
+    for mode in t['modes']:
+        q = [r for r in rec if r['step'] == mode]; d = [r['d'] * 1000 for r in q if r['st'] in FAIL_OK_STATUSES]
+        print(f"   {mode}: {len(q)} запросов, {len(q) / max(1, t['dur'] * t.get('rounds', 1) * len(ips)):.2f}/с на адрес; медиана {med(d):.0f} мс, 90% {pct(d, 90):.0f}, 99% {pct(d, 99):.0f}; ответы {dict(collections.Counter(r['st'] for r in q))}", flush=True)
     lab.flush(rec, t['name'])
     return rec
 
@@ -583,7 +616,7 @@ async def t_recover(lab, t):
 
 
 RISKY = {'ladder': t_ladder, 'bursts': t_bursts, 'budget': t_budget}
-SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http}
+SAFE = {'conn': t_conn, 'variants': t_variants, 'http': t_http, 'sched': t_sched}
 FREE = {'env': t_env, 'recover': t_recover, 'peek': t_peek}
 POOL = {'queue': t_queue}
 
