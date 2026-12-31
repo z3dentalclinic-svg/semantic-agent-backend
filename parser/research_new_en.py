@@ -1,0 +1,312 @@
+"""
+Research New EN v0.1 — исследовательские прогоны EN-парсеров на новых сидах, сид за сидом, и сразу фильтры
+(Andrew 31.12.2026, 22:28–22:55: «на текущих ресерч парсерах прогнать ещё 5–7 тестовых сидов… результаты обязательно прогнать
+через фильтры»; «сделай скрипт, чтобы он показывал, на каком этапе парсинг, и после окончания сида… сразу результат отправлять
+в фильтры»; платная часть фильтров разрешена заранее: «как только сид прошёл, сразу отправляй его в фильтры, не жди»).
+
+Что делает. По каждому сиду по очереди запускает четыре исследовательских парсера рабочего сервиса — suffix, prefix, infix, missed —
+их обычными очередями (/api/<парсер>-map-en/batch, один сид в очереди): полная карта, все агенты, тот же темп и те же правила
+(проба пула, сбоев не больше 3 %), что у прежних 13 сидов. Отличается только регион: Великобритания, Лондон (решение Andrew).
+Когда у сида готовы все четыре прогона, сид сразу уходит в цепочку фильтров (parser/chain_run_en.py — тот же набор слоёв, что
+в контрольном прогоне 23.12: l25, l3, control, groups, tails, rescue, twins), а парсинг следующего сида идёт дальше.
+
+Чего НЕ делает. Код парсеров, генераторов, фильтров и сервиса не меняет; сервис не перезапускает; файлы ops/chain_en_job.json и
+ops/chain_en_seeds.json не трогает (задание и список прогонов для цепочки пишет в свою папку out/research-new).
+
+Состояние — out/research-new/state.json (этап, сколько запросов записано из скольких, готовые сиды, фильтры); читать —
+ops/research_new_en_status.sh. На экран и в журнал — только числа, метки ipNN, названия сидов и этапов; ключи не печатаются.
+
+Метки чувствительных адресов (SLOW_IPS). 31.12.2026 в Webshare заменены прежние ip42 и ip43; из-за этого сдвинулись метки ещё
+15 адресов (метка — место адреса в пуле). Список ниже — те же 23 чувствительных адреса под новыми метками плюс два новых адреса
+(ip01, ip04), про которые ещё ничего не известно. Сверка — по отпечаткам ops/ip_marks_en.sh до и после замены.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.1'
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
+PARSERS = ('suffix', 'prefix', 'infix', 'missed')
+COUNTRY, LANGUAGE, CITY = 'gb', 'en', 'London'
+# прежние 23 метки: ip01 02 03 04 07 08 09 11 13 15 17 22 24 25 27 29 32 33 36 40 44 45 48 (до замены адресов 31.12.2026)
+SLOW_IPS = ('ip01,ip02,ip03,ip04,ip07,ip08,ip09,ip11,ip13,ip15,ip17,ip19,ip22,ip25,ip27,ip28,ip29,ip30,ip33,ip35,ip36,'
+            'ip42,ip44,ip45,ip48')
+SUFFIX_PACE = {'pace_level': 2, 'accel': 0, 'fastest_level': 2}          # так шла очередь суффикса на прежних сидах (0,35–0,40 с)
+API = 'http://127.0.0.1:8000'
+POLL_SEC = 20
+RUN_MAX_SEC = 3 * 3600                    # один парсер на одном сиде: прежние прогоны шли 3–47 минут
+BUSY_WAIT_MAX_SEC = 40 * 60
+TRIES = 2
+RUNS_DIRS = {p: os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en_runs' for p in PARSERS}
+
+CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': True, 'rescue': True, 'twins': True,
+             'codes': False, 'budget_usd': 3.0, 'export': False}
+CHAIN_NEED_MB = 5000                      # как в ops/chain_en_run.sh: цепочке нужно до 4,6 ГБ
+CHAIN_MAX_SEC = 60 * 60
+CHAIN_MEM_WAIT_SEC = 90 * 60
+
+now = lambda: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+slug_of = lambda seed: ''.join(ch if ch.isalnum() else '-' for ch in seed.lower())[:40]
+
+
+def log(msg: str) -> None:
+    print(f"{time.strftime('%d.%m %H:%M:%S', time.gmtime())} {msg}", flush=True)
+
+
+def call(path: str, timeout: float = 40.0, **params):
+    """→ (ответ сервиса или None, код HTTP или название ошибки). Ключ владельца берётся из окружения и никуда не печатается."""
+    q = urllib.parse.urlencode({k: v for k, v in params.items() if v is not None})
+    req = urllib.request.Request(f'{API}{path}' + (f'?{q}' if q else ''),
+                                 headers={'Authorization': 'Bearer ' + os.environ['ACCESS_OWNER_KEY'].strip(),
+                                          'User-Agent': 'fgs-research-new'})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read()), r.status
+    except urllib.error.HTTPError as e:
+        try:
+            return json.loads(e.read()), e.code
+        except Exception:                                    # noqa: BLE001
+            return None, e.code
+    except Exception as e:                                   # noqa: BLE001
+        return None, type(e).__name__
+
+
+class State:
+    """Состояние в файле: пишется целиком, через временный файл."""
+
+    def __init__(self, out: str, seeds):
+        self.path, self.lock = os.path.join(out, 'state.json'), threading.Lock()
+        self.d = {'build': RESEARCH_NEW_EN_BUILD, 'started': now(), 'updated': now(), 'finished': None, 'region': [COUNTRY, CITY],
+                  'seeds': list(seeds), 'now': None, 'runs': {s: {} for s in seeds}, 'seeds_done': [], 'chain': {}}
+        if os.path.isfile(self.path):                        # продолжение после остановки: готовые прогоны не повторяются
+            try:
+                old = json.load(open(self.path, encoding='utf-8'))
+                for s in seeds:
+                    self.d['runs'][s] = {p: r for p, r in (old.get('runs') or {}).get(s, {}).items() if r.get('ok')}
+                self.d['chain'] = {s: c for s, c in (old.get('chain') or {}).items() if c.get('status') == 'done' and s in seeds}
+                self.d['started'] = old.get('started') or self.d['started']
+            except Exception as e:                           # noqa: BLE001
+                log(f'прежнее состояние не прочитано ({type(e).__name__}) — начинаю заново')
+        self.save()
+
+    def save(self) -> None:
+        with self.lock:
+            self.d['updated'] = now()
+            tmp = self.path + '.tmp'
+            with open(tmp, 'w', encoding='utf-8') as f:
+                json.dump(self.d, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, self.path)
+
+
+def any_busy() -> str:
+    """Идёт ли сейчас очередь или прогон какого-нибудь EN-парсера (пул адресов один)."""
+    for p in PARSERS:
+        d, code = call(f'/api/{p}-map-en/batch/status')
+        if d and (d.get('status') == 'running' or d.get('run')):
+            return p
+    return ''
+
+
+def run_numbers(parser: str, run_id: str) -> dict:
+    try:
+        m = json.load(open(os.path.join(RUNS_DIRS[parser], run_id, 'meta.json'), encoding='utf-8'))
+        return {k: m.get(k) for k in ('status', 'total_queries', 'total_keywords', 'started_at', 'finished_at')}
+    except Exception as e:                                   # noqa: BLE001
+        return {'meta_error': type(e).__name__}
+
+
+def run_parser(st: State, seed: str, parser: str) -> dict:
+    """Одна очередь из одного сида → {'ok', 'run_id', числа}."""
+    t0 = time.time()
+    while True:                                              # пул один: ждём, пока не кончится чужой прогон
+        b = any_busy()
+        if not b:
+            break
+        if time.time() - t0 > BUSY_WAIT_MAX_SEC:
+            return {'ok': False, 'why': f'пул занят прогоном {b} дольше {BUSY_WAIT_MAX_SEC // 60} мин'}
+        st.d['now'] = {'seed': seed, 'parser': parser, 'stage': f'жду: идёт прогон {b}', 'at': now()}
+        st.save()
+        time.sleep(30)
+    params = {'seeds': seed, 'country': COUNTRY, 'language': LANGUAGE, 'city': CITY, 'slow_ips': SLOW_IPS}
+    if parser == 'suffix':
+        params.update(SUFFIX_PACE)
+    d, code = call(f'/api/{parser}-map-en/batch', timeout=90, **params)
+    if not d or d.get('status') != 'running':
+        return {'ok': False, 'why': f"очередь не запустилась: {code} {(d or {}).get('status')} {str((d or {}).get('note') or (d or {}).get('error') or '')[:80]}"}
+    bid = d.get('batch_id')
+    log(f"{seed} / {parser}: очередь {bid} запущена, пауза {d.get('pace')}, медленных адресов {len(d.get('ip_levels') or {})}")
+    t0, misses, view = time.time(), 0, None
+    while True:
+        time.sleep(POLL_SEC)
+        v, code = call(f'/api/{parser}-map-en/batch/status')
+        if not v or v.get('batch_id') != bid:
+            misses += 1
+            if misses >= 15:                                 # пять минут сервис не отвечает или отдаёт чужую очередь
+                return {'ok': False, 'why': f'потеряна очередь {bid}: {code}', 'batch_id': bid}
+            continue
+        misses, view = 0, v
+        it = (v.get('items') or [{}])[0]
+        run = v.get('run') or {}
+        pr = run.get('progress') or {}
+        st.d['now'] = {'seed': seed, 'parser': parser, 'batch_id': bid, 'batch_status': v.get('status'), 'item_status': it.get('status'),
+                       'attempts': len(it.get('attempts') or []), 'run_id': run.get('run_id'), 'stage': pr.get('stage'),
+                       'recorded': pr.get('recorded'), 'planned': pr.get('planned'), 'keywords': pr.get('keywords'),
+                       'answers_429': pr.get('answers_429'), 'fails': pr.get('fails'), 'dead_ips': sorted((pr.get('dead_ips') or {}).keys()),
+                       'stages_done': len(pr.get('stages_done') or []), 'run_elapsed_s': run.get('elapsed_s'),
+                       'last_probe': v.get('last_probe'), 'at': now()}
+        st.save()
+        if v.get('status') != 'running':
+            break
+        if time.time() - t0 > RUN_MAX_SEC:
+            call(f'/api/{parser}-map-en/batch/stop')
+            return {'ok': False, 'why': f'дольше {RUN_MAX_SEC // 3600} ч — очередь остановлена после текущего прогона', 'batch_id': bid}
+    it = (view.get('items') or [{}])[0]
+    out = {'ok': it.get('status') in ('done', 'done_analysis_error') and bool(it.get('run_id')), 'batch_id': bid,
+           'batch_status': view.get('status'), 'item_status': it.get('status'), 'run_id': it.get('run_id'),
+           'attempts': [{k: a.get(k) for k in ('pace', 'result', 'fail_pct', 'total_queries', 'keys', 'minutes', 'dead_ips', 'new_slow_ips', 'error')}
+                        for a in (it.get('attempts') or [])],
+           'minutes': round((time.time() - t0) / 60, 1), 'slow_ips_after': sorted((view.get('ip_levels') or {}).keys())}
+    if out['run_id']:
+        out.update(run_numbers(parser, out['run_id']))
+    if not out['ok']:
+        out['why'] = f"очередь кончилась: {view.get('status')}, сид: {it.get('status')}, {str(view.get('error') or '')[:120]}"
+    return out
+
+
+# ── фильтры: сид со всеми четырьмя прогонами → цепочка ─────────────────────────────────────────────────────────────────
+def free_mb() -> int:
+    try:
+        for line in open('/proc/meminfo'):
+            if line.startswith('MemAvailable'):
+                return int(line.split()[1]) // 1024
+    except Exception:                                        # noqa: BLE001
+        pass
+    return 0
+
+
+def chain_seed(st: State, out: str, out_base: str, seed: str) -> None:
+    slug, c = slug_of(seed), st.d['chain'].setdefault(seed, {})
+    runs = [f"{p}={st.d['runs'][seed][p]['run_id']}" for p in PARSERS if st.d['runs'][seed].get(p, {}).get('ok')]
+    job_path, seeds_path, log_path = (os.path.join(out, f'{n}-{slug}') for n in ('job.json', 'seeds.json', 'chain.log'))
+    json.dump(dict(CHAIN_JOB, seeds=[seed]), open(job_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    json.dump({'note': 'новые сиды 31.12.2026, регион gb / London', 'seeds': {seed: runs}}, open(seeds_path, 'w', encoding='utf-8'),
+              ensure_ascii=False, indent=1)
+    c.update(status='жду память', queued=now(), runs=len(runs), log=os.path.basename(log_path))
+    st.save()
+    t0 = time.time()
+    while free_mb() < CHAIN_NEED_MB:
+        if time.time() - t0 > CHAIN_MEM_WAIT_SEC:
+            c.update(status='не запущена: мало памяти', free_mb=free_mb())
+            st.save()
+            log(f'{seed} / фильтры: свободной памяти {free_mb()} МБ, нужно {CHAIN_NEED_MB} — не запущены')
+            return
+        time.sleep(60)
+    c.update(status='идут', started=now(), free_mb=free_mb())
+    st.save()
+    log(f'{seed} / фильтры: запуск, прогонов {len(runs)}, свободной памяти {c["free_mb"]} МБ')
+    try:
+        with open(log_path, 'a', encoding='utf-8') as f:
+            f.write(f'=== {now()} {RESEARCH_NEW_EN_BUILD}\n')
+            f.flush()
+            r = subprocess.run([sys.executable, '-m', 'parser.chain_run_en', '--job', job_path, '--seeds-file', seeds_path,
+                                '--out-base', out_base], cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, timeout=CHAIN_MAX_SEC,
+                               preexec_fn=lambda: os.nice(10))
+        rc = r.returncode
+    except subprocess.TimeoutExpired:
+        rc = 'дольше часа'
+    except Exception as e:                                   # noqa: BLE001
+        rc = type(e).__name__
+    spent = ''
+    try:
+        for line in open(log_path, encoding='utf-8', errors='replace'):
+            if line.startswith('РАСХОД:'):
+                spent = line.strip()[:160]
+    except Exception:                                        # noqa: BLE001
+        pass
+    done = rc == 0 and os.path.isfile(os.path.join(out_base, f"{CHAIN_JOB['tag']}-{slug}", 'result.jsonl.gz'))
+    c.update(status='done' if done else f'ошибка: код {rc}', finished=now(), spent=spent)
+    st.save()
+    log(f"{seed} / фильтры: {'готово' if done else 'ОШИБКА, код ' + str(rc)}; {spent}")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description='Исследовательские прогоны EN-парсеров на новых сидах и сразу фильтры')
+    ap.add_argument('--out-base', required=True)
+    ap.add_argument('--seeds', default='', help='свои сиды через вертикальную черту; не указано — пять новых сидов')
+    ap.add_argument('--no-chain', action='store_true')
+    a = ap.parse_args(argv)
+    seeds = [' '.join(x.split()) for x in a.seeds.split('|') if x.strip()] or list(SEEDS)
+    out = os.path.join(a.out_base, 'research-new')
+    os.makedirs(out, exist_ok=True)
+    st = State(out, seeds)
+    log(f'{RESEARCH_NEW_EN_BUILD}: сидов {len(seeds)}, регион {COUNTRY} / {CITY}, парсеры {", ".join(PARSERS)}; медленных адресов {len(SLOW_IPS.split(","))}')
+    queue, stop = [], threading.Event()
+
+    def chain_worker():
+        while not (stop.is_set() and not queue):
+            if not queue:
+                time.sleep(5)
+                continue
+            s = queue.pop(0)
+            try:
+                chain_seed(st, out, a.out_base, s)
+            except Exception as e:                           # noqa: BLE001
+                st.d['chain'].setdefault(s, {}).update(status=f'ошибка: {type(e).__name__}')
+                st.save()
+                log(f'{s} / фильтры: ошибка {type(e).__name__}')
+
+    th = threading.Thread(target=chain_worker, name='chain', daemon=True)
+    th.start()
+    for seed in seeds:
+        if all(st.d['runs'][seed].get(p, {}).get('ok') for p in PARSERS) and st.d['chain'].get(seed, {}).get('status') == 'done':
+            continue
+        for parser in PARSERS:
+            if st.d['runs'][seed].get(parser, {}).get('ok'):
+                continue
+            if parser == 'infix' and len(seed.split()) < 2:
+                st.d['runs'][seed][parser] = {'ok': False, 'why': 'сид из одного слова — инфикса нет', 'skip': True}
+                continue
+            res = {}
+            for attempt in range(1, TRIES + 1):
+                res = run_parser(st, seed, parser)
+                res['try'] = attempt
+                if res.get('ok'):
+                    break
+                log(f"{seed} / {parser}: попытка {attempt} не удалась — {res.get('why')}")
+                time.sleep(60)
+            st.d['runs'][seed][parser] = res
+            st.d['now'] = None
+            st.save()
+            if res.get('ok'):
+                log(f"{seed} / {parser}: готов за {res.get('minutes')} мин; запросов {res.get('total_queries')}, сырых ключей {res.get('total_keywords')}, "
+                    f"попыток {len(res.get('attempts') or [])}")
+        ready = [p for p in PARSERS if st.d['runs'][seed].get(p, {}).get('ok')]
+        need = [p for p in PARSERS if not st.d['runs'][seed].get(p, {}).get('skip')]
+        if len(ready) == len(need):
+            st.d['seeds_done'].append(seed)
+            st.save()
+            log(f'СИД ГОТОВ: {seed} — все прогоны есть, отправлен в фильтры')
+            if not a.no_chain:
+                queue.append(seed)
+        else:
+            log(f'СИД НЕ ГОТОВ: {seed} — есть {ready}, фильтры не запускаю')
+    stop.set()
+    th.join(timeout=CHAIN_MAX_SEC + CHAIN_MEM_WAIT_SEC + 600)
+    st.d['finished'] = now()
+    st.d['now'] = None
+    st.save()
+    log(f"ВСЁ: сидов готово {len(st.d['seeds_done'])} из {len(seeds)}; фильтры готовы у {sum(c.get('status') == 'done' for c in st.d['chain'].values())}")
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
