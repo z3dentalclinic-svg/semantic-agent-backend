@@ -259,7 +259,8 @@ CHROME_BCD_SKIP: set = set()
 # PARSER_BUILD = "suffix_parser_en_0.11"
 # PARSER_BUILD = "suffix_parser_en_0.12"     # сборка суффиксного парсера, с которой снята копия
 # PARSER_BUILD = "prefix_parser_en_0.1"      # сборка префиксного парсера, с которой снята копия
-PARSER_BUILD = "missed_parser_en_0.1"
+# PARSER_BUILD = "missed_parser_en_0.1"
+PARSER_BUILD = "missed_parser_en_0.2"   # общая очередь запросов вместо этапов (parser/send_pool_en.py), прежняя отправка — EN_SEND_MODE=stages
 
 try:
     from utils.proxy_pool import ProxyPool
@@ -268,6 +269,17 @@ except ImportError:
         from proxy_pool import ProxyPool
     except ImportError:
         ProxyPool = None
+
+# v0.14: общая очередь запросов на все парсеры, агентов и пользователей (parser/send_pool_en.py; решение Andrew 31.12.2026)
+try:
+    from parser.send_pool_en import SEND_POOL_EN_BUILD, get_sender
+except ImportError:
+    try:
+        from send_pool_en import SEND_POOL_EN_BUILD, get_sender
+    except ImportError:
+        SEND_POOL_EN_BUILD, get_sender = None, None
+# "shared" — общая очередь; "stages" — прежняя отправка этапами. Откат без правки кода: переменная EN_SEND_MODE=stages
+SEND_MODE = os.getenv("EN_SEND_MODE", "shared")
 
 try:
     from utils.geo_uule import get_uule
@@ -1106,7 +1118,9 @@ class MissedParserEN:
         headers = self._headers_for(client, google_client, language, country, ua_family, extra_headers)
 
         try:
-            response = await client.get(url, params=params, headers=headers, timeout=10.0)
+            # response = await client.get(url, params=params, headers=headers, timeout=10.0)
+            # v0.14: у клиентов общей очереди таймаут свой (2 с) — зависший запрос быстрее повторить через другой адрес
+            response = await client.get(url, params=params, headers=headers, timeout=getattr(client, "_fgs_timeout", 10.0))
         except Exception as e:
             return [], f"error:{type(e).__name__}", None
 
@@ -1688,7 +1702,10 @@ class MissedParserEN:
                     abort_fail_share: Optional[float] = None,
                     exclude_ips: Optional[list] = None,
                     only_requests: Optional[list] = None,
-                    ip_pause: Optional[dict] = None) -> MissedParseResult:
+                    # ip_pause: Optional[dict] = None) -> MissedParseResult:
+                    ip_pause: Optional[dict] = None,
+                    send_mode: Optional[str] = None,
+                    send_prio: int = 0) -> MissedParseResult:
         """
         Main parse method.
 
@@ -1823,6 +1840,8 @@ class MissedParserEN:
                                   else (float(_v), float(_v)))
         _fail_final = [0]                 # итоговых сбоев на этапах
         _abort: dict = {}                 # заполняется при остановке прогона
+        # v0.14: "shared" — общая очередь (send_mode, иначе SEND_MODE); send_prio: 0 — прогон пользователя, 1 — исследование (после пользователей)
+        _shared = bool(get_sender) and SEQUENTIAL_AGENTS and (send_mode or SEND_MODE) == "shared"
 
         def _snapshot() -> dict:
             return {
@@ -2705,7 +2724,56 @@ class MissedParserEN:
                              rotate_every=STAGE_ROTATE_EVERY,                                    # v0.11
                              ip_pause={k: list(v) for k, v in _ip_pause.items()})                # v0.12
 
+            # ── v0.14: общая очередь ──
+            # Вызовы run_stage ниже те же, но этап не ждёт окончания прежнего: его план сразу встаёт в общую очередь на все адреса, парсеры и
+            # прогоны. Темп и счётчик адресов держит отправитель (stage_pause и ip_pause здесь не действуют). Прежний run_stage остаётся ниже.
+            _seq_info["send_mode"] = "shared" if _shared else "stages"
+            _send_run = None
+            if _shared:
+                async def _shared_fetch(sq, c, agent, last, label):
+                    _client_ids[id(c)] = label
+                    _st = await fetch_one_tracked(sq, c, force_client=agent, defer_fail=not last)
+                    _fail_final[0] = _send_run.fails
+                    return _st
+
+                def _shared_unsent(sq, agent, status):
+                    _record_results(sq, [], 0.0, agent=getattr(sq, "client_override", None) or agent, status=status)
+
+                _seq_info["send_pool"] = SEND_POOL_EN_BUILD
+                _send_run = get_sender().open_run(
+                    _shared_fetch, _shared_unsent, name=f"missed: {seed}"[:60], prio=send_prio, skip=list(_dead_ips),
+                    fail_share=abort_fail_share, planned=lambda: _progress_state["planned"])
+                # прогон отменили или он упал — его запросы уходят из очереди вместе с задачей
+                _send_task, _send_cb = asyncio.current_task(), (lambda _t, _r=_send_run: _r.close())
+                _send_task.add_done_callback(_send_cb)
+
+            async def _shared_wait(done: bool = False):
+                """Дождаться всех поставленных этапов; done=True — прогон закончен, итоги переносятся в сводку."""
+                _logged = _seq_info.setdefault("_logged", [0])
+                try:
+                    for _s in list(_send_run.stages):
+                        await _s.wait()
+                finally:
+                    if done:
+                        _send_run.close()
+                        _send_task.remove_done_callback(_send_cb)      # иначе долгая задача держала бы в памяти все свои прогоны
+                for _s in _send_run.stages[_logged[0]:]:
+                    _stage_log.append(_s.log_row())
+                _logged[0] = len(_send_run.stages)
+                _retries[0], _fail_final[0] = _send_run.retried, _send_run.fails
+                if _send_run.aborted:
+                    _abort.update(_send_run.aborted, recorded=len(trace_entries))
+                for _l, _d in _send_run.dead.items():
+                    _dead_ips.setdefault(_l, _d)
+                if done:
+                    _seq_info.pop("_logged", None)
+
             # ── 1. Блоки — первыми, на двух адресах, по которым ещё ничего не шло ──
+            # v0.14: в общей очереди блокам отдаются два адреса с наибольшим запасом; пока блоки идут, очередь эти адреса не трогает
+            _lease = None
+            if _shared and include_base and (include_human or include_mobile):
+                _lease = get_sender().lease(2)
+                _live0 = await _lease.take()
             _b_names, _b_coros = [], []
             if include_human and include_base:
                 _b_names.append("human")
@@ -2721,7 +2789,8 @@ class MissedParserEN:
             if _b_coros:
                 _progress_state["stage"] = "blocks"
                 _t_blocks = time.time()
-                _b_done = await asyncio.gather(*_b_coros, return_exceptions=True)
+                # _b_done = await asyncio.gather(*_b_coros, return_exceptions=True)
+                _b_done = await (_lease.run(_b_coros) if _lease else asyncio.gather(*_b_coros, return_exceptions=True))   # v0.14
                 for _name, _res in zip(_b_names, _b_done):
                     _experiments[_name] = _res if isinstance(_res, dict) else {"status": f"error:{type(_res).__name__}"}
                 _seq_info["blocks_seconds"] = round(time.time() - _t_blocks, 1)
@@ -2923,6 +2992,13 @@ class MissedParserEN:
                     "rotations": dict(_rot),                 # v0.11
                 })
 
+            if _shared:                                      # v0.14: тот же вызов, но план уходит в общую очередь и этап не ждёт
+                async def run_stage(agent: str, plan: list, stage: str, skip_proxies: tuple = ()):
+                    if not plan or _send_run.aborted:
+                        return
+                    _progress_state["stage"] = "shared"
+                    _send_run.submit(agent, plan, stage)
+
             # ── 4. Агенты по очереди ──
             # await run_stage("chrome", _base_agent_plan("chrome"), "chrome")
             # await run_stage("firefox", _base_agent_plan("firefox"), "firefox")
@@ -2969,6 +3045,8 @@ class MissedParserEN:
             if _only is not None:
                 _seq_info["only_requests"] = {"given": len(_only), "sent_plan": _progress_state["planned"]
                                               + (_bigram_info.get("requests") or 0)}
+            if _shared:                                      # v0.14: все этапы стоят в очереди — дождаться их
+                await _shared_wait(done=True)
             _seq_info["retried"] = _retries[0]
             _seq_info["fails_final"] = _fail_final[0]          # v0.9
             _seq_info["aborted"] = dict(_abort) if _abort else None
@@ -3134,7 +3212,8 @@ class MissedParserEN:
                              # "ips_per_agent": EXTRA_AGENT_IPS if _extra_agents else 0},
                              "ips_per_agent": (_seq_info.get("ips", 0) if SEQUENTIAL_AGENTS else EXTRA_AGENT_IPS) if _extra_agents else 0},
             # v0.6
-            "run_mode": "sequential" if SEQUENTIAL_AGENTS else "parallel_roles",
+            # "run_mode": "sequential" if SEQUENTIAL_AGENTS else "parallel_roles",
+            "run_mode": "shared" if _shared else "sequential" if SEQUENTIAL_AGENTS else "parallel_roles",      # v0.14
             "sequential": _seq_info,
         }
 
