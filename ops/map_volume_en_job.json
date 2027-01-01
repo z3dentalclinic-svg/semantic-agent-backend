@@ -1,0 +1,31 @@
+{
+ "note": "Частота планировщика для подсказок живых попыток и ночного сбора; только обучающие сиды.",
+ "seeds": {
+  "can you take ibuprofen": "world",
+  "iphone repair": "world",
+  "solicitors london": "world",
+  "best women's running shoes": "world",
+  "rtx 3060 price": "world",
+  "car hire no deposit": "world",
+  "import car from uk": "world",
+  "what is a heat pump": "world",
+  "mobile tyre fitting near me": "world",
+  "how much does it cost to replace a boiler": "world",
+  "epson et-2850 driver download": "world",
+  "dental implants": "gb",
+  "volkswagen passat battery": "gb",
+  "delivery service": "gb"
+ },
+ "swap": {
+  "iphone repair": [
+   "repair",
+   "repairs"
+  ]
+ },
+ "sources": [
+  "limit-mix/b1/*/*/answers.jsonl.gz",
+  "limit-mix/b2/*/*/answers.jsonl.gz",
+  "limit-live/a2/*.trace.jsonl.gz",
+  "map-crawl/c1/*/answers.jsonl.gz"
+ ]
+}
