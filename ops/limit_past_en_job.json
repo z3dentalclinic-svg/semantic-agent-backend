@@ -1,0 +1,13 @@
+{
+ "note": "Andrew 01.01.2027, 05:14: «предложить точное решение… несколько итераций». Проверка правила деления на готовых настоящих ответах Google: опыт deep_triple_en от 27.12.2026 (solicitors london и solicitors) и пять прогонов solicitors london. Сети нет.",
+ "pub": "export_pub_limit.pem",
+ "triples": ["gb1-with", "gb1-without"],
+ "agents": ["chrome", "firefox", "safari"],
+ "runs": [
+  "suffix=20261206-171026-solicitors-london",
+  "suffix=20261206-201155-solicitors-london",
+  "prefix=20261207-012531-solicitors-london",
+  "infix=20261209-004300-solicitors-london",
+  "missed=20261209-183323-solicitors-london"
+ ]
+}
