@@ -39,7 +39,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from parser.limit_live_en import ABC, FULL, Lab, active, export, norm, place_of, pool_free                 # noqa: E402
+from parser.limit_live_en import ABC, FULL, Lab, export, norm, place_of, pool_free                 # noqa: E402
 from parser.request_queue_en import Request, RequestQueue                                             # noqa: E402
 
 # LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.1'
@@ -316,7 +316,8 @@ def main(argv=None) -> int:
         return 0
     t0, said, free_since, need = time.time(), '', None, float(job.get('cool_sec', 600))
     while True:
-        why = pool_free(a.out_base) or ('идёт живой разбор' if active('fgs-limit-live') else '')
+        # why = pool_free(a.out_base) or ('идёт живой разбор' if active('fgs-limit-live') else '')
+        why = pool_free(a.out_base)                            # сравнение идёт первым, живой разбор ждёт его (limit_live_en 0.6)
         if why:
             free_since = None
             if why != said:

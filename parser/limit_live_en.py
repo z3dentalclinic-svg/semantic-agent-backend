@@ -54,7 +54,8 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.2'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.3'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.4'
-LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.5'           # 0.5: блок heads — потолок способа: пропущенный ключ с целиком набранным началом; 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
+# LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.5'
+LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.6'           # 0.6: ждёт и живое сравнение (limit_mix_en) — оно важнее и короче; 0.5: блок heads — потолок способа: пропущенный ключ с целиком набранным началом; 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
 ABC = 'abcdefghijklmnopqrstuvwxyz'
 FULL = 15
 RUNS_ENV = {'suffix': 'SUFFIX_EN_RUNS_DIR', 'prefix': 'PREFIX_EN_RUNS_DIR', 'infix': 'INFIX_EN_RUNS_DIR', 'missed': 'MISSED_EN_RUNS_DIR'}
@@ -545,7 +546,7 @@ def main(argv=None) -> int:
     t0, said, free_since = time.time(), '', None
     need = float(job.get('cool_sec', 600))
     while True:
-        why = pool_free(a.out_base)
+        why = pool_free(a.out_base) or ('живое сравнение ещё не прошло' if active('fgs-limit-mix') else '')
         if why:
             free_since = None
             if why != said:
