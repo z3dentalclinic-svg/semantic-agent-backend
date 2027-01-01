@@ -35,7 +35,10 @@ import urllib.request
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.2'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.3'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.4'
-RESEARCH_NEW_EN_BUILD = 'research_new_en_0.5'   # 01.01, 02:10: после большого прогона сервис держит 5,4 ГБ, свободно 2,1 ГБ — фильтры ждали память и не стартовали.
+# RESEARCH_NEW_EN_BUILD = 'research_new_en_0.5'
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.6'   # Andrew 01.01, 05:19 «да пожалуй нужно»: один раз, сразу после тестового парсера очередного сида (пул свободен),
+                                                # карта на 3000 запросов идёт вживую по трём прежним сидам (Ирландия / Дублин) и сверяется с базой архива
+# 0.5:                                          # 01.01, 02:10: после большого прогона сервис держит 5,4 ГБ, свободно 2,1 ГБ — фильтры ждали память и не стартовали.
                                                 # Теперь в расчёт берётся и своп (на сервере 4 ГБ, свободен): порог свободной памяти ниже, но вместе со свопом — не меньше 5 500 МБ
 # 0.4:                                          # Andrew 31.12.2026, 23:56 «да давай так»: после каждого готового сида, пока пул свободен, этот сид проходит тестовый
                                                 # парсер (parser/test_parser_en.py из ветки en-test-parsers); после фильтров — сверка найденного с годными ключами
@@ -78,6 +81,7 @@ TEST_SRC = os.environ.get('EN_TEST_SRC') or '/opt/fgs/prefilter_en/src_test'    
 # TEST_COOL_SEC = 180                     # исследовательские парсеры идут мимо счётчика адресов: даём адресам остыть после прогона
 TEST_COOL_SEC = 300                       # 01.01: в первом же прогоне один адрес получил 403 — пауза перед тестом длиннее (счёт адреса за 15 минут успевает упасть на треть)
 TEST_MAX_SEC = 300
+OLD_TEST = {'seeds': ('iphone repair', 'can you take ibuprofen', 'mobile tyre fitting near me'), 'country': 'ie', 'city': 'Dublin', 'pause': 10}   # 0.6
 TEST_LIMIT = 3000
 
 now = lambda: time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
@@ -125,6 +129,8 @@ class State:
                 self.d['seeds_done'] = [s for s in (old.get('seeds_done') or []) if s in seeds]
                 self.d['test'] = {s: c for s, c in (old.get('test') or {}).items() if c.get('status') == 'done' and s in seeds}      # 0.4
                 self.d['compare'] = list(old.get('compare') or [])
+                if (old.get('old_test') or {}).get('status') == 'done':                                                        # 0.6
+                    self.d['old_test'] = old['old_test']
             except Exception as e:                           # noqa: BLE001
                 log(f'прежнее состояние не прочитано ({type(e).__name__}) — начинаю заново')
         self.save()
@@ -355,6 +361,46 @@ def test_seed(st: State, out: str, out_base: str, seed: str) -> None:
     st.save()
 
 
+def old_test(st: State, out: str, out_base: str) -> None:
+    """0.6: карта на 3000 запросов вживую на прежних сидах — один раз, в той же паузе, что и тестовый парсер очередного сида."""
+    c = st.d.setdefault('old_test', {})
+    time.sleep(20)
+    b = any_busy()
+    if b:
+        c.update(status=f'не запущен: идёт прогон {b}')
+        st.save()
+        log(f'прежние сиды / тестовый парсер: пул занят прогоном {b} — отложен до следующего сида')
+        return
+    c.update(status='идёт', started=now())
+    st.d['now'] = {'seed': 'прежние сиды', 'parser': 'тестовый парсер', 'stage': 'идёт', 'at': now()}
+    st.save()
+    try:
+        with open(os.path.join(out, 'test-old.log'), 'a', encoding='utf-8') as f:
+            f.write(f'=== {now()} {RESEARCH_NEW_EN_BUILD}\n')
+            f.flush()
+            r = subprocess.run([sys.executable, '-m', 'parser.test_parser_en', '--out-base', out_base, '--seeds', '|'.join(OLD_TEST['seeds']),
+                                '--country', OLD_TEST['country'], '--language', LANGUAGE, '--city', OLD_TEST['city'], '--limit', str(TEST_LIMIT),
+                                '--pause', str(OLD_TEST['pause'])], cwd=TEST_SRC, stdout=f, stderr=subprocess.STDOUT, timeout=600)
+        rc = r.returncode
+    except subprocess.TimeoutExpired:
+        rc = 'дольше 600 с'
+    except Exception as e:                                   # noqa: BLE001
+        rc = type(e).__name__
+    c.update(status='done' if rc == 0 else f'ошибка: код {rc}', finished=now())
+    log(f'прежние сиды / тестовый парсер: код {rc}')
+    try:
+        r = subprocess.run([sys.executable, '-m', 'parser.test_old_en', '--out-base', out_base], cwd=ROOT, capture_output=True, text=True, timeout=300,
+                           preexec_fn=lambda: os.nice(10))
+        lines = [x.strip()[:700] for x in (r.stdout or '').splitlines() if '%' in x]
+    except Exception as e:                                   # noqa: BLE001
+        lines = [f'сверка не прошла: {type(e).__name__}']
+    c['compare'] = lines
+    for x in lines:
+        log('ПРЕЖНИЕ СИДЫ ' + x)
+    st.d['now'] = None
+    st.save()
+
+
 def compare_log(st: State, out_base: str) -> None:
     """Сверка тестового парсера с годными ключами исследования по всем сидам, где есть и то и другое (parser/test_compare_en.py) — строки с числами."""
     try:
@@ -442,6 +488,13 @@ def main(argv=None) -> int:
                     st.d['now'] = None
                     st.save()
                     log(f'{seed} / тестовый парсер: ошибка {type(e).__name__}')
+                if (st.d.get('old_test') or {}).get('status') != 'done':                            # 0.6: прежние сиды — один раз, пул ещё свободен
+                    try:
+                        old_test(st, out, a.out_base)
+                    except Exception as e:                   # noqa: BLE001
+                        st.d['now'] = None
+                        st.save()
+                        log(f'прежние сиды / тестовый парсер: ошибка {type(e).__name__}')
             # if not a.no_chain:
             if not a.no_chain and st.d['chain'].get(seed, {}).get('status') != 'done':
                 log(f'{seed}: отправлен в фильтры')

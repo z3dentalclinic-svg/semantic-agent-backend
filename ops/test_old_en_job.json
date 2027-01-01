@@ -1,0 +1,7 @@
+{
+ "note": "Andrew 01.01.2027, 05:19: карта на 3000 запросов вживую на трёх прежних сидах, регион как в прежнем исследовании — Ирландия / Дублин. База сидов — закрытый список из архива en_map_pack.",
+ "country": "ie",
+ "city": "Dublin",
+ "inbox": "ops/test_old_en_inbox.json",
+ "seeds": ["iphone repair", "can you take ibuprofen", "mobile tyre fitting near me"]
+}
