@@ -1,0 +1,9 @@
+{
+ "note": "Andrew 01.01.2027, 05:14: на сиде delivery service найти точную причину потерь ключей за лимитом подсказок. Закрытая выгрузка готовых данных для разбора (сети нет).",
+ "seed": "delivery service",
+ "tags": ["n0", "x1"],
+ "inbox": "ops/ext_compare_en_inbox.json",
+ "pub": "export_pub_limit.pem",
+ "parts": ["keys", "prefix"],
+ "max_mb": 12
+}
