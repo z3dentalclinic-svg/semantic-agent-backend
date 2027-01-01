@@ -10,5 +10,5 @@ sudo -u fgs -H git -C "$SRC" fetch --quiet --depth 1 origin en-research-new && s
 echo "код: $(sudo -u fgs -H git -C "$SRC" log --format='%h %cd' --date=iso -1)"
 SITE=$("$BASE/venv/bin/python" -c 'import site; print(site.getsitepackages()[0])')
 systemd-run --quiet --wait --pipe --collect -p User=fgs -p WorkingDirectory="$SRC" -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -E EN_EXTRA_SITE="$SITE" \
-  -p Nice=15 -p MemoryMax=1500M -p RuntimeMaxSec=600 "$SVC_PY" -m parser.test_compare_en --out-base "$BASE/out" 2>&1 | cut -c1-900
+  -p Nice=15 -p MemoryMax=1500M -p RuntimeMaxSec=600 "$SVC_PY" -m parser.test_compare_en --out-base "$BASE/out" --tag n0 2>&1 | cut -c1-1400   # 01.01: метка n0 (цепочка без «контроля»); было без --tag (n1) и cut -c1-900
 exit 0
