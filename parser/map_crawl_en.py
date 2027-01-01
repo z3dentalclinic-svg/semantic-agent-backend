@@ -1,5 +1,5 @@
 """
-Map Crawl EN v0.1 — ЖИВЫЕ ЗАПРОСЫ: обучающие ответы Google для пересборки карты EN (передача «пересборка карты EN без подгонки», 01.01.2027).
+Map Crawl EN v0.3 — ЖИВЫЕ ЗАПРОСЫ: обучающие ответы Google для пересборки карты EN (передача «пересборка карты EN без подгонки», 01.01.2027).
 
 Зачем. На прежних и на новых сидах потерянные ключи прячутся за полными ответами: у 94% потерянных ключей «после сида» ответ на первые две буквы полный.
 Достать их можно только делением полного ответа следующей буквой, а таких ответов в архиве нет: исследование дальше пар не шло. Здесь один раз собираются глубокие
@@ -28,12 +28,60 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
     sys.path.append(_extra)
 
 from parser.limit_live_en import active, place_of, pool_free, slug_of                    # noqa: E402
-from parser.limit_mix_en import LIMIT_MIX_EN_BUILD, pack, recorded                       # noqa: E402
+from parser.limit_mix_en import LIMIT_MIX_EN_BUILD                                       # noqa: E402
 from parser.map_crawl_queue_en import MAP_CRAWL_QUEUE_EN_BUILD, CrawlQueue               # noqa: E402
 from parser.map_data_en import write                                                     # noqa: E402
 
 # MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.1'
-MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.2'          # 0.2: очередь map_crawl_queue_en — ещё другая форма сида и замер «сид без одного слова»; лимит тот же
+# MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.2'        # 0.2: очередь map_crawl_queue_en — ещё другая форма сида и замер «сид без одного слова»; лимит тот же
+MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.3'          # 0.3: рядом с подсказками сохраняются метки Google (подтипы); сами запросы те же
+
+
+def with_marks(P):
+    """Запрос к Google тот же; метки подсказок (подтипы) откладываются в сторону: сам тестовый парсер их не хранит. → {(агент, запрос, курсор, добавки): метки}"""
+    plain, box = P.fetch_suggestions_ex, {}
+
+    async def fetch(query, country, language, client, google_client='firefox', cursor_position=None, **k):
+        res, st, http = await plain(query, country, language, client, google_client, cursor_position, **k)
+        m = getattr(res, 'meta', None)
+        if m and len(m) == len(res):
+            box[google_client, query, cursor_position, str(k.get('extra_params'))] = ['.'.join(str(z) for z in (x[1] or ())) if len(x) > 1 else '' for x in m]
+        return res, st, http
+    P.fetch_suggestions_ex = fetch
+    return box
+
+
+def marked(Q, rows, box):
+    """Как limit_mix_en.recorded, но с метками девятым полем."""
+    def row(r, suggestions):
+        t, s = [str(x) for x in suggestions], r.source
+        m = box.pop((r.agent, s.query, s.cp_override, str(getattr(s, 'extra_params', None))), None)
+        rows.append([r.parser, r.agent, r.block, str(r.raw), r.text, r.cursor, r.extra, t, m if m and len(m) == len(t) else []])
+
+    class Rec(Q):
+        def on_response(self, r, suggestions):
+            row(r, suggestions)
+            return super().on_response(r, suggestions)
+
+        def already_sent(self, r, suggestions):
+            n = len(rows)                                       # если запрос есть среди кандидатов карты, базовый класс сам зовёт on_response
+            super().already_sent(r, suggestions)
+            if len(rows) == n:
+                row(r, suggestions)
+    return Rec
+
+
+def pack9(path):
+    """Как limit_mix_en.pack, с метками: одинаковые строки хранятся один раз."""
+    S, out = {}, {'rows': []}
+    ix = lambda x: S.setdefault(x, len(S))
+    with gzip.open(path, 'rt', encoding='utf-8') as f:
+        out['head'] = json.loads(next(f))
+        for line in f:
+            r = json.loads(line)
+            out['rows'].append([ix(r[0]), ix(r[1]), ix(r[2]), ix(r[3]), ix(r[4]), r[5], ix(r[6]), [ix(x) for x in r[7]], [ix('#' + x) for x in r[8]]])
+    out['S'] = list(S)
+    return out
 
 
 def ready(d):
@@ -46,7 +94,8 @@ async def work(job, out_base, seal_out=True):
     import parser.test_parser_en as T
     plain, base = T.RequestQueue, os.path.join(out_base, 'map-crawl', job['tag'])
     os.makedirs(base, exist_ok=True)
-    P, bad = T.SuffixParserEN(lang=job['language']), 0
+    # P, bad = T.SuffixParserEN(lang=job['language']), 0                                      (0.2)
+    bad = 0
     for n, it in enumerate(job['runs']):
         seed, lim = it['seed'], int(it.get('limit') or job['limit'])
         d = os.path.join(base, f"{slug_of(seed)}-{it['country']}-{lim}")
@@ -55,7 +104,9 @@ async def work(job, out_base, seal_out=True):
         os.makedirs(d, exist_ok=True)
         last, rows = {}, []
         # Q = recorded(type('Q', (MixQueue,), {'opts': job.get('opts') or {}}), rows)          (0.1)
-        Q = recorded(type('Q', (CrawlQueue,), {'opts': job.get('opts') or {}}), rows)
+        # Q = recorded(type('Q', (CrawlQueue,), {'opts': job.get('opts') or {}}), rows)        (0.2)
+        P = T.SuffixParserEN(lang=job['language'])
+        Q = marked(type('Q', (CrawlQueue,), {'opts': job.get('opts') or {}}), rows, with_marks(P))
         T.RequestQueue = lambda *a, _Q=Q, **k: last.setdefault('q', _Q(*a, **k))
         try:
             s = await T.run_seed(seed, it['country'], job['language'], it.get('city'), lim, 1, d, P)
@@ -80,7 +131,8 @@ async def work(job, out_base, seal_out=True):
         os.replace(f + '.tmp', f)
         if seal_out:
             o = os.path.join(out_base, 'map-rebuild'); os.makedirs(o, exist_ok=True)
-            write(o, f"crawl-{job['tag']}-{slug_of(seed)}", pack(f), time.time())
+            # write(o, f"crawl-{job['tag']}-{slug_of(seed)}", pack(f), time.time())          (0.2)
+            write(o, f"crawl-{job['tag']}-{slug_of(seed)}", pack9(f), time.time())
         if job.get('pause'):
             await asyncio.sleep(job['pause'])
     print('ВСЁ', flush=True)
