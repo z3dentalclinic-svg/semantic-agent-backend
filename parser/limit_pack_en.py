@@ -22,7 +22,8 @@ from parser.planner_deep_en import unbox
 from parser.test_compare_en import PARSERS, slug_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LIMIT_PACK_EN_BUILD = 'limit_pack_en_0.1'
+# LIMIT_PACK_EN_BUILD = 'limit_pack_en_0.1'
+LIMIT_PACK_EN_BUILD = 'limit_pack_en_0.2'          # 0.2: поле meta_types — по выбранным блокам ещё и метки Google (тип, подтипы, релевантность) и метка адреса
 
 
 class Ix:
@@ -94,9 +95,11 @@ def main(argv=None) -> int:
         if not os.path.isfile(f):
             print(f'{p}: трассы нет'); continue
         S, Q, Lx, AG, TY, VA, SV, ST, SD = Ix(), Ix(), Ix(), Ix(), Ix(), Ix(), Ix(), Ix(), Ix()
-        cols = {k: array.array('i') for k in ('ag', 'ty', 'va', 'sv', 'q', 'cp', 'st', 'L', 'sd')}
+        MT, IP = Ix(), Ix()
+        mt_keep = set(job.get('meta_types', {}).get(p) or ())
+        cols = {k: array.array('i') for k in ('ag', 'ty', 'va', 'sv', 'q', 'cp', 'st', 'L', 'sd', 'mt', 'ip')}
         n, skipped = 0, collections.Counter()
-        keep = set(job.get('types', {}).get(p) or ())
+        keep = mt_keep or set(job.get('types', {}).get(p) or ())
         for t in jl(f):
             if keep and t.get('suffix_type') not in keep:
                 skipped[t.get('suffix_type')] += 1
@@ -112,7 +115,9 @@ def main(argv=None) -> int:
             cols['st'].append(ST(t.get('status') or ''))
             cols['L'].append(Lx(tuple(S(str(x)) for x in (t.get('results') or ()))))
             cols['sd'].append(SD(str(t.get('seed_variant') or '')))
-        parts[p] = {'S': S.v, 'Q': Q.v, 'L': [list(x) for x in Lx.v], 'AG': AG.v, 'TY': TY.v, 'VA': VA.v, 'SV': SV.v, 'ST': ST.v, 'SD': SD.v, 'cols': {k: list(v) for k, v in cols.items()}}
+            cols['mt'].append(MT(json.dumps(t.get('meta') or [], separators=(',', ':'))) if mt_keep else -1)
+            cols['ip'].append(IP(str(t.get('client_id') or '')) if mt_keep else -1)
+        parts[p] = {'S': S.v, 'Q': Q.v, 'L': [list(x) for x in Lx.v], 'AG': AG.v, 'TY': TY.v, 'VA': VA.v, 'SV': SV.v, 'ST': ST.v, 'SD': SD.v, 'MT': MT.v, 'IP': IP.v, 'cols': {k: list(v) for k, v in cols.items()}}
         print(f"{p}: запросов {n}, пропущено {sum(skipped.values())}; разных подсказок {len(S.v)}, разных строк запроса {len(Q.v)}, разных ответов {len(Lx.v)}; {time.time() - t0:.0f} с", flush=True)
 
     for name, pack in parts.items():
