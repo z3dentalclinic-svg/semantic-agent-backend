@@ -12,6 +12,7 @@ Map Data EN v0.1 — закрытая выгрузка ГОТОВЫХ ответ
   rows     все 18 сидов: строки трасс по связкам из задания (ops/map_data_en_links.json — отбор по 13 прежним сидам) плюс связки, которые нужны новым сидам
            (жадный отбор по каждому новому сиду до 99% его ключей с частотой), и буквам-родителям — запрос, курсор, подсказки
   mix      ответы живых попыток limit-mix и частота планировщика по их подсказкам
+  lab      ответы живого разбора limit-live (блоки base, crawl, tri, forms, tails и другие): набрано слева | справа → подсказки
   labels   итог фильтров по всем сырым ключам сида: ключ → годный / под вопросом / мусор и код решения (чтобы считать только чистые ключи)
 Каждая часть шифруется на сервере (AES-256, ключ — RSA-4096, ops/export_pub_map_rebuild.pem) и ложится в out/map-rebuild/<имя>.sealed; печатает её отдельный
 скрипт ops/map_data_en_print.sh. На экран — только числа и названия сидов.
@@ -45,7 +46,8 @@ from parser.pair_skip_en import cpn, parent_of                                  
 from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                              # noqa: E402
 
 # MAP_DATA_EN_BUILD = 'map_data_en_0.1'
-MAP_DATA_EN_BUILD = 'map_data_en_0.2'          # 0.2: шаг labels — чем фильтры признали каждый сырой ключ: новые ключи деления надо оценивать на мусор
+# MAP_DATA_EN_BUILD = 'map_data_en_0.2'
+MAP_DATA_EN_BUILD = 'map_data_en_0.3'          # 0.3: шаг lab — живой разбор соседнего чата (limit-live): третья буква на случайной выборке пар и обход до дна; 0.2: шаг labels — чем фильтры признали каждый сырой ключ: новые ключи деления надо оценивать на мусор
 AGENTS = ('chrome', 'firefox', 'safari')
 PARSERS = ('suffix', 'prefix', 'infix', 'missed')
 NEW = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
@@ -359,6 +361,18 @@ def main(argv=None) -> int:
                     obj[tag] = [[o['keyword'], L.get(o.get('label'), '?'), str(o.get('code') or '')[:12]] for o in jl(f)]
             print(f"== {slug}: " + '; '.join(f"{t} {len(v)} {dict(collections.Counter(x[1] for x in v))}" for t, v in obj.items() if t != 'seed'), flush=True)
             write(out, f'labels-{slug}', obj, t0)
+    if 'lab' in steps:
+        for tag in job['lab_tags']:
+            for f in sorted(glob.glob(os.path.join(a.out_base, 'limit-live', tag, '*.trace.jsonl.gz'))):
+                name = os.path.basename(f)[:-len('.trace.jsonl.gz')]
+                if name in set(job.get('lab_skip') or ()):
+                    continue
+                S, R_, n, fam = {}, [], collections.Counter(), {}
+                for r in jl(f):                                                           # строка: блок, слева, справа, параметры, статус, подсказки, подтипы, адрес
+                    n[str(r[0]).split(':')[0]] += 1
+                    R_.append([S.setdefault(str(x), len(S)) for x in (r[0], r[1], r[2], json.dumps(r[3], sort_keys=True) if r[3] else '', r[4])] + [[S.setdefault(str(t).lower(), len(S)) for t in r[5]]])
+                print(f"== lab {tag} {name}: {dict(n)}", flush=True)
+                write(out, f'lab-{tag}-{name}', {'S': list(S), 'rows': R_}, t0)
     if 'mix' in steps:
         from parser.limit_mix_en import pack
         for tag in job['mix_tags']:
