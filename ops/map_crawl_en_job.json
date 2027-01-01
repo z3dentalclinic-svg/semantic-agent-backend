@@ -1,5 +1,5 @@
 {
- "note": "Обучающие ответы для пересборки карты EN. Отложенные сиды (workwear clothing, london to paris tickets, is it worth getting solar panels, samsung galaxy s21 screen repair) сюда не входят: они только для итоговой проверки. delivery service уже собран соседним чатом (limit-mix, b3).",
+ "note": "Обучающие ответы для пересборки карты EN. Отложенные сиды (workwear clothing, london to paris tickets, is it worth getting solar panels, samsung galaxy s21 screen repair) сюда не входят: они только для итоговой проверки. Всего 260 000 запросов: у узких сидов лимит меньше, за счёт этого добавлен delivery service (в прежнем сборе соседнего чата нет цифр, форм внутри и мест на сиде без слова).",
  "tag": "c1",
  "language": "en",
  "limit": 20000,
@@ -49,7 +49,8 @@
   {
    "seed": "import car from uk",
    "country": "ie",
-   "city": "Dublin"
+   "city": "Dublin",
+   "limit": 16000
   },
   {
    "seed": "what is a heat pump",
@@ -59,17 +60,26 @@
   {
    "seed": "mobile tyre fitting near me",
    "country": "ie",
-   "city": "Dublin"
+   "city": "Dublin",
+   "limit": 18000
   },
   {
    "seed": "how much does it cost to replace a boiler",
    "country": "ie",
-   "city": "Dublin"
+   "city": "Dublin",
+   "limit": 16000
   },
   {
    "seed": "epson et-2850 driver download",
    "country": "ie",
-   "city": "Dublin"
+   "city": "Dublin",
+   "limit": 6000
+  },
+  {
+   "seed": "delivery service",
+   "country": "gb",
+   "city": "London",
+   "limit": 20000
   }
  ]
 }

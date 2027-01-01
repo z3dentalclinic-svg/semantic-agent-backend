@@ -1,5 +1,5 @@
 """
-Map Crawl Queue EN v0.2 — очередь ночного сбора обучающих ответов (parser/map_crawl_en.py): опытная очередь «карта + деление полных ответов» (limit_mix_en.MixQueue)
+Map Crawl Queue EN v0.3 — очередь ночного сбора обучающих ответов (parser/map_crawl_en.py): опытная очередь «карта + деление полных ответов» (limit_mix_en.MixQueue)
 плюс два новых места для перебора. Карта, генераторы, парсеры и сервис не меняются.
 
   • Другая форма сида. «delivery services» рядом с «delivery service», «dental implant» рядом с «dental implants»: на широких сидах карта теряет такие ключи чаще
@@ -11,6 +11,9 @@ Map Crawl Queue EN v0.2 — очередь ночного сбора обуча�
     почти только ключи без одного-двух слов сида (car rental no deposit, passat b5 battery), а мест для них в ней нет. От четырёх слов — ещё и без двух
     соседних слов. Полный ответ, где остальные слова сида на месте,
     делится ещё одной буквой — не больше cap2 запросов на сид.
+  • v0.3, цифры. Деление v0.4 знает только буквы, поэтому ключи с цифрами (iphone 13 pro max repair, passat b5 battery) карта находит заметно хуже остальных. Цифра
+    продолжает начало, если такое продолжение уже встречалось в подсказках; после одной цифры делится и ответ на неё одну (пар «цифра + цифра» в карте почти нет).
+    У другой формы сида перебираются и места внутри («iphone 1| repairs»).
 Слова из подсказок целиком не подставляются («дерево слов» Andrew отклонил).
 """
 import collections
@@ -22,9 +25,12 @@ from parser.limit_mix_en import FULL, MixQueue
 from parser.request_queue_en import Request
 
 # MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.1'
-MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.2'
+# MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.2'
+MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.3'
+DIG = '0123456789'
 END = ('ings', 'ing', 'ers', 'er', 'ies', 'es', 'ed', 's', 'y', 'e')
-FORM_PLACES = ('перед формой', 'после формы')
+# FORM_PLACES = ('перед формой', 'после формы')                                              (0.2)
+FORM_PLACES = ('перед формой', 'после формы', 'внутри формы')
 
 
 def stem(w):
@@ -75,8 +81,10 @@ class CrawlQueue(MixQueue):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.o['by_place'] = {**self.o['by_place'], **{p: 1.0 for p in FORM_PLACES}}
+        self.o['by_depth'] = list(self.o['by_depth']) + [0.8]                            # 0.3: у начал с цифрами своя строка отдачи
         self.forms, self.extra, self.skip, self.ready = None, [], set(self.W), False
         self.drop_sent, self.left2 = set(), self.cap2
+        self.first = collections.Counter()                                               # 0.3: с какого знака начинаются слова подсказок
         self.F = Forms(self.sd)
 
     def _learn(self, texts):
@@ -93,12 +101,38 @@ class CrawlQueue(MixQueue):
                 if w[i] in skip:
                     continue
                 s = ' '.join(w[i:min(i + 4, at) if at > i else i + 4])
+                self.first[s[:1]] += 1
                 for m in range(2, min(len(s), 24) + 1):
                     x = s[:m]
                     live[x] += 1
                     if x in by_key:
                         self._touch(x)
         return len(new)
+
+    # ── цифры (0.3) ──
+    @staticmethod
+    def _depth(key):
+        """0 — до трёх букв, 1 — четыре, 2 — дальше, 3 — в начале есть цифра."""
+        return 3 if any(c.isdigit() for c in key) else min(2, max(0, len(key) - 3))
+
+    def _score(self, k):
+        """У начала с цифрой нет строки в таблице начал слов: оценка — сколько раз оно уже встретилось."""
+        key = self.cand[k][0]
+        return 20 * (1 + self.live[key]) if any(c.isdigit() for c in key) else super()._score(k)
+
+    def _open_digits(self, left, right, texts):
+        if len(texts) < FULL or len(left) > self.o['depth_chars']:
+            return
+        for pre, r, place in self.pl:
+            if r == right and left.startswith(pre) and len(left) - len(pre) >= 1:
+                break
+        else:
+            return
+        rel, t = left[len(pre):], [norm(x) for x in texts]
+        one = len(rel) == 1 and rel in DIG                                               # после одной цифры карта дальше не идёт: нужны и буквы
+        for x in [left + d for d in DIG] + [f'{left.rstrip()} {d}' for d in DIG] + ([left + c for c in ABC] + [f'{left} {c}' for c in ABC] if one else []):
+            if self.live[x[len(pre):]] > 0 or any(y.startswith(x) for y in t):
+                self._root(x, right, x[len(pre):], place)
 
     def _root(self, left, right, key, place):
         k = (left, right)
@@ -111,10 +145,14 @@ class CrawlQueue(MixQueue):
         self.forms = self.F.best(self.max_forms)
         for f, _n in self.forms:
             self.skip |= set(f.split())
-            self.pl += [('', f, 'перед формой'), (f + ' ', '', 'после формы')]
-            for c in ABC:
+            w = f.split()
+            inside = [(' '.join(w[:g]) + ' ', ' '.join(w[g:])) for g in range(1, len(w))]  # 0.3
+            self.pl += [('', f, 'перед формой'), (f + ' ', '', 'после формы')] + [(a, b, 'внутри формы') for a, b in inside]
+            for c in ABC + DIG:
                 self._root(c, f, c, 'перед формой')
                 self._root(f'{f} {c}', '', c, 'после формы')
+                for a, b in inside:
+                    self._root(a + c, b, c, 'внутри формы')
 
     # def _add_drops(self):                                                                 (0.1)
     #     if len(self.W) >= 3:
@@ -127,12 +165,14 @@ class CrawlQueue(MixQueue):
         Имя места: номера убранных слов | номер места | длина начала."""
         n = len(self.W)
         cuts = [(i, 1, None) for i in range(n if n >= 2 else 0)] + [(i, 2, {0, i, n - 2}) for i in range(n - 1 if n >= 4 else 0)]
+        signs = ABC + ''.join(d for d in DIG if self.first[d] >= 3)                       # 0.3: цифры — если слова с них в подсказках уже начинались
         for i, m, only in cuts:
             d = self.W[:i] + self.W[i + m:]
             for p in range(len(d) + 1):
                 if only is not None and p not in only:
                     continue
-                for c in ABC:
+                # for c in ABC:                                                            (0.2)
+                for c in signs:
                     left, right = ' '.join(d[:p] + [c]), ' '.join(d[p:])
                     if (left, right) not in self.drop_sent:
                         self.drop_sent.add((left, right))
@@ -151,7 +191,9 @@ class CrawlQueue(MixQueue):
             return
         c = r.value[-1]
         score = lambda y: self.N.get(c + y, 0) * (1 + self.live[c + y])
-        for y in sorted(ABC, key=lambda y: (-score(y), y))[:self.kids2]:
+        # for y in sorted(ABC, key=lambda y: (-score(y), y))[:self.kids2]:                   (0.2)
+        more = [y for y in DIG if self.live[c + y] > 0 or any(x.startswith(r.value + y) for x in t)]
+        for y in more + sorted(ABC, key=lambda y: (-score(y), y))[:self.kids2 if c not in DIG else 4]:
             k = (r.value + y, r.source.right)
             if self.left2 > 0 and k not in self.drop_sent:
                 self.drop_sent.add(k)
@@ -160,6 +202,7 @@ class CrawlQueue(MixQueue):
 
     def _open(self, left, right, texts, score=None):
         """У другой формы сида делится и ответ на одну букву: пар для неё в карте нет."""
+        self._open_digits(left, right, texts)
         if len(texts) >= FULL and len(left) <= self.o['depth_chars']:
             for pre, r, place in self.pl:
                 if place in FORM_PLACES and r == right and left.startswith(pre) and len(left) - len(pre) == 1:
