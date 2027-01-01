@@ -8,22 +8,88 @@
  "pause": 5,
  "cool_sec": 600,
  "modes": {
-  "split": {"places": ["перед", "внутри", "после"]},
-  "before": {"places": ["перед"]}
+  "deep": {},
+  "before": {
+   "places": [
+    "перед"
+   ]
+  }
  },
  "runs": [
-  {"mode": "map", "seed": "delivery service"},
-  {"mode": "split", "seed": "delivery service"},
-  {"mode": "before", "seed": "delivery service"},
-  {"mode": "map", "seed": "delivery service"},
-  {"mode": "split", "seed": "delivery service"},
-  {"mode": "before", "seed": "delivery service"},
-  {"mode": "map", "seed": "delivery service", "limit": 5000},
-  {"mode": "split", "seed": "delivery service", "limit": 5000},
-  {"mode": "split", "seed": "delivery service", "limit": 8000},
-  {"mode": "map", "seed": "workwear clothing"},
-  {"mode": "split", "seed": "workwear clothing"},
-  {"mode": "map", "seed": "solicitors london"},
-  {"mode": "split", "seed": "solicitors london"}
+  {
+   "mode": "map",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "deep",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "map",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "deep",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "map",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "deep",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "before",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "map",
+   "seed": "delivery service",
+   "limit": 5000
+  },
+  {
+   "mode": "deep",
+   "seed": "delivery service",
+   "limit": 5000
+  },
+  {
+   "mode": "deep",
+   "seed": "delivery service",
+   "limit": 8000
+  },
+  {
+   "mode": "map",
+   "seed": "solicitors london"
+  },
+  {
+   "mode": "deep",
+   "seed": "solicitors london"
+  },
+  {
+   "mode": "map",
+   "seed": "iphone repair"
+  },
+  {
+   "mode": "deep",
+   "seed": "iphone repair"
+  },
+  {
+   "mode": "map",
+   "seed": "workwear clothing"
+  },
+  {
+   "mode": "deep",
+   "seed": "workwear clothing"
+  },
+  {
+   "mode": "map",
+   "seed": "what is a heat pump"
+  },
+  {
+   "mode": "deep",
+   "seed": "what is a heat pump"
+  }
  ]
 }

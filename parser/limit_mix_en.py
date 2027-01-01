@@ -1,10 +1,9 @@
 """
-Limit Mix EN v0.2 — ОПЫТНАЯ очередь: карта тестового парсера (3 000 запросов) + «деление полных ответов» (Andrew 01.01.2027, 05:14: «предложить
+Limit Mix EN v0.3 — ОПЫТНАЯ очередь: карта тестового парсера (3 000 запросов) + «деление полных ответов» (Andrew 01.01.2027, 05:14: «предложить
 точное решение проблемы»). Ни карта, ни очередь parser/request_queue_en.py, ни тестовый парсер не меняются: здесь отдельный класс поверх них.
 
 Правило деления. Ответ на «набрано| слова справа» полный (15 подсказок у chrome) — значит, часть ключей в него не влезла, и порядок внутри ответа
-решает, что мы увидим. Такой ответ делится следующей буквой, но только «живой»: с «набранное + буква» уже начиналось слово (или продолжение фразы)
-хотя бы в min_seen подсказках этого же прогона. Если все 15 подсказок начинаются одинаково («best …»), делится конец общего начала («best a»,
+решает, что мы увидим. Такой ответ делится следующей буквой, но не всеми 26, а лучшими по оценке (см. v0.3). Если все 15 подсказок начинаются одинаково («best …»), делится конец общего начала («best a»,
 «best b» …), а не третья буква. Если общее начало дошло до слов справа — перед ними делить нечего. Полный ответ следующего шага делится так же,
 пока он не станет неполным: тогда Google показал всё, что знает на это начало.
 Такие запросы соревнуются с запросами карты за место в тех же 3 000: вперёд идёт тот, от кого ждём больше новых подсказок. Отдача деления учится
@@ -13,6 +12,11 @@ Limit Mix EN v0.2 — ОПЫТНАЯ очередь: карта тестовог
 
 v0.2: слова самого сида не считаются «живой буквой»; места внутри и после сида; отдача учится по местам; кандидаты лежат по корзинам (выбор
 следующего запроса не перебирает всех); для разбора пишутся все ответы попытки (answers.jsonl.gz).
+v0.3: порядок букв — таблица начал слов × живость. «Живость» видит только то, что уже пришло, а больше половины новых ключей широкого сида
+прячется за буквами, которых в ответах ещё не было. Поэтому, как и для пар, есть стартовая таблица: сколько разных слов начинается с этих трёх букв в
+подсказках других сидов (parser/limit_starts_en.csv, 12 сидов, без восьми проверяемых; только начала из 1–3 букв, самих слов нет). Оценка третьей
+буквы = таблица × (1 + сколько раз это начало уже встретилось в прогоне). Глубже: оценка полного родителя делится между детьми по тому, что уже
+встречалось. Корзина оценки даёт и ожидание новых подсказок, и долю ключей с частотой среди них (калибровка — настоящие ответы solicitors).
 
     python -m parser.limit_mix_en --out-base ПАПКА           задание — ops/limit_mix_en_job.json: попытки вперемешку, с правилом и без
     python -m parser.limit_mix_en --out-base ПАПКА --export  зашифрованная выгрузка ответов
@@ -20,6 +24,7 @@ v0.2: слова самого сида не считаются «живой бу
 import argparse
 import asyncio
 import collections
+import csv
 import glob
 import gzip
 import heapq
@@ -34,12 +39,26 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from parser.limit_live_en import FULL, Lab, active, export, norm, place_of, pool_free                 # noqa: E402
+from parser.limit_live_en import ABC, FULL, Lab, active, export, norm, place_of, pool_free                 # noqa: E402
 from parser.request_queue_en import Request, RequestQueue                                             # noqa: E402
 
 # LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.1'
-LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.2'
-DEEP = {'min_seen': 2, 'prior': 6.0, 'kappa': 4.0, 'weight': 1.0, 'depth_chars': 40, 'places': ['перед', 'внутри', 'после'], 'tails': False, 'tail_min': 2}
+# LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.2'
+LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.3'
+# корзина оценки log2(оценка + 1): сколько новых подсказок приносит запрос на широком сиде и насколько часто они с частотой (к доле у пар букв)
+YIELD = [5.0, 5.7, 7.7, 9.9, 11.3, 11.6, 12.2, 11.6, 11.2, 10.8, 10.6]
+VALUE = [.56, .45, .47, .53, .61, .72, .84, .93, 1.05, 1.2, 1.3]
+DEEP = {'places': ['перед', 'внутри', 'после'], 'block': 0.82, 'start': 0.6, 'kappa': 4.0, 'kappa_place': 6.0, 'beta': 10.0, 'depth_chars': 40, 'deep': True, 'weight': 1.0}
+
+_STARTS = {}
+
+
+def starts():
+    """Таблица начал слов читается один раз на процесс."""
+    if not _STARTS:
+        with open(os.path.join(ROOT, 'parser', 'limit_starts_en.csv'), encoding='utf-8') as f:
+            _STARTS.update((r['start'], int(r['words'])) for r in csv.DictReader(f))
+    return _STARTS
 
 
 class MixQueue(RequestQueue):
@@ -49,14 +68,17 @@ class MixQueue(RequestQueue):
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
         self.o = {**DEEP, **self.opts}
+        self.N = starts()
+        self.n1 = sum(self.N.get(c, 0) for c in ABC) or 1
         self.sd = norm(seed)
         self.W = self.sd.split()
         self.L = Lab(self.sd, {'cap': 10 ** 9}, None)
-        self.live, self.heads, self.seen = collections.Counter(), collections.Counter(), set()
-        self.cand, self.asked = {}, set()                              # (набрано, справа) → (вид, начало, место)
+        self.live, self.seen = collections.Counter(), set()
+        self.cand, self.asked = {}, set()                              # (набрано, справа) → (начало, место, родитель)
         self.by_key = collections.defaultdict(list)                    # начало → кандидаты, которые от него зависят
-        self.bucket = collections.defaultdict(list)                    # корзина (вид, место, сколько встречалось) → куча (−встречалось, кандидат)
-        self.got_by = collections.defaultdict(lambda: [0.0, 0.0])      # корзина → [новых подсказок, ответов]
+        self.bucket = collections.defaultdict(list)                    # корзина (место, номер) → куча (−оценка, кандидат)
+        self.by_bin = collections.defaultdict(lambda: [0.0, 0.0])      # корзина → [новых подсказок, ответов]
+        self.by_place = collections.defaultdict(lambda: [0.0, 0.0])    # место → [новых подсказок, сколько ждали по таблице]
         self.used = collections.Counter()
         self.pl = []                                                   # места: что набрано из сида до букв, что справа
         for p in self.o['places']:
@@ -78,35 +100,42 @@ class MixQueue(RequestQueue):
             for i in range(len(w) - n + 1):
                 if w[i:i + n] == W:
                     at = i; break
-            if at > 0 and len(w) > at + n:
-                h = ' '.join(w[:at]); self.heads[h] += 1
-                if self.o['tails'] and self.heads[h] >= self.o['tail_min']:
-                    self._add((f'{h} {self.sd} ', ''), 'T', h, 'хвост')
             for i in range(len(w)):
                 if w[i] in W:
                     continue
                 s = ' '.join(w[i:min(i + 4, at) if at > i else i + 4])
-                for m in range(3, min(len(s), 24) + 1):
+                for m in range(2, min(len(s), 24) + 1):
                     x = s[:m]
                     live[x] += 1
                     if x in by_key:
                         self._touch(x)
         return len(new)
 
-    def _count(self, kind, key):
-        return self.heads[key] if kind == 'T' else self.live[key]
+    def _next(self, key):
+        """Вероятность последней буквы начала по таблице: P(буква | начатое слово)."""
+        w = key.rsplit(' ', 1)[-1]
+        if len(w) <= 1:
+            return (self.N.get(w, 0) + .5) / (self.n1 + 13)
+        return (self.N.get(w, 0) + .5 / 26) / (self.N.get(w[:-1], 0) + .5)
 
-    def _class(self, kind, key, place):
-        return kind, place, min(6, int(math.log2(max(1, self._count(kind, key)))))
+    def _score(self, k):
+        key, _place, parent = self.cand[k]
+        if parent is None:                                             # третья буква у полной пары
+            return self.N.get(key, 0) * (1 + self.live[key])
+        par, s = parent                                                # глубже: доля ребёнка в запасе полного родителя
+        b = self.o['beta']
+        return s * (self.live[key] + b * self._next(key)) / (self.live[par] + b)
+
+    @staticmethod
+    def _bin(s):
+        return min(len(YIELD) - 1, int(math.log2(s + 1)))
 
     def _put(self, k):
-        kind, key, place = self.cand[k]
-        n = self._count(kind, key)
-        if kind == 'T' or n >= self.o['min_seen']:
-            heapq.heappush(self.bucket[self._class(kind, key, place)], (-n, k))
+        s = self._score(k)
+        heapq.heappush(self.bucket[(self.cand[k][1], self._bin(s))], (-s, k))
 
     def _touch(self, key):
-        """Начало встретилось ещё раз: его кандидаты переходят в корзину повыше (старая запись отбрасывается при выборе)."""
+        """Начало встретилось ещё раз: оценка выросла — кандидаты переходят в корзину повыше (старая запись отбрасывается при выборе)."""
         alive = [k for k in self.by_key[key] if k in self.cand]
         if not alive:
             del self.by_key[key]; return
@@ -114,44 +143,49 @@ class MixQueue(RequestQueue):
         for k in alive:
             self._put(k)
 
-    def _add(self, k, kind, key, place):
-        if k in self.asked or k in self.cand:
-            return
-        self.cand[k] = (kind, key, place)
-        if kind != 'T':
-            self.by_key[key].append(k)
-        self._put(k)
-
-    def _open(self, left, right, texts):
-        """Полный ответ — поставить в кандидаты его деление."""
-        if len(texts) < FULL or len(left) > self.o['depth_chars']:
+    def _open(self, left, right, texts, score=None):
+        """Полный ответ — поставить в кандидаты его деление. score — оценка самого запроса, если он уже из деления."""
+        if len(texts) < FULL or len(left) > self.o['depth_chars'] or (score is not None and not self.o['deep']):
             return
         for pre, r, place in self.pl:
             if r == right and left.startswith(pre) and len(left) - len(pre) >= 2:
                 break
         else:
             return
+        rel = left[len(pre):]
         for x in self.L.kids(left, texts, pre=pre, stop=right.split()[0] if right else ''):
-            self._add((x, right), 'L', x[len(pre):], place)
+            k, key = (x, right), x[len(pre):]
+            if k in self.asked or k in self.cand:
+                continue
+            if score is None and len(key) == 3 and ' ' not in key:
+                parent = None
+            elif self.o['deep']:
+                parent = (rel, score if score is not None else self.N.get(rel, 0) * (1 + self.live[rel]) / 4)
+            else:
+                continue
+            self.cand[k] = (key, place, parent)
+            self.by_key[key].append(k)
+            self._put(k)
 
     def _hope(self, cls):
-        """Сколько новых подсказок ждём от запроса этой корзины: среднее корзины, пока его мало — среднее места, вначале — стартовая оценка."""
-        ka = self.o['kappa']
-        s0, n0 = self.got_by[cls[:2]]
-        s, n = self.got_by[cls]
-        return self.o['weight'] * (s + ka * (s0 + self.o['prior'] * ka) / (n0 + ka)) / (n + ka)
+        """Ценность запроса корзины: новых подсказок (таблица × отдача места в этом прогоне, дальше — своё среднее) × доля ключей с частотой."""
+        o, (place, b) = self.o, cls
+        s0, e0 = self.by_place[place]
+        kp = o['kappa_place'] * YIELD[5]
+        rate = (s0 + kp * o['start']) / (e0 + kp)
+        s, n = self.by_bin[cls]
+        return o['weight'] * o['block'] * VALUE[b] * (s + o['kappa'] * YIELD[b] * rate) / (n + o['kappa'])
 
     def _best(self, want):
-        """До want лучших кандидатов: [(ожидание, кандидат)] — они остаются в корзинах, пока их не взяли."""
+        """До want лучших кандидатов: [(ценность, кандидат)] — они остаются в корзинах, пока их не взяли."""
         out, back = [], []
         for h, cls in sorted(((self._hope(c), c) for c, b in self.bucket.items() if b), reverse=True):
             b, used = self.bucket[cls], set()
             while b and len(out) < want:
-                n, k = heapq.heappop(b)
-                v = self.cand.get(k)
-                if v is None or k in used or -n != self._count(v[0], v[1]):
-                    continue                                           # уже ушёл или переехал в другую корзину
-                used.add(k); out.append((h, k)); back.append((cls, (n, k)))
+                s, k = heapq.heappop(b)
+                if k not in self.cand or k in used or abs(self._score(k) + s) > 1e-9:
+                    continue                                           # уже ушёл или оценка изменилась
+                used.add(k); out.append((h, k)); back.append((cls, (s, k)))
             if len(out) >= want:
                 break
         for cls, e in back:
@@ -174,14 +208,16 @@ class MixQueue(RequestQueue):
                 i += 1
         out = super().next_batch(i, agents) if i else []
         for _h, c in kids[:j]:
-            kind, key, place = self.cand.pop(c)
+            s = self._score(c)
+            key, place, _parent = self.cand.pop(c)
             self.asked.add(c)
             left, right = c
             q = f'{left} {right}' if right else left
-            r = Request('prefix' if place == 'перед' else 'infix' if place == 'внутри' else 'suffix', 'chrome', 'PDEEP', f'деление\tchrome\tPDEEP\t{place}\tafter', kind,
-                        left, q, len(left), source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, key=key, right=right, place=place))
+            r = Request('prefix' if place == 'перед' else 'infix' if place == 'внутри' else 'suffix', 'chrome', 'PDEEP', f'деление\tchrome\tPDEEP\t{place}\tafter',
+                        f'{place}|{self._bin(s)}|{s:.1f}|{len(key)}', left, q, len(left),
+                        source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, right=right, cls=(place, self._bin(s)), score=s))
             self.order.append(-2)
-            self.used[f'{kind} {place}' if kind == 'L' else place] += 1
+            self.used[place] += 1
             out.append(r)
         return out
 
@@ -189,11 +225,11 @@ class MixQueue(RequestQueue):
         if r.block == 'PDEEP':
             new, s = self._learn(suggestions), r.source
             self.known.update(suggestions)
-            cls = self._class(r.raw, s.key, s.place)
-            for z in (self.got_by[cls], self.got_by[cls[:2]]):
-                z[0] += new; z[1] += 1
-            if r.raw == 'L':
-                self._open(r.value, s.right, suggestions)
+            z = self.by_bin[s.cls]
+            z[0] += new; z[1] += 1
+            z = self.by_place[s.cls[0]]
+            z[0] += new; z[1] += YIELD[s.cls[1]]
+            self._open(r.value, s.right, suggestions, max(s.score, 1.0))
             return new
         y = super().on_response(r, suggestions)
         self._learn(suggestions)
