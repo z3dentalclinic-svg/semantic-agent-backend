@@ -1,0 +1,28 @@
+{
+ "note": "Andrew 01.01.2027, 05:14: «на этом сиде найти точную причину потерь и предложить точное решение… делай несколько итераций, пока результат не будет отличаться от других попыток не более чем на 3 процента… работаешь автономно». Разовый замер на delivery service и проверка правила на двух других сидах; запуск — только после конца исследования новых сидов.",
+ "tag": "a1",
+ "country": "gb",
+ "language": "en",
+ "city": "London",
+ "cap": 110000,
+ "crawl_cap": 60000,
+ "cool_sec": 600,
+ "depth": 12,
+ "words": 60,
+ "wtail_words": 300,
+ "word2_cap": 10000,
+ "gl": ["us", "ie", "au", "ca", "in", "za", "ng", "sg", "ae", "pk", "ph", "nz"],
+ "hl": ["tr", "it", "fr", "hi", "ja", "bn"],
+ "tails": ["uk", "london", "near me", "in", "for", "reviews"],
+ "rules": {
+  "one": {"name": "правило, живые от 1, попытка 1", "min_seen": 1, "depth": 8, "limit": 12000},
+  "two": {"name": "правило, живые от 2, попытка 1", "min_seen": 2, "depth": 8, "limit": 8000},
+  "two2": {"name": "правило, живые от 2, попытка 2", "min_seen": 2, "depth": 8, "limit": 8000},
+  "two3": {"name": "правило, живые от 2, попытка 3", "min_seen": 2, "depth": 8, "limit": 8000}
+ },
+ "seeds": [
+  {"seed": "delivery service", "plan": ["base", "crawl", "word", "hl", "tails", "forms", "wtail", "gl", "ips", "rule:two", "rule:two2", "rule:two3", "again"]},
+  {"seed": "workwear clothing", "plan": ["rule:one"]},
+  {"seed": "solicitors london", "plan": ["rule:one"]}
+ ]
+}
