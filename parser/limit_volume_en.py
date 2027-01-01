@@ -21,7 +21,8 @@ from parser.limit_live_en import ROOT, export, norm, slug_of
 from parser.planner_en import clean, fits
 
 # LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.1'
-LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.2'          # 0.2: живое сравнение (limit-mix) тоже, отпечаток помесячного ряда, по 10 000 ключей
+# LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.2'
+LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.3'          # 0.3: и все подсказки исследования по этим сидам (для повтора прогонов без сети); 0.2: живое сравнение (limit-mix) тоже, отпечаток помесячного ряда, по 10 000 ключей
 YEARS = {'start': {'year': 2023, 'month': 'JANUARY'}, 'end': {'year': 2026, 'month': 'NOVEMBER'}}
 
 
@@ -44,6 +45,19 @@ def gather(out_base):
         g = lines(f); head = next(g); box = by.setdefault(norm(head['seed']), set())
         for r in g:
             box.update(norm(t) for t in r[7])
+    f = os.path.join(out_base, 'research-new', 'state.json')
+    runs = (json.load(open(f, encoding='utf-8')).get('runs') or {}) if os.path.isfile(f) else {}
+    for seed, rs in runs.items():
+        if norm(seed) not in by:
+            continue
+        n0 = len(by[norm(seed)])
+        for p, run in rs.items():
+            if p not in ('suffix', 'prefix', 'infix', 'missed'):
+                continue
+            g = os.path.join(os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en_runs', str(run), 'keywords.jsonl.gz')
+            if os.path.isfile(g):
+                by[norm(seed)].update(norm(r.get('keyword') or '') for r in lines(g))
+        print(f'{seed}: вместе с исследованием {len(by[norm(seed)])} подсказок (было {n0})', flush=True)
     return by
 
 
