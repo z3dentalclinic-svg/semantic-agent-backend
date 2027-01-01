@@ -28,10 +28,12 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
     sys.path.append(_extra)
 
 from parser.limit_live_en import active, place_of, pool_free, slug_of                    # noqa: E402
-from parser.limit_mix_en import LIMIT_MIX_EN_BUILD, MixQueue, pack, recorded              # noqa: E402
+from parser.limit_mix_en import LIMIT_MIX_EN_BUILD, pack, recorded                       # noqa: E402
+from parser.map_crawl_queue_en import MAP_CRAWL_QUEUE_EN_BUILD, CrawlQueue               # noqa: E402
 from parser.map_data_en import write                                                     # noqa: E402
 
-MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.1'
+# MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.1'
+MAP_CRAWL_EN_BUILD = 'map_crawl_en_0.2'          # 0.2: очередь map_crawl_queue_en — ещё другая форма сида и замер «сид без одного слова»; лимит тот же
 
 
 def ready(d):
@@ -52,7 +54,8 @@ async def work(job, out_base, seal_out=True):
             print(f'{n:02d} «{seed}»: уже есть', flush=True); continue
         os.makedirs(d, exist_ok=True)
         last, rows = {}, []
-        Q = recorded(type('Q', (MixQueue,), {'opts': job.get('opts') or {}}), rows)
+        # Q = recorded(type('Q', (MixQueue,), {'opts': job.get('opts') or {}}), rows)          (0.1)
+        Q = recorded(type('Q', (CrawlQueue,), {'opts': job.get('opts') or {}}), rows)
         T.RequestQueue = lambda *a, _Q=Q, **k: last.setdefault('q', _Q(*a, **k))
         try:
             s = await T.run_seed(seed, it['country'], job['language'], it.get('city'), lim, 1, d, P)
@@ -63,11 +66,11 @@ async def work(job, out_base, seal_out=True):
         f = os.path.join(d, 'answers.jsonl.gz')
         with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
             g.write(json.dumps({'seed': seed, 'region': [it['country'], it.get('city')], 'mode': 'deep', 'limit': lim, 'seconds': s['seconds'], 'used': used, 'aborted': s['aborted'],
-                                'left': len(getattr(q, 'cand', ()) or ())}, ensure_ascii=False) + '\n')
+                                'left': len(getattr(q, 'cand', ()) or ()), 'forms': getattr(q, 'forms', None)}, ensure_ascii=False) + '\n')
             for r in rows:
                 g.write(json.dumps(r, ensure_ascii=False) + '\n')
         ok = sum(v for k, v in s['statuses'].items() if k in ('ok', 'empty'))
-        print(f"{n:02d} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с; запросов {s['sent_by_queue']}, из них деление {used}, осталось неспрошенных делений {len(getattr(q, 'cand', ()) or ())}; "
+        print(f"{n:02d} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с; запросов {s['sent_by_queue']}, из них деление {used}, осталось неспрошенных делений {len(getattr(q, 'cand', ()) or ())}, других форм сида {len(getattr(q, 'forms', None) or ())}; "
               f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}", flush=True)
         if s['aborted']:                                                                 # сбои или блокировка: неполную попытку не считаем готовой, адресам даём отдохнуть
             os.replace(f + '.tmp', f + '.partial'); bad += 1
@@ -102,7 +105,7 @@ def main(argv=None) -> int:
         if time.time() - t0 > a.wait_hours * 3600:
             print('не дождался свободного пула — не запущено', flush=True); return 1
         time.sleep(20)
-    print(f"{time.strftime('%H:%M:%S')} старт: {MAP_CRAWL_EN_BUILD}, {LIMIT_MIX_EN_BUILD}; сидов {len(job['runs'])}, лимит {job['limit']}", flush=True)
+    print(f"{time.strftime('%H:%M:%S')} старт: {MAP_CRAWL_EN_BUILD}, {MAP_CRAWL_QUEUE_EN_BUILD}, {LIMIT_MIX_EN_BUILD}; сидов {len(job['runs'])}, лимит {job['limit']}", flush=True)
     try:
         return asyncio.run(work(job, a.out_base))
     except Exception as e:                                    # noqa: BLE001 — текст ошибки может содержать подсказку
