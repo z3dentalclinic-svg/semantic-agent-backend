@@ -60,7 +60,9 @@ TRIES = 2
 RUNS_DIRS = {p: os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en_runs' for p in PARSERS}
 
 CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': True, 'rescue': True, 'twins': True,
-             'codes': False, 'budget_usd': 3.0, 'export': False}
+             # 'codes': False, 'budget_usd': 3.0, 'export': False}
+             'codes': False, 'budget_usd': 6.0, 'export': False}          # 01.01, 02:25: на сиде delivery service (26 тыс. годных после L0–L2) оценка L3 — $3,73,
+                                                                          # цепочка остановилась на потолке $3 после $0,38; оплаченные ответы берутся готовыми
 # CHAIN_NEED_MB = 5000                    # как в ops/chain_en_run.sh: цепочке нужно до 4,6 ГБ (0.1)
 # CHAIN_NEED_MB = 3000                    # 0.2: потолок памяти процесса тот же (4,7 ГБ на весь скрипт); при нехватке ядро гасит цепочку, а не сервис
 CHAIN_NEED_MB = 1200                      # 0.5: свободной памяти без свопа
