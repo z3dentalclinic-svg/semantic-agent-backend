@@ -1,0 +1,7 @@
+{
+ "note": "Andrew 01.01.2027, 05:14: почему мы упускаем ключи со средней частотой на delivery service. Группы близких вариантов планировщика и помесячные ряды; 2 бесплатных обращения.",
+ "seed": "delivery service",
+ "country": "gb",
+ "pub": "export_pub_limit.pem",
+ "years": {"start": {"year": 2023, "month": "JANUARY"}, "end": {"year": 2026, "month": "NOVEMBER"}}
+}
