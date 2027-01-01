@@ -16,6 +16,8 @@ if n:
     print(f"СЕЙЧАС: {n.get('seed')} / {n.get('parser')}: этап {n.get('stage')}; запросов {n.get('recorded')} из {n.get('planned')} ({pct}); ключей {n.get('keywords')}; "
           f"сбоев {n.get('fails')}, 429: {n.get('answers_429')}, выведено адресов {len(n.get('dead_ips') or [])} {n.get('dead_ips') or ''}; идёт {n.get('run_elapsed_s')} с; "
           f"очередь {n.get('batch_status')}, сид {n.get('item_status')}, попытка {n.get('attempts')}")
+    if n.get('last_probe'):
+        print(f"   последняя проба пула: {n.get('last_probe')}")
 for s in d.get('seeds') or []:
     r = (d.get('runs') or {}).get(s) or {}
     row = []
