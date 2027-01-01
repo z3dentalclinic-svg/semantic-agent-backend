@@ -370,7 +370,8 @@ def main(argv=None) -> int:
                 S, R_, n, fam = {}, [], collections.Counter(), {}
                 for r in jl(f):                                                           # строка: блок, слева, справа, параметры, статус, подсказки, подтипы, адрес
                     n[str(r[0]).split(':')[0]] += 1
-                    R_.append([S.setdefault(str(x), len(S)) for x in (r[0], r[1], r[2], json.dumps(r[3], sort_keys=True) if r[3] else '', r[4])] + [[S.setdefault(str(t).lower(), len(S)) for t in r[5]]])
+                    R_.append([S.setdefault(str(x), len(S)) for x in (r[0], r[1], r[2], json.dumps(r[3], sort_keys=True) if r[3] else '', r[4])] + [[S.setdefault(str(t).lower(), len(S)) for t in r[5]]] +
+                              ([[S.setdefault('#' + str(z), len(S)) for z in r[6]]] if job.get('lab_subs') else []))        # метки Google у подсказок (подтипы)
                 print(f"== lab {tag} {name}: {dict(n)}", flush=True)
                 write(out, f'lab-{tag}-{name}', {'S': list(S), 'rows': R_}, t0)
     if 'mix' in steps:

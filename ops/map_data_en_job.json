@@ -10,11 +10,11 @@
   "b3"
  ],
  "lab_tags": [
-  "a1",
   "a2"
  ],
  "lab_skip": [
   "workwear-clothing",
   "service-delivery"
- ]
+ ],
+ "lab_subs": true
 }
