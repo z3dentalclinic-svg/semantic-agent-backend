@@ -1,12 +1,12 @@
 {
  "note": "Andrew 01.01.2027, 05:14: «предложить точное решение проблемы… делай несколько итераций, пока результат не будет отличаться от других попыток не более чем на 3 процента». Живое сравнение: карта тестового парсера против карты с делением полных ответов, при одинаковом лимите. Запуск — только после конца исследования новых сидов и живого разбора.",
- "tag": "b1",
+ "tag": "b2",
  "country": "gb",
  "language": "en",
  "city": "London",
  "limit": 3000,
  "pause": 5,
- "cool_sec": 600,
+ "cool_sec": 300,
  "modes": {
   "deep": {},
   "before": {
@@ -17,7 +17,7 @@
  },
  "runs": [
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "delivery service"
   },
   {
@@ -29,11 +29,31 @@
    "seed": "delivery service"
   },
   {
+   "mode": "before",
+   "seed": "delivery service"
+  },
+  {
    "mode": "deep",
    "seed": "delivery service"
   },
   {
    "mode": "map",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "before",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "deep",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "map",
+   "seed": "delivery service"
+  },
+  {
+   "mode": "before",
    "seed": "delivery service"
   },
   {
@@ -42,10 +62,6 @@
   },
   {
    "mode": "before",
-   "seed": "delivery service"
-  },
-  {
-   "mode": "map",
    "seed": "delivery service",
    "limit": 5000
   },
@@ -55,12 +71,22 @@
    "limit": 5000
   },
   {
+   "mode": "before",
+   "seed": "delivery service",
+   "limit": 5000
+  },
+  {
    "mode": "deep",
+   "seed": "delivery service",
+   "limit": 5000
+  },
+  {
+   "mode": "before",
    "seed": "delivery service",
    "limit": 8000
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "solicitors london"
   },
   {
@@ -68,15 +94,7 @@
    "seed": "solicitors london"
   },
   {
-   "mode": "map",
-   "seed": "iphone repair"
-  },
-  {
-   "mode": "deep",
-   "seed": "iphone repair"
-  },
-  {
-   "mode": "map",
+   "mode": "before",
    "seed": "workwear clothing"
   },
   {
@@ -84,7 +102,7 @@
    "seed": "workwear clothing"
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "what is a heat pump"
   },
   {
@@ -92,7 +110,7 @@
    "seed": "what is a heat pump"
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "best women's running shoes"
   },
   {
@@ -100,7 +118,7 @@
    "seed": "best women's running shoes"
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "car hire no deposit"
   },
   {
@@ -108,7 +126,7 @@
    "seed": "car hire no deposit"
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "can you take ibuprofen"
   },
   {
@@ -116,7 +134,7 @@
    "seed": "can you take ibuprofen"
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "london to paris tickets"
   },
   {
@@ -124,12 +142,20 @@
    "seed": "london to paris tickets"
   },
   {
-   "mode": "map",
+   "mode": "before",
    "seed": "dental implants"
   },
   {
    "mode": "deep",
    "seed": "dental implants"
+  },
+  {
+   "mode": "before",
+   "seed": "iphone repair"
+  },
+  {
+   "mode": "deep",
+   "seed": "iphone repair"
   }
  ]
 }

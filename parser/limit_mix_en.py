@@ -1,5 +1,5 @@
 """
-Limit Mix EN v0.3 — ОПЫТНАЯ очередь: карта тестового парсера (3 000 запросов) + «деление полных ответов» (Andrew 01.01.2027, 05:14: «предложить
+Limit Mix EN v0.4 — ОПЫТНАЯ очередь: карта тестового парсера (3 000 запросов) + «деление полных ответов» (Andrew 01.01.2027, 05:14: «предложить
 точное решение проблемы»). Ни карта, ни очередь parser/request_queue_en.py, ни тестовый парсер не меняются: здесь отдельный класс поверх них.
 
 Правило деления. Ответ на «набрано| слова справа» полный (15 подсказок у chrome) — значит, часть ключей в него не влезла, и порядок внутри ответа
@@ -17,6 +17,8 @@ v0.3: порядок букв — таблица начал слов × живо
 подсказках других сидов (parser/limit_starts_en.csv, 12 сидов, без восьми проверяемых; только начала из 1–3 букв, самих слов нет). Оценка третьей
 буквы = таблица × (1 + сколько раз это начало уже встретилось в прогоне). Глубже: оценка полного родителя делится между детьми по тому, что уже
 встречалось. Корзина оценки даёт и ожидание новых подсказок, и долю ключей с частотой среди них (калибровка — настоящие ответы solicitors).
+v0.4: по живым попыткам 01.01 (10 сидов): третья буква приносит 9–10 новых подсказок на запрос, четвёртая — на треть меньше, дальше — вдвое меньше, при той
+же оценке. Поэтому корзины делятся ещё и по глубине. После сида среди новых подсказок реже встречаются ключи с частотой — у места свой вес.
 
     python -m parser.limit_mix_en --out-base ПАПКА           задание — ops/limit_mix_en_job.json: попытки вперемешку, с правилом и без
     python -m parser.limit_mix_en --out-base ПАПКА --export  зашифрованная выгрузка ответов
@@ -44,11 +46,14 @@ from parser.request_queue_en import Request, RequestQueue                       
 
 # LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.1'
 # LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.2'
-LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.3'
+# LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.3'
+LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.4'
 # корзина оценки log2(оценка + 1): сколько новых подсказок приносит запрос на широком сиде и насколько часто они с частотой (к доле у пар букв)
 YIELD = [5.0, 5.7, 7.7, 9.9, 11.3, 11.6, 12.2, 11.6, 11.2, 10.8, 10.6]
 VALUE = [.56, .45, .47, .53, .61, .72, .84, .93, 1.05, 1.2, 1.3]
-DEEP = {'places': ['перед', 'внутри', 'после'], 'block': 0.82, 'start': 0.6, 'kappa': 4.0, 'kappa_place': 6.0, 'beta': 10.0, 'depth_chars': 40, 'deep': True, 'weight': 1.0}
+# DEEP 0.3 = {'places': ['перед', 'внутри', 'после'], 'block': 0.82, 'start': 0.6, 'kappa': 4.0, 'kappa_place': 6.0, 'beta': 10.0, 'depth_chars': 40, 'deep': True, 'weight': 1.0}
+DEEP = {'places': ['перед', 'внутри', 'после'], 'block': 0.82, 'start': 0.6, 'kappa': 4.0, 'kappa_place': 6.0, 'beta': 10.0, 'depth_chars': 40, 'deep': True,
+        'weight': 1.25, 'by_depth': [1.0, 0.67, 0.45], 'by_place': {'перед': 1.0, 'внутри': 1.1, 'после': 0.75}}
 
 _STARTS = {}
 
@@ -76,7 +81,7 @@ class MixQueue(RequestQueue):
         self.live, self.seen = collections.Counter(), set()
         self.cand, self.asked = {}, set()                              # (набрано, справа) → (начало, место, родитель)
         self.by_key = collections.defaultdict(list)                    # начало → кандидаты, которые от него зависят
-        self.bucket = collections.defaultdict(list)                    # корзина (место, номер) → куча (−оценка, кандидат)
+        self.bucket = collections.defaultdict(list)                    # корзина (место, номер, глубина) → куча (−оценка, кандидат)
         self.by_bin = collections.defaultdict(lambda: [0.0, 0.0])      # корзина → [новых подсказок, ответов]
         self.by_place = collections.defaultdict(lambda: [0.0, 0.0])    # место → [новых подсказок, сколько ждали по таблице]
         self.used = collections.Counter()
@@ -130,9 +135,15 @@ class MixQueue(RequestQueue):
     def _bin(s):
         return min(len(YIELD) - 1, int(math.log2(s + 1)))
 
+    @staticmethod
+    def _depth(key):
+        """0 — третья буква, 1 — четвёртая, 2 — дальше."""
+        return min(2, max(0, len(key) - 3))
+
     def _put(self, k):
         s = self._score(k)
-        heapq.heappush(self.bucket[(self.cand[k][1], self._bin(s))], (-s, k))
+        key, place, _parent = self.cand[k]
+        heapq.heappush(self.bucket[(place, self._bin(s), self._depth(key))], (-s, k))
 
     def _touch(self, key):
         """Начало встретилось ещё раз: оценка выросла — кандидаты переходят в корзину повыше (старая запись отбрасывается при выборе)."""
@@ -169,12 +180,12 @@ class MixQueue(RequestQueue):
 
     def _hope(self, cls):
         """Ценность запроса корзины: новых подсказок (таблица × отдача места в этом прогоне, дальше — своё среднее) × доля ключей с частотой."""
-        o, (place, b) = self.o, cls
+        o, (place, b, d) = self.o, cls
         s0, e0 = self.by_place[place]
         kp = o['kappa_place'] * YIELD[5]
         rate = (s0 + kp * o['start']) / (e0 + kp)
         s, n = self.by_bin[cls]
-        return o['weight'] * o['block'] * VALUE[b] * (s + o['kappa'] * YIELD[b] * rate) / (n + o['kappa'])
+        return o['weight'] * o['block'] * o['by_place'][place] * VALUE[b] * (s + o['kappa'] * YIELD[b] * o['by_depth'][d] * rate) / (n + o['kappa'])
 
     def _best(self, want):
         """До want лучших кандидатов: [(ценность, кандидат)] — они остаются в корзинах, пока их не взяли."""
@@ -215,7 +226,7 @@ class MixQueue(RequestQueue):
             q = f'{left} {right}' if right else left
             r = Request('prefix' if place == 'перед' else 'infix' if place == 'внутри' else 'suffix', 'chrome', 'PDEEP', f'деление\tchrome\tPDEEP\t{place}\tafter',
                         f'{place}|{self._bin(s)}|{s:.1f}|{len(key)}', left, q, len(left),
-                        source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, right=right, cls=(place, self._bin(s)), score=s))
+                        source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, right=right, cls=(place, self._bin(s), self._depth(key)), score=s))
             self.order.append(-2)
             self.used[place] += 1
             out.append(r)
@@ -228,7 +239,7 @@ class MixQueue(RequestQueue):
             z = self.by_bin[s.cls]
             z[0] += new; z[1] += 1
             z = self.by_place[s.cls[0]]
-            z[0] += new; z[1] += YIELD[s.cls[1]]
+            z[0] += new; z[1] += YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]]
             self._open(r.value, s.right, suggestions, max(s.score, 1.0))
             return new
         y = super().on_response(r, suggestions)
