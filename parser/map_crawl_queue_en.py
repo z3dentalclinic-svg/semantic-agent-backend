@@ -1,5 +1,5 @@
 """
-Map Crawl Queue EN v0.1 — очередь ночного сбора обучающих ответов (parser/map_crawl_en.py): опытная очередь «карта + деление полных ответов» (limit_mix_en.MixQueue)
+Map Crawl Queue EN v0.2 — очередь ночного сбора обучающих ответов (parser/map_crawl_en.py): опытная очередь «карта + деление полных ответов» (limit_mix_en.MixQueue)
 плюс два новых места для перебора. Карта, генераторы, парсеры и сервис не меняются.
 
   • Другая форма сида. «delivery services» рядом с «delivery service», «dental implant» рядом с «dental implants»: на широких сидах карта теряет такие ключи чаще
@@ -7,6 +7,10 @@ Map Crawl Queue EN v0.1 — очередь ночного сбора обуча�
     двух самых частых. На них — буквы, пары и деление, как на самом сиде.
   • Сид без одного слова (от трёх слов): «passat battery» рядом с «volkswagen passat battery», только одна буква перед и после. Это замер, а не правило: стоит ли
     такое место запросов, решится по ответам.
+    v0.2: буква ставится во все места сида без слова, в том числе на место самого слова («car r| no deposit»), и для сидов из двух слов тоже. На узких сидах карта теряет
+    почти только ключи без одного-двух слов сида (car rental no deposit, passat b5 battery), а мест для них в ней нет. От четырёх слов — ещё и без двух
+    соседних слов. Полный ответ, где остальные слова сида на месте,
+    делится ещё одной буквой — не больше cap2 запросов на сид.
 Слова из подсказок целиком не подставляются («дерево слов» Andrew отклонил).
 """
 import collections
@@ -17,7 +21,8 @@ from parser.limit_live_en import ABC, norm
 from parser.limit_mix_en import FULL, MixQueue
 from parser.request_queue_en import Request
 
-MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.1'
+# MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.1'
+MAP_CRAWL_QUEUE_EN_BUILD = 'map_crawl_queue_en_0.2'
 END = ('ings', 'ing', 'ers', 'er', 'ies', 'es', 'ed', 's', 'y', 'e')
 FORM_PLACES = ('перед формой', 'после формы')
 
@@ -65,11 +70,13 @@ class Forms:
 
 class CrawlQueue(MixQueue):
     forms_at, drop_at, max_forms = 1500, 1500, 2
+    cap2, kids2, good2 = 2500, 12, 5                        # деление на сиде без слова: запросов на сид, букв на ответ, подсказок с остальными словами сида
 
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
         self.o['by_place'] = {**self.o['by_place'], **{p: 1.0 for p in FORM_PLACES}}
         self.forms, self.extra, self.skip, self.ready = None, [], set(self.W), False
+        self.drop_sent, self.left2 = set(), self.cap2
         self.F = Forms(self.sd)
 
     def _learn(self, texts):
@@ -109,13 +116,47 @@ class CrawlQueue(MixQueue):
                 self._root(c, f, c, 'перед формой')
                 self._root(f'{f} {c}', '', c, 'после формы')
 
+    # def _add_drops(self):                                                                 (0.1)
+    #     if len(self.W) >= 3:
+    #         for i in range(len(self.W)):
+    #             r = ' '.join(self.W[:i] + self.W[i + 1:])
+    #             self.extra += [(c, r, f'без слова {i + 1}: перед') for c in ABC] + [(f'{r} {c}', '', f'без слова {i + 1}: после') for c in ABC]
+    #     self.ready = True
     def _add_drops(self):
-        """Сид без одного слова: буква перед и после — по одному запросу, без деления."""
-        if len(self.W) >= 3:
-            for i in range(len(self.W)):
-                r = ' '.join(self.W[:i] + self.W[i + 1:])
-                self.extra += [(c, r, f'без слова {i + 1}: перед') for c in ABC] + [(f'{r} {c}', '', f'без слова {i + 1}: после') for c in ABC]
+        """Сид без одного слова: по одной букве во все места; от четырёх слов — ещё без двух соседних (буква на их месте, перед и после).
+        Имя места: номера убранных слов | номер места | длина начала."""
+        n = len(self.W)
+        cuts = [(i, 1, None) for i in range(n if n >= 2 else 0)] + [(i, 2, {0, i, n - 2}) for i in range(n - 1 if n >= 4 else 0)]
+        for i, m, only in cuts:
+            d = self.W[:i] + self.W[i + m:]
+            for p in range(len(d) + 1):
+                if only is not None and p not in only:
+                    continue
+                for c in ABC:
+                    left, right = ' '.join(d[:p] + [c]), ' '.join(d[p:])
+                    if (left, right) not in self.drop_sent:
+                        self.drop_sent.add((left, right))
+                        self.extra.append((left, right, f"{'-'.join(str(j + 1) for j in range(i, i + m))}|{p}|1"))
         self.ready = True
+
+    def _split_drop(self, r, suggestions):
+        """Полный ответ на сиде без слова: если остальные слова сида в подсказках на месте — ещё одна буква."""
+        cut, p, m = r.raw.split('|')
+        if m != '1' or len(suggestions) < FULL or self.left2 <= 0:
+            return
+        gone = {int(x) - 1 for x in cut.split('-')}
+        d = {stem(w) for j, w in enumerate(self.W) if j not in gone}
+        t = [norm(x) for x in suggestions]
+        if sum(d <= {stem(w) for w in x.split()} for x in t) < self.good2:
+            return
+        c = r.value[-1]
+        score = lambda y: self.N.get(c + y, 0) * (1 + self.live[c + y])
+        for y in sorted(ABC, key=lambda y: (-score(y), y))[:self.kids2]:
+            k = (r.value + y, r.source.right)
+            if self.left2 > 0 and k not in self.drop_sent:
+                self.drop_sent.add(k)
+                self.left2 -= 1
+                self.extra.append((k[0], k[1], f'{cut}|{p}|2'))
 
     def _open(self, left, right, texts, score=None):
         """У другой формы сида делится и ответ на одну букву: пар для неё в карте нет."""
@@ -138,7 +179,7 @@ class CrawlQueue(MixQueue):
             out = []
             for left, right, name in take:
                 q = f'{left} {right}' if right else left
-                r = Request('prefix' if right else 'suffix', 'chrome', 'PDROP', f'замер\tchrome\tPDROP\t{name}\tafter', name, left, q, len(left),
+                r = Request('prefix' if right else 'suffix', 'chrome', 'PDROP', f'замер\tchrome\tPDROP\t{name.rsplit("|", 1)[0]}\tafter', name, left, q, len(left),
                             source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, right=right, cls=None, score=0))
                 self.order.append(-2)
                 out.append(r)
@@ -150,5 +191,6 @@ class CrawlQueue(MixQueue):
         if r.block == 'PDROP':
             new = self._learn(suggestions)
             self.known.update(suggestions)
+            self._split_drop(r, suggestions)
             return new
         return super().on_response(r, suggestions)
