@@ -37,7 +37,10 @@ def main(argv=None) -> int:
     box = unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox']))
     for seed in job['seeds']:
         slug = slug_of(seed)
-        ext = {canon(k): int(v or 0) for k, v in (box.get(seed) or {}).items()}
+        ext = {}
+        for k, v in (box.get(seed) or {}).items():            # ключи в исходном написании; одинаковые в общем виде — одна строка, частота наибольшая
+            c = canon(k)
+            ext[c] = max(ext.get(c, 0), int(v or 0))
         print(f"{EXT_COMPARE_EN_BUILD}: сид «{seed}», выгрузка {job.get('source')}: ключей {len(ext)}, с частотой {sum(1 for v in ext.values() if v)}, "
               f"сумма частоты {sum(ext.values())}; итог фильтров — метка {a.tag}")
         raw, by = set(), collections.defaultdict(set)
