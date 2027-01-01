@@ -12,6 +12,7 @@
  "wtail_words": 300,
  "word2_cap": 10000,
  "gl": [
+  "uk",
   "us",
   "ie",
   "au",
@@ -95,12 +96,19 @@
     "forms",
     "wtail",
     "gl",
+    "win",
     "ips",
     "rule:two",
     "rule:two2",
     "rule:two3",
     "rule:all2",
     "again"
+   ]
+  },
+  {
+   "seed": "service delivery",
+   "plan": [
+    "rule:all2"
    ]
   },
   {
@@ -115,5 +123,20 @@
     "rule:all1"
    ]
   }
+ ],
+ "ds": [
+  "i",
+  "n",
+  "yt",
+  "v",
+  "sh",
+  "bo",
+  "pts",
+  "fin"
+ ],
+ "cities": [
+  "",
+  "Manchester,England,United Kingdom",
+  "Glasgow,Scotland,United Kingdom"
  ]
 }

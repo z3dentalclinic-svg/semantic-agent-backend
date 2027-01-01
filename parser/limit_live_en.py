@@ -15,6 +15,7 @@ Limit Live EN v0.1 — ключи за лимитом подсказок пер�
   crawl    обход «до дна»: полный ответ делится следующей буквой, пока ответы не перестанут быть полными (разовый замер, сколько Google знает всего)
   word     «буква| слово сид»: слово, которое чаще других стоит перед сидом в уже пришедших подсказках; полные ответы — парой букв
   wtail    «слово сид » и «слово сид буква» — что Google дописывает после
+  win      60 полных пар в других разделах Google (ds: картинки, новости, видео, покупки…) и из других городов — другой ли это список
   tails    пары перед сидом с хвостом после сида (uk, london, near me, in, for, reviews)
   forms    пары перед «delivery services» (множественное число последнего слова)
   rule     предлагаемое правило: полный ответ делится только по «живым» буквам — с которых уже начиналось слово в подсказках этого прогона
@@ -46,7 +47,8 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
     sys.path.append(_extra)
 
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.1'
-LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.2'           # 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
+# LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.2'
+LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.3'           # 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
 ABC = 'abcdefghijklmnopqrstuvwxyz'
 FULL = 15
 RUNS_ENV = {'suffix': 'SUFFIX_EN_RUNS_DIR', 'prefix': 'PREFIX_EN_RUNS_DIR', 'infix': 'INFIX_EN_RUNS_DIR', 'missed': 'MISSED_EN_RUNS_DIR'}
@@ -185,6 +187,22 @@ async def b_gl(L):
         await L.go(f'страна {cc}', [R(x, L.seed, 'gl', {'gl': cc}) for x in S])
 
 
+async def b_win(L):
+    """Тот же запрос в другом разделе Google или из другого города: открывает ли это другие места списка."""
+    rnd = random.Random(8)
+    full = [x for x in lefts() if len(x) == 2 and len(L.a(x)) >= FULL] or lefts()
+    S = rnd.sample(full, min(60, len(full)))
+    for d in L.job.get('ds') or ():
+        await L.go(f'раздел {d}', [R(x, L.seed, 'win', {'ds': d}) for x in S])
+    try:
+        from parser.suffix_parser_en import _uule_from_canonical
+    except Exception:                                         # noqa: BLE001
+        _uule_from_canonical = None
+    for c in L.job.get('cities') or ():
+        u = _uule_from_canonical(c) if c and _uule_from_canonical else ''
+        await L.go(f"город {c.split(',')[0] if c else 'не указан'}", [R(x, L.seed, 'win', {'uule': u}) for x in S])
+
+
 async def b_hl(L):
     for h in L.job.get('hl') or ():
         await L.go(f'язык интерфейса {h}', [R(x, L.seed, 'hl', {'hl': h}) for x in lefts()])
@@ -280,6 +298,9 @@ async def b_wtail(L):
     seen = {t for k, v in L.ans.items() for t in v}
     S = [w for w, n in solo(L, seen).most_common(int(L.job.get('wtail_words') or 300)) if n >= 2]
     await L.go('слово сид + пробел', [R(f'{w} {L.seed} ', '', 'wtail') for w in S])
+    H = collections.Counter(' '.join(h) for h in L.heads(seen) if h and len(h) >= 2)
+    H = [h for h, n in H.most_common(int(L.job.get('wtail_words') or 300)) if n >= 2]
+    await L.go('начало из двух и больше слов, сид + пробел', [R(f'{h} {L.seed} ', '', 'wtailh') for h in H])
     await L.go('слово сид + буква', [R(f'{w} {L.seed} {x}', '', 'wtail1') for w in S[:int(L.job.get('words') or 60)] for x in ABC])
 
 
@@ -330,7 +351,7 @@ async def b_rule(L):
 
 
 BLOCKS = {'base': b_base, 'again': b_again, 'ips': b_ips, 'gl': b_gl, 'hl': b_hl, 'tails': b_tails, 'forms': b_forms, 'crawl': b_crawl,
-          'word': b_word, 'wtail': b_wtail, 'rule': b_rule}
+          'word': b_word, 'wtail': b_wtail, 'win': b_win, 'rule': b_rule}
 
 
 # ── отправка ──────────────────────────────────────────────────────────────
