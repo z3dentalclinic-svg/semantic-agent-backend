@@ -36,7 +36,10 @@ import urllib.request
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.3'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.4'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.5'
-RESEARCH_NEW_EN_BUILD = 'research_new_en_0.6'   # Andrew 01.01, 05:19 «да пожалуй нужно»: один раз, сразу после тестового парсера очередного сида (пул свободен),
+# RESEARCH_NEW_EN_BUILD = 'research_new_en_0.6'
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.7'   # Andrew 01.01, 19:29–19:33: ещё три новых сида («лучшая пицца лондон, амортизатор на мазда 6», в 19:34 третий — «отбеливание зубов»),
+                                                # порядок прежний; после фильтров сида сразу запрашивается частота планировщика Google (бесплатно)
+# 0.6:                                          # Andrew 01.01, 05:19 «да пожалуй нужно»: один раз, сразу после тестового парсера очередного сида (пул свободен),
                                                 # карта на 3000 запросов идёт вживую по трём прежним сидам (Ирландия / Дублин) и сверяется с базой архива
 # 0.5:                                          # 01.01, 02:10: после большого прогона сервис держит 5,4 ГБ, свободно 2,1 ГБ — фильтры ждали память и не стартовали.
                                                 # Теперь в расчёт берётся и своп (на сервере 4 ГБ, свободен): порог свободной памяти ниже, но вместе со свопом — не меньше 5 500 МБ
@@ -48,7 +51,10 @@ RESEARCH_NEW_EN_BUILD = 'research_new_en_0.6'   # Andrew 01.01, 05:19 «да п�
                                                 # фильтры стартуют при 3 000 МБ свободной памяти (было 5 000: столько после большого прогона не набирается)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
+# SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
+SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants',
+         'best pizza london', 'mazda 6 shock absorber', 'teeth whitening')      # 0.7 (19:34: вместо налогового вычета — «отбеливание зубов»): первые пять готовы и пропускаются, состояние по ним сохраняется
+APP_DIR = '/opt/fgs/app'                  # 0.7: код сервиса — только читается модулем планировщика
 PARSERS = ('suffix', 'prefix', 'infix', 'missed')
 COUNTRY, LANGUAGE, CITY = 'gb', 'en', 'London'
 # прежние 23 метки: ip01 02 03 04 07 08 09 11 13 15 17 22 24 25 27 29 32 33 36 40 44 45 48 (до замены адресов 31.12.2026)
@@ -74,8 +80,9 @@ CHAIN_JOB = {'tag': 'n0', 'paid': ['l25', 'l3'], 'tails': True, 'rescue': True, 
 # CHAIN_NEED_MB = 3000                    # 0.2: потолок памяти процесса тот же (4,7 ГБ на весь скрипт); при нехватке ядро гасит цепочку, а не сервис
 CHAIN_NEED_MB = 1200                      # 0.5: свободной памяти без свопа
 # CHAIN_NEED_WITH_SWAP_MB = 5500          # 0.5: свободной памяти вместе со свободным свопом
-CHAIN_NEED_WITH_SWAP_MB = 4200            # 01.01, 07:16: после прогона на 692 тыс. запросов сервис держит 5,1 ГБ и не отпускает; свободно 2,4 ГБ + своп 2,4 ГБ = 4,8 ГБ,
+# CHAIN_NEED_WITH_SWAP_MB = 4200          # 01.01, 07:16: после прогона на 692 тыс. запросов сервис держит 5,1 ГБ и не отпускает; свободно 2,4 ГБ + своп 2,4 ГБ = 4,8 ГБ,
                                           # фильтры третьего сида ждали 40 минут. Цепочке хватало 3,1 ГБ на самом большом сиде
+CHAIN_NEED_WITH_SWAP_MB = 3600            # 0.7: своп к вечеру занят больше (свободно 1,8 ГБ), после большого прогона сумма выходит около 4,2 ГБ
 CHAIN_MAX_SEC = 60 * 60
 CHAIN_MEM_WAIT_SEC = 90 * 60
 # 0.4: тестовый парсер на готовом сиде — в паузе между сидами исследования (пул адресов один)
@@ -305,6 +312,14 @@ def chain_seed(st: State, out: str, out_base: str, seed: str) -> None:
     c.update(status='done' if done else f'ошибка: код {rc}', finished=now(), spent=spent)
     st.save()
     log(f"{seed} / фильтры: {'готово' if done else 'ОШИБКА, код ' + str(rc)}; {spent}")
+    if done:                                                 # 0.7: частота планировщика Google по годным ключам сида — для сверки по ключам с частотой
+        try:
+            r = subprocess.run([sys.executable, '-m', 'parser.volume_new_en', '--out-base', out_base, '--app', APP_DIR, '--seeds', seed],
+                               cwd=ROOT, capture_output=True, text=True, timeout=600, preexec_fn=lambda: os.nice(10))
+            last = [x.strip()[:220] for x in (r.stdout or '').splitlines() if x.startswith('ИТОГ')]
+            log(f"{seed} / частота Google: {last[-1] if last else 'итога нет, код ' + str(r.returncode)}")
+        except Exception as e:                               # noqa: BLE001
+            log(f'{seed} / частота Google: ошибка {type(e).__name__}')
 
 
 # ── 0.4: тестовый парсер на готовом сиде и сверка ─────────────────────────────────────────────────────────────────────

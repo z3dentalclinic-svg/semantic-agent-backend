@@ -22,7 +22,9 @@ from parser.test_compare_en import slug_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # VOLUME_NEW_EN_BUILD = 'volume_new_en_0.1'
-VOLUME_NEW_EN_BUILD = 'volume_new_en_0.2'           # Andrew 01.01.2027, 04:18: частота Google и на всю внешнюю выгрузку — чтобы сравнивать по одной линейке;
+# VOLUME_NEW_EN_BUILD = 'volume_new_en_0.2'
+VOLUME_NEW_EN_BUILD = 'volume_new_en_0.3'           # 01.01, 19:35: --seeds «a|b» — сиды из строки запуска (скрипт исследования зовёт после фильтров сида), без внешней выгрузки
+# 0.2:                                                     # Andrew 01.01.2027, 04:18: частота Google и на всю внешнюю выгрузку — чтобы сравнивать по одной линейке;
                                                     # выгрузка приходит закрытым списком (job['inbox'], зашифрован ключом сервера)
 
 
@@ -78,6 +80,9 @@ async def run(a, job, mod):
 
 async def work(a):
     job = json.load(open(os.path.join(ROOT, 'ops', 'volume_new_en_job.json'), encoding='utf-8'))
+    if a.seeds:                                               # 0.3
+        job['seeds'], job['tags'] = [x.strip() for x in a.seeds.split('|') if x.strip()], ['n0']
+        job.pop('inbox', None)
     sp = importlib.util.spec_from_file_location('kp', os.path.join(a.app, 'utils', 'keyword_planner.py'))
     mod = importlib.util.module_from_spec(sp)
     sys.modules['kp'] = mod
@@ -88,6 +93,7 @@ async def work(a):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--app', required=True)
+    ap.add_argument('--seeds', default='')
     return asyncio.run(work(ap.parse_args(argv)))
 
 
