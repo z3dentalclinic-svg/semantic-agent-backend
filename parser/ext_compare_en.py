@@ -19,7 +19,10 @@ from parser.test_compare_en import PARSERS, keywords, slug_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.1'
-EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.2'          # Andrew 01.01.2027, 03:19: «к нашему сиду добавь выгрузку с планировщика» — ответ планировщика
+# EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.2'
+EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.3'          # Andrew 01.01.2027, 03:41: ключи выгрузки с частотой прошли фильтры (метка x1, parser/ext_chain_en.py) —
+                                                     # сверка годных: наши (парсер + планировщик) против годных ключей выгрузки с частотой
+# 0.2:                                                      # Andrew 01.01.2027, 03:19: «к нашему сиду добавь выгрузку с планировщика» — ответ планировщика
                                                      # Google на сид (out/planner/<сид>.json.gz, parser/planner_en.py, режим ideas) считается вместе с сырьём
 PLANNER_COUNTRY = 'Великобритания'
 BUCKETS = ((0, 0, 'нет частоты'), (1, 10, '1–10'), (11, 50, '11–50'), (51, 100, '51–100'), (101, 1000, '101–1000'), (1001, 10 ** 9, 'от 1001'))
@@ -31,6 +34,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--out-base', required=True)
     ap.add_argument('--tag', default='n0')
+    ap.add_argument('--ext-tag', default='x1')
     a = ap.parse_args(argv)
     st = json.load(open(os.path.join(a.out_base, 'research-new', 'state.json'), encoding='utf-8'))
     job = json.load(open(os.path.join(ROOT, 'ops', 'ext_compare_en_job.json'), encoding='utf-8'))
@@ -121,6 +125,38 @@ def main(argv=None) -> int:
         src = collections.Counter(('несколько парсеров' if len(by[h]) > 1 else next(iter(by[h]))) for h in wv & raw)
         print(f"  кто из парсеров исследования принёс ключи выгрузки с частотой: {dict(src.most_common())}; каждый парсер всего: "
               f"{ {p: sum(1 for h in wv & raw if p in by[h]) for p in PARSERS} }")
+        xres = os.path.join(a.out_base, f'{a.ext_tag}-{slug}', 'result.jsonl.gz')
+        if os.path.isfile(xres):                              # 0.3: решения фильтров по внешним ключам (выгрузка с частотой + планировщик), которых нет в сырье
+            xl = {}
+            with gzip.open(xres, 'rt', encoding='utf-8') as g:
+                for line in g:
+                    o = json.loads(line)
+                    c = canon(o['keyword'])
+                    if xl.get(c) != 'VALID':
+                        xl[c] = o.get('label')
+            fin = lambda h: label.get(h) or xl.get(h) or ('срезан пре-фильтром' if h in raw else 'нет решения')
+            wv1 = {h for h, v in ext.items() if v}
+            A = {h for h in wv1 if fin(h) == 'VALID'}
+            Pv = {h for h in plan if fin(h) == 'VALID'}
+            ours = valid | Pv
+            VA = sum(ext[h] for h in A)
+            print(f"ФИЛЬТРЫ ПО ВНЕШНИМ КЛЮЧАМ (метка {a.ext_tag}): решений {len(xl)}, {dict(collections.Counter(xl.values()).most_common())}")
+            print(f"КЛЮЧИ ВЫГРУЗКИ С ЧАСТОТОЙ ПОСЛЕ ФИЛЬТРОВ: всего {len(wv1)}; {dict(collections.Counter(fin(h) for h in wv1).most_common())}; годных {len(A)} = {pct(len(A), len(wv1))}, "
+                  f"сумма их частоты {VA} из {sum(ext[h] for h in wv1)}; из годных есть в сырье парсеров {len(A & raw)}, нет {len(A - raw)}")
+            print(f"ПЛАНИРОВЩИК ({PLANNER_COUNTRY}) ПОСЛЕ ФИЛЬТРОВ: ключей {len(plan)}; {dict(collections.Counter(fin(h) for h in plan).most_common())}; годных {len(Pv)}, из них нет у парсеров {len(Pv - valid)}")
+            print(f"НАШИ ГОДНЫЕ (парсер + планировщик): {len(ours)} = парсер {len(valid)} + планировщик добавил {len(Pv - valid)}; "
+                  f"из них с обоими словами сида {sum(1 for h in ours if all(w in h for w in words))}")
+            print(f"ГОДНЫЕ ВЫГРУЗКИ С ЧАСТОТОЙ: {len(A)}; ИЗ НИХ ЕСТЬ У НАС: {len(A & ours)} = {pct(len(A & ours), len(A))}; по частоте {pct(sum(ext[h] for h in A & ours), VA)}; "
+                  f"нет у нас {len(A - ours)}, сумма их частоты {sum(ext[h] for h in A - ours)}")
+            print(f"  только парсер: {len(A & valid)} = {pct(len(A & valid), len(A))}; планировщик добавил {len((A & Pv) - valid)}; "
+                  f"тестовый парсер (3000 запросов) + планировщик: {len(A & (found | Pv))} = {pct(len(A & (found | Pv)), len(A))}, по частоте {pct(sum(ext[h] for h in A & (found | Pv)), VA)}")
+            for lo, hi, name in BUCKETS[1:]:
+                b = {h for h in A if lo <= ext[h] <= hi}
+                print(f"  годные выгрузки с частотой {name}: {len(b)}; есть у нас {len(b & ours)} = {pct(len(b & ours), len(b))}; у тестового парсера с планировщиком {len(b & (found | Pv))} = {pct(len(b & (found | Pv)), len(b))}")
+            ob = {h for h in ours if all(w in h for w in words)}
+            print(f"ОБРАТНО: наших годных с обоими словами сида {len(ob)}; из них есть среди ключей выгрузки с частотой {len(ob & wv1)} = {pct(len(ob & wv1), len(ob))}, "
+                  f"нет {len(ob - wv1)} (из них есть в выгрузке без частоты {len((ob - wv1) & E)}; выгрузка без частоты неполная); "
+                  f"наших годных без одного из слов сида {len(ours) - len(ob)}")
         vb = {h for h in valid if both.get(h)}
         print(f"ОБРАТНО: наших годных с обоими словами сида {len(vb)} из {len(valid)}; из них есть в выгрузке {len(vb & E)} = {pct(len(vb & E), len(vb))} "
               f"(в выгрузке не больше 10 000 строк — это верхняя часть списка); наших сырых ключей нет в выгрузке {len(raw - E)}")
