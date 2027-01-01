@@ -20,7 +20,10 @@ from parser.test_compare_en import PARSERS, keywords, slug_of
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.1'
 # EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.2'
-EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.3'          # Andrew 01.01.2027, 03:41: ключи выгрузки с частотой прошли фильтры (метка x1, parser/ext_chain_en.py) —
+# EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.3'
+EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.4'          # Andrew 01.01.2027, 04:05: «а если у нас ключи с частотой годные, которых нет у ахрефс» — частота Google
+                                                     # по нашим годным (out/research-new/volume-<сид>.json.gz, parser/volume_new_en.py)
+# 0.3:                                                      # Andrew 01.01.2027, 03:41: ключи выгрузки с частотой прошли фильтры (метка x1, parser/ext_chain_en.py) —
                                                      # сверка годных: наши (парсер + планировщик) против годных ключей выгрузки с частотой
 # 0.2:                                                      # Andrew 01.01.2027, 03:19: «к нашему сиду добавь выгрузку с планировщика» — ответ планировщика
                                                      # Google на сид (out/planner/<сид>.json.gz, parser/planner_en.py, режим ideas) считается вместе с сырьём
@@ -153,6 +156,32 @@ def main(argv=None) -> int:
             for lo, hi, name in BUCKETS[1:]:
                 b = {h for h in A if lo <= ext[h] <= hi}
                 print(f"  годные выгрузки с частотой {name}: {len(b)}; есть у нас {len(b & ours)} = {pct(len(b & ours), len(b))}; у тестового парсера с планировщиком {len(b & (found | Pv))} = {pct(len(b & (found | Pv)), len(b))}")
+            vf = os.path.join(a.out_base, 'research-new', f'volume-{slug}.json.gz')
+            if os.path.isfile(vf):                            # 0.4: частота планировщика Google по нашим годным
+                with gzip.open(vf, 'rt', encoding='utf-8') as g:
+                    vd = json.load(g)
+                gv = {h: max((x or 0) for x in v) for h, v in (vd.get('volume') or {}).items()}
+                of = {h for h in ours if gv.get(h)}
+                GS = lambda S: sum(gv.get(h) or 0 for h in S)
+                print(f"ЧАСТОТА GOOGLE (планировщик, {vd.get('countries')}, {vd.get('when')}): наших годных {len(ours)}, ответ Google есть по {sum(1 for h in ours if h in gv)}, "
+                      f"с частотой {len(of)} = {pct(len(of), len(ours))}; сумма частоты {GS(of)}")
+                miss = of - wv1
+                print(f"НАШИ ГОДНЫЕ С ЧАСТОТОЙ GOOGLE: {len(of)}; есть среди ключей выгрузки с частотой {len(of & wv1)}; НЕТ СРЕДИ НИХ {len(miss)} = {pct(len(miss), len(of))}, сумма их частоты Google {GS(miss)} "
+                      f"из {GS(of)}; из этих {len(miss)}: есть в выгрузке без частоты {len(miss & E)}, в выгрузке нет вовсе {len(miss - E)}; "
+                      f"с обоими словами сида {sum(1 for h in miss if all(w in h for w in words))}, без одного из слов {sum(1 for h in miss if not all(w in h for w in words))}")
+                mb = {h for h in miss if all(w in h for w in words)}
+                print(f"  из них с обоими словами сида (могли бы быть в таком отчёте выгрузки): {len(mb)}, сумма частоты Google {GS(mb)}; есть в выгрузке без частоты {len(mb & E)}, нет вовсе {len(mb - E)}")
+                for lo, hi, name in BUCKETS[1:]:
+                    b = {h for h in of if lo <= gv[h] <= hi}
+                    print(f"  наши годные с частотой Google {name}: {len(b)}; есть среди ключей выгрузки с частотой {len(b & wv1)} = {pct(len(b & wv1), len(b))}; нет {len(b - wv1)}, "
+                          f"из них с обоими словами сида {sum(1 for h in b - wv1 if all(w in h for w in words))}")
+                print(f"ГОДНЫЕ ВЫГРУЗКИ С ЧАСТОТОЙ ({len(A)}): ответ Google есть по {sum(1 for h in A if h in gv)}, частота Google больше нуля у {sum(1 for h in A if gv.get(h))} = {pct(sum(1 for h in A if gv.get(h)), len(A))}")
+                pf2 = {h for h in valid if gv.get(h)}
+                print(f"КАРТА НА 3000 ЗАПРОСОВ: годных ключей парсеров с частотой Google {len(pf2)}; тестовый парсер нашёл {len(pf2 & found)} = {pct(len(pf2 & found), len(pf2))}; "
+                      f"по сумме частоты Google {pct(GS(pf2 & found), GS(pf2))}; всего годных: с частотой и без — {len(valid & found)} из {len(valid)} = {pct(len(valid & found), len(valid))}")
+                allf = of | {h for h in A}
+                print(f"ВМЕСТЕ: годных ключей с частотой хотя бы по одному источнику {len(allf)}: только у нас {len(of - A)}, только в выгрузке {len(A - of - ours)}, "
+                      f"годные выгрузки, которые у нас есть, но Google частоты не дал {len((A & ours) - of)}, общих {len(of & A)}")
             ob = {h for h in ours if all(w in h for w in words)}
             print(f"ОБРАТНО: наших годных с обоими словами сида {len(ob)}; из них есть среди ключей выгрузки с частотой {len(ob & wv1)} = {pct(len(ob & wv1), len(ob))}, "
                   f"нет {len(ob - wv1)} (из них есть в выгрузке без частоты {len((ob - wv1) & E)}; выгрузка без частоты неполная); "
