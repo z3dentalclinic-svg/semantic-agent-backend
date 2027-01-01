@@ -5,6 +5,8 @@ set -uo pipefail
 OUT=/opt/fgs/prefilter_en/out/research-new
 PID=$(systemctl show -p MainPID --value fgs-backend 2>/dev/null || echo 0)
 echo "сейчас $(date -u +'%F %T') UTC; скрипт исследования: $(systemctl is-active fgs-research-new 2>/dev/null || true); сервис: $(systemctl is-active fgs-backend || true), в памяти $(awk '/VmRSS/ {print int($2/1024)}' "/proc/$PID/status" 2>/dev/null || echo '?') МБ; свободной памяти $(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo) МБ; нагрузка $(cut -d' ' -f1-3 /proc/loadavg)"
+# 01.01: память подробно — после большого прогона сервис держит больше 5 ГБ, фильтрам не хватает свободной
+echo "память: всего $(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo) МБ; своп всего $(awk '/SwapTotal/ {print int($2/1024)}' /proc/meminfo) МБ, свободно $(awk '/SwapFree/ {print int($2/1024)}' /proc/meminfo) МБ; предел сервиса MemoryMax=$(systemctl show -p MemoryMax --value fgs-backend 2>/dev/null), MemoryHigh=$(systemctl show -p MemoryHigh --value fgs-backend 2>/dev/null); сервис работает с $(systemctl show -p ActiveEnterTimestamp --value fgs-backend 2>/dev/null); память скрипта исследования $(systemctl show -p MemoryCurrent --value fgs-research-new 2>/dev/null | awk '{print int($1/1048576)}') МБ"
 [ -f "$OUT/state.json" ] || { echo "состояния ещё нет"; exit 0; }
 /opt/fgs/venv/bin/python - "$OUT/state.json" <<'PY'
 import json, sys
