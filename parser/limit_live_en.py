@@ -18,6 +18,8 @@ Limit Live EN v0.1 — ключи за лимитом подсказок пер�
   win      60 полных пар в других разделах Google (ds: картинки, новости, видео, покупки…) и из других городов — другой ли это список
   tails    пары перед сидом с хвостом после сида (uk, london, near me, in, for, reviews)
   forms    пары перед «delivery services» (множественное число последнего слова)
+  tri      другие сиды: буквы и пары на всех местах, затем все 26 третьих букв у выборки пар (полных и неполных) — по ним правило
+           проверяется на сидах, на которых оно не настраивалось
   rule     предлагаемое правило: полный ответ делится только по «живым» буквам — с которых уже начиналось слово в подсказках этого прогона
 
 Отправка — parser/send_pool_en.py (общая очередь и счётчик адресов, не больше 2 900 запросов с адреса за 15 минут). Запускается, только когда
@@ -48,7 +50,8 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
 
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.1'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.2'
-LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.3'           # 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
+# LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.3'
+LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.4'           # 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
 ABC = 'abcdefghijklmnopqrstuvwxyz'
 FULL = 15
 RUNS_ENV = {'suffix': 'SUFFIX_EN_RUNS_DIR', 'prefix': 'PREFIX_EN_RUNS_DIR', 'infix': 'INFIX_EN_RUNS_DIR', 'missed': 'MISSED_EN_RUNS_DIR'}
@@ -350,7 +353,23 @@ async def b_rule(L):
     print(f"  {name}: запросов {len(M.rows)}, разных подсказок {len({norm(t) for v in M.ans.values() for t in v})}", flush=True)
 
 
-BLOCKS = {'base': b_base, 'again': b_again, 'ips': b_ips, 'gl': b_gl, 'hl': b_hl, 'tails': b_tails, 'forms': b_forms, 'crawl': b_crawl,
+async def b_tri(L):
+    """Третья буква на чужих сидах: выборка случайная, поэтому видно и то, что правило бы не взяло."""
+    rnd = random.Random(11)
+    P = places(L, ['перед', 'внутри', 'после'])
+    await L.go('все места: буквы и пары', [R(pre + x, right, 'tri0') for _n, pre, right in P for x in lefts()])
+    names = collections.Counter(n.split()[0] for n, _p, _r in P)
+    for n, pre, right in P:
+        cap_f, cap_s = (int(L.job.get(k) or d) // names[n.split()[0]] // 26 for k, d in (('tri_full', 4000), ('tri_short', 1000)))
+        pairs = [x for x in lefts() if len(x) == 2]
+        full = [x for x in pairs if len(L.a(pre + x, right)) >= FULL]
+        short = [x for x in pairs if 0 < len(L.a(pre + x, right)) < FULL]
+        A, B = rnd.sample(full, min(cap_f, len(full))), rnd.sample(short, min(cap_s, len(short)))
+        print(f'  {n}: полных пар {len(full)}, неполных {len(short)}, пустых {676 - len(full) - len(short)}; взято {len(A)} и {len(B)}', flush=True)
+        await L.go(f'{n}: третья буква', [R(pre + x + c, right, 'tri') for x in A + B for c in ABC])
+
+
+BLOCKS = {'tri': b_tri, 'base': b_base, 'again': b_again, 'ips': b_ips, 'gl': b_gl, 'hl': b_hl, 'tails': b_tails, 'forms': b_forms, 'crawl': b_crawl,
           'word': b_word, 'wtail': b_wtail, 'win': b_win, 'rule': b_rule}
 
 
