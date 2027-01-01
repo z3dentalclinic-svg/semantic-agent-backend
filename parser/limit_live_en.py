@@ -13,6 +13,8 @@ Limit Live EN v0.1 — ключи за лимитом подсказок пер�
   gl       60 пар с другой страной запроса — зависит ли ответ от страны
   hl       буквы и пары с другим языком интерфейса
   crawl    обход «до дна»: полный ответ делится следующей буквой, пока ответы не перестанут быть полными (разовый замер, сколько Google знает всего)
+  heads    потолок способа: у каждого пропущенного ключа слова перед сидом набраны целиком, курсор сразу после них — вернёт ли Google ключ вообще;
+           не вернул — тот же ключ обычным набором без последней буквы (список — закрытый файл ops/limit_heads_en_inbox.json)
   word     «буква| слово сид»: слово, которое чаще других стоит перед сидом в уже пришедших подсказках; полные ответы — парой букв
   wtail    «слово сид » и «слово сид буква» — что Google дописывает после
   win      60 полных пар в других разделах Google (ds: картинки, новости, видео, покупки…) и из других городов — другой ли это список
@@ -51,7 +53,8 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.1'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.2'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.3'
-LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.4'           # 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
+# LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.4'
+LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.5'           # 0.5: блок heads — потолок способа: пропущенный ключ с целиком набранным началом; 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
 ABC = 'abcdefghijklmnopqrstuvwxyz'
 FULL = 15
 RUNS_ENV = {'suffix': 'SUFFIX_EN_RUNS_DIR', 'prefix': 'PREFIX_EN_RUNS_DIR', 'infix': 'INFIX_EN_RUNS_DIR', 'missed': 'MISSED_EN_RUNS_DIR'}
@@ -369,7 +372,23 @@ async def b_tri(L):
         await L.go(f'{n}: третья буква', [R(pre + x + c, right, 'tri') for x in A + B for c in ABC])
 
 
-BLOCKS = {'tri': b_tri, 'base': b_base, 'again': b_again, 'ips': b_ips, 'gl': b_gl, 'hl': b_hl, 'tails': b_tails, 'forms': b_forms, 'crawl': b_crawl,
+async def b_heads(L):
+    """Может ли набор слева от сида вообще показать пропущенный ключ — без перебора букв, по готовому началу."""
+    from parser.merge_en import canon
+    from parser.planner_deep_en import unbox
+    box = unbox(os.path.join(L.job['out_base'], 'planner_deep', 'inbox.pem'), os.path.join(ROOT, 'ops', 'limit_heads_en_inbox.json')).get(L.seed) or {}
+    K = [(name, *row) for name in ('missed', 'control') for row in box.get(name) or ()]
+    await L.go('начало ключа целиком | сид', [R(h, right, f'head:{name}') for name, _k, h, right, _s in K if h])
+    back = lambda k, *q: canon(k) in {canon(t) for t in L.a(*q)}
+    rest = [x for x in K if not x[2] or not back(x[1], x[2], x[3])]
+    c, r = collections.Counter((x[0], x[4]) for x in K if x[2]), collections.Counter((x[0], x[4]) for x in K if x[2] and back(x[1], x[2], x[3]))
+    print('  вернулся сам ключ: ' + '; '.join(f'{a}, {b}: {r[(a, b)]} из {n}' for (a, b), n in sorted(c.items())), flush=True)
+    await L.go('остальные — обычным набором без последней буквы', [R(x[1][:-1].rstrip(), '', f'typed:{x[0]}') for x in rest if len(x[1]) > 3])
+    c, r = collections.Counter(x[0] for x in rest), collections.Counter(x[0] for x in rest if back(x[1], x[1][:-1].rstrip(), ''))
+    print('  из них Google дописал сам: ' + '; '.join(f'{a}: {r[a]} из {n}' for a, n in sorted(c.items())), flush=True)
+
+
+BLOCKS = {'heads': b_heads, 'tri': b_tri, 'base': b_base, 'again': b_again, 'ips': b_ips, 'gl': b_gl, 'hl': b_hl, 'tails': b_tails, 'forms': b_forms, 'crawl': b_crawl,
           'word': b_word, 'wtail': b_wtail, 'win': b_win, 'rule': b_rule}
 
 
@@ -483,6 +502,7 @@ def place_of(e):
 async def work(job, out_dir, send=None):
     os.makedirs(out_dir, exist_ok=True)
     send = send or google(job)
+    job = {**job, 'out_base': os.path.dirname(os.path.dirname(os.path.abspath(out_dir)))}
     for it in job['seeds']:
         seed, plan = it['seed'], it['plan']
         L = Lab(seed, {**job, **it}, send)

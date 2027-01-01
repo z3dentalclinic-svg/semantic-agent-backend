@@ -4,7 +4,7 @@
  "country": "gb",
  "language": "en",
  "city": "London",
- "cap": 130000,
+ "cap": 140000,
  "crawl_cap": 60000,
  "cool_sec": 600,
  "depth": 12,
@@ -43,24 +43,6 @@
   "reviews"
  ],
  "rules": {
-  "two": {
-   "name": "правило перед сидом, живые от 2, попытка 1",
-   "min_seen": 2,
-   "depth": 8,
-   "limit": 9000
-  },
-  "two2": {
-   "name": "правило перед сидом, живые от 2, попытка 2",
-   "min_seen": 2,
-   "depth": 8,
-   "limit": 9000
-  },
-  "two3": {
-   "name": "правило перед сидом, живые от 2, попытка 3",
-   "min_seen": 2,
-   "depth": 8,
-   "limit": 9000
-  },
   "all2": {
    "name": "правило на всех местах, живые от 2",
    "min_seen": 2,
@@ -90,6 +72,7 @@
    "plan": [
     "base",
     "crawl",
+    "heads",
     "word",
     "hl",
     "tails",
@@ -98,9 +81,6 @@
     "gl",
     "win",
     "ips",
-    "rule:two",
-    "rule:two2",
-    "rule:two3",
     "rule:all2",
     "again"
    ]
