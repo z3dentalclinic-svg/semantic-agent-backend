@@ -6,7 +6,9 @@ Map Queue EN v0.1 — ОПЫТНАЯ очередь новой карты EN (п
   2. деление полных ответов следующей буквой (parser/limit_mix_en.py, v0.4 соседнего чата);
   3. другая форма сида («delivery services» рядом с «delivery service») — форма берётся из подсказок, буквы перебираются на ней, как на самом сиде;
   4. сид без одного или двух соседних слов: буква ставится на место слова («car r| no deposit»), перед и после остатка. На узких сидах карта теряет почти только ключи,
-     где одного-двух слов сида нет, а мест для них в ней не было.
+     где одного-двух слов сида нет, а мест для них в ней не было;
+  5. цифры: деление v0.4 знает только буквы, поэтому ключи с цифрами («iphone 13 pro max repair») находятся хуже остальных. Цифра продолжает начало, если такое
+     продолжение уже встречалось в подсказках.
 Слова из подсказок в запросы не подставляются («дерево слов» Andrew отклонил), только буквы и формы слов самого сида.
 
 Что учится по ходу прогона: отдача каждой связки, корзины деления и каждого места из п. 3–4. Новая подсказка считается не за единицу, а с весом вида: сид целиком — дороже,
@@ -24,6 +26,7 @@ from parser.limit_mix_en import DEEP, VALUE, YIELD, MixQueue
 from parser.request_queue_en import Request, RequestQueue
 
 MAP_QUEUE_EN_BUILD = 'map_queue_en_0.1'
+DIG = '0123456789'
 END = ('ings', 'ing', 'ers', 'er', 'ies', 'es', 'ed', 's', 'y', 'e')
 KINDS = {'целиком': 1.0, 'до': 1.0, 'после': .5, 'до и после': .5, 'форма': 1.0, 'по порядку': .5, 'другой порядок': .33, 'без слова': .25, 'без двух': .03}
 # место → (ожидание на первый запрос в тех же единицах, что у карты; множитель)
@@ -81,14 +84,14 @@ class Arm:
 
     def __init__(self, name, type_, pre, right, prior, k):
         self.name, self.type, self.pre, self.right, self.prior, self.k = name, type_, pre, right, prior, k
-        self.todo, self.s, self.n = list(ABC), 0., 0
+        self.todo, self.s, self.n = [], 0., 0
 
 
 class MapQueue(MixQueue):
     """Интерфейс как у RequestQueue: next_batch, on_response, on_lost, already_sent. marks в on_response — метки Google у подсказок (если есть)."""
     opts = {}
     base_opts = {**DEEP, 'purity': True, 'kinds': KINDS, 'arms': ARMS, 'kappa_arm': 3., 'arm_batch': 3, 'forms_at': 600, 'forms_top': 2, 'forms_least': 5, 'drops_at': 300,
-                 'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'norm_n': 300, 'split': True, 'kappa_pure': 20.}
+                 'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.}
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
@@ -97,6 +100,7 @@ class MapQueue(MixQueue):
         self.S2, self.n_w = [stem(w) for w in self.W1], len(self.W1)
         self.skip = set(self.W)
         self.F, self.forms, self.drops, self.arms = Forms(self.sd), None, False, {}
+        self.o['by_depth'] = list(self.o['by_depth'])[:3] + [self.o['digit_depth']]
         self.wk = {}                                                   # подсказка → вес вида
         self.w_sum = self.w_cnt = 0.                                   # средний вес новых подсказок карты в начале прогона: он принимается за единицу
         self.pw, self.pn = np.zeros(len(self.got[1])), np.zeros(len(self.got[1]))
@@ -156,11 +160,40 @@ class MapQueue(MixQueue):
                         self._touch(x)
         return y / self.unit()
 
+    # ── цифры ──
+    @staticmethod
+    def _depth(key):
+        """0 — до трёх букв, 1 — четыре, 2 — дальше, 3 — в начале есть цифра."""
+        return 3 if any(c.isdigit() for c in key) else min(2, max(0, len(key) - 3))
+
+    def _score(self, k):
+        """У начала с цифрой нет строки в таблице начал слов: оценка — сколько раз оно уже встретилось."""
+        key = self.cand[k][0]
+        return self.o['digit_n'] * (1 + self.live[key]) if any(c.isdigit() for c in key) else super()._score(k)
+
+    def _add(self, left, right, key, place, parent=None):
+        k = (left, right)
+        if k not in self.asked and k not in self.cand:
+            self.cand[k] = (key, place, parent)
+            self.by_key[key].append(k)
+            self._put(k)
+
+    def _open_digits(self, left, right, texts, pre, place):
+        """Продолжения с цифрой, которые уже встречались; после одной цифры карта дальше не идёт — там нужны и буквы."""
+        rel, t, live = left[len(pre):], [norm(x) for x in texts], self.live
+        xs = [left + d for d in DIG] + [f'{left.rstrip()} {d}' for d in DIG]
+        if len(rel) == 1 and rel in DIG:
+            xs += [left + c for c in ABC] + [f'{left} {c}' for c in ABC]
+        for x in xs:
+            if live[x[len(pre):]] > 0 or any(y.startswith(x) for y in t):
+                self._add(x, right, x[len(pre):], place)
+
     # ── новые места ──
     def _arm(self, name, type_, pre, right):
         p, k = self.o['arms'].get(type_, (0., 0.))
         if p > 0 and k > 0 and name not in self.arms:
-            self.arms[name] = Arm(name, type_, pre, right, p, k)
+            a = self.arms[name] = Arm(name, type_, pre, right, p, k)
+            a.todo = list(ABC) + [d for d in DIG if self.o['digits'] and self.live[d] >= 3]
             if self.o['split_arms']:
                 self.pl.append((pre, right, name))
 
@@ -191,11 +224,12 @@ class MapQueue(MixQueue):
 
     def _letter(self, a):
         """Лучшая из неспрошенных букв места: частота буквы у начал слов × сколько раз она уже встречалась."""
-        return max(a.todo, key=lambda c: (self.N.get(c, 0) * (1 + self.live[c]), c))
+        n0 = self.o['digit_first']
+        return max(a.todo, key=lambda c: (self.N.get(c, n0 if c in DIG else 0) * (1 + self.live[c]), c))
 
     def _place_of(self, left, right):
         for pre, r, place in self.pl:
-            if r == right and left.startswith(pre) and len(left) - len(pre) >= 2:
+            if r == right and left.startswith(pre) and len(left) - len(pre) >= 1:
                 return pre, place
         return None
 
@@ -211,13 +245,12 @@ class MapQueue(MixQueue):
         else:
             pre = self.arms[place].pre
         rel = left[len(pre):]
+        if self.o['digits']:
+            self._open_digits(left, right, texts, pre, place)
         if len(rel) == 1:
-            for c in ABC:
-                k = (left + c, right)
-                if k not in self.asked and k not in self.cand:
-                    self.cand[k] = (rel + c, place, None)
-                    self.by_key[rel + c].append(k)
-                    self._put(k)
+            if place in self.arms and rel not in DIG:                   # у мест самого сида пары букв есть в карте
+                for c in ABC:
+                    self._add(left + c, right, rel + c, place)
             return
         for x in self.L.kids(left, texts, pre=pre, stop=right.split()[0] if right else ''):
             k, key = (x, right), x[len(pre):]
@@ -229,9 +262,7 @@ class MapQueue(MixQueue):
                 parent = (rel, score if score is not None else self.N.get(rel, 0) * (1 + self.live[rel]) / 4)
             else:
                 continue
-            self.cand[k] = (key, place, parent)
-            self.by_key[key].append(k)
-            self._put(k)
+            self._add(x, right, key, place, parent)
 
     def _hope(self, cls):
         o, (place, b, d) = self.o, cls
