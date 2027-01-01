@@ -52,7 +52,8 @@ def gather(out_base):
             continue
         n0 = len(by[norm(seed)])
         for p, run in rs.items():
-            if p not in ('suffix', 'prefix', 'infix', 'missed'):
+            run = run.get('run_id') if isinstance(run, dict) else run
+            if p not in ('suffix', 'prefix', 'infix', 'missed') or not run:
                 continue
             g = os.path.join(os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en_runs', str(run), 'keywords.jsonl.gz')
             if os.path.isfile(g):
