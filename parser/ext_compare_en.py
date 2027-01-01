@@ -21,7 +21,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.1'
 # EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.2'
 # EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.3'
-EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.4'          # Andrew 01.01.2027, 04:05: «а если у нас ключи с частотой годные, которых нет у ахрефс» — частота Google
+# EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.4'
+EXT_COMPARE_EN_BUILD = 'ext_compare_en_0.5'          # Andrew 01.01.2027, 04:18: сравнение по одной линейке — частота Google и у наших ключей, и у ключей выгрузки
+# 0.4:                                                      # Andrew 01.01.2027, 04:05: «а если у нас ключи с частотой годные, которых нет у ахрефс» — частота Google
                                                      # по нашим годным (out/research-new/volume-<сид>.json.gz, parser/volume_new_en.py)
 # 0.3:                                                      # Andrew 01.01.2027, 03:41: ключи выгрузки с частотой прошли фильтры (метка x1, parser/ext_chain_en.py) —
                                                      # сверка годных: наши (парсер + планировщик) против годных ключей выгрузки с частотой
@@ -179,6 +181,25 @@ def main(argv=None) -> int:
                 pf2 = {h for h in valid if gv.get(h)}
                 print(f"КАРТА НА 3000 ЗАПРОСОВ: годных ключей парсеров с частотой Google {len(pf2)}; тестовый парсер нашёл {len(pf2 & found)} = {pct(len(pf2 & found), len(pf2))}; "
                       f"по сумме частоты Google {pct(GS(pf2 & found), GS(pf2))}; всего годных: с частотой и без — {len(valid & found)} из {len(valid)} = {pct(len(valid & found), len(valid))}")
+                if any(h in gv for h in E - ours - wv1):      # 0.5: частота Google запрошена и по всей выгрузке
+                    EG = {h for h in E if gv.get(h)}
+                    print(f"ОДНА ЛИНЕЙКА — ЧАСТОТА GOOGLE. Выгрузка: ключей {len(E)}, ответ Google по {sum(1 for h in E if h in gv)}, с частотой Google {len(EG)} = {pct(len(EG), len(E))}; "
+                          f"частота есть и в выгрузке, и у Google {len(EG & wv1)}; только в выгрузке {len(wv1 - EG)}; только у Google {len(EG - wv1)}; "
+                          f"доля с частотой Google среди ключей выгрузки без её частоты {pct(len(EG - wv1), len(E - wv1))}")
+                    fl = collections.Counter(fin(h) for h in EG)
+                    AG = {h for h in EG if fin(h) == 'VALID'}
+                    UN = {h for h in EG if fin(h) == 'нет решения'}
+                    print(f"  ключи выгрузки с частотой Google: есть в нашем сырье {len(EG & raw)} = {pct(len(EG & raw), len(EG))}, по сумме частоты Google {pct(GS(EG & raw), GS(EG))}; "
+                          f"у тестового парсера {len(EG & found)} = {pct(len(EG & found), len(EG))}; решения фильтров {dict(fl.most_common())}")
+                    print(f"ГОДНЫЕ С ЧАСТОТОЙ GOOGLE: у нас {len(of)}; в выгрузке {len(AG)} (и ещё {len(UN)} ключей выгрузки с частотой Google фильтры не видели); "
+                          f"общих {len(of & AG)}; только у нас {len(of - AG)}; только в выгрузке {len(AG - of)}; "
+                          f"мы покрываем годные выгрузки на {pct(len(of & AG), len(AG))} (по сумме частоты Google {pct(GS(of & AG), GS(AG))}); выгрузка покрывает наши на {pct(len(of & AG), len(of))} "
+                          f"(по сумме частоты Google {pct(GS(of & AG), GS(of))})")
+                    for lo, hi, name in BUCKETS[1:]:
+                        b1, b2 = {h for h in of if lo <= gv[h] <= hi}, {h for h in AG if lo <= gv[h] <= hi}
+                        print(f"  частота Google {name}: годных у нас {len(b1)}, в выгрузке {len(b2)}, общих {len(b1 & b2)}; мы покрываем выгрузку на {pct(len(b1 & b2), len(b2))}; "
+                              f"не видели фильтры {sum(1 for h in UN if lo <= gv[h] <= hi)}")
+                    print(f"  карта на 3000 запросов: из годных выгрузки с частотой Google тестовый парсер нашёл {len(AG & found)} = {pct(len(AG & found), len(AG))}; полное исследование {len(AG & valid)} = {pct(len(AG & valid), len(AG))}")
                 allf = of | {h for h in A}
                 print(f"ВМЕСТЕ: годных ключей с частотой хотя бы по одному источнику {len(allf)}: только у нас {len(of - A)}, только в выгрузке {len(A - of - ours)}, "
                       f"годные выгрузки, которые у нас есть, но Google частоты не дал {len((A & ours) - of)}, общих {len(of & A)}")

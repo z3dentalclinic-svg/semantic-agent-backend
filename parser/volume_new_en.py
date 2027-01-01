@@ -16,14 +16,18 @@ import sys
 import time
 
 from parser.merge_en import canon
+from parser.planner_deep_en import unbox
 from parser.planner_en import ask, clean, fits
 from parser.test_compare_en import slug_of
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VOLUME_NEW_EN_BUILD = 'volume_new_en_0.1'
+# VOLUME_NEW_EN_BUILD = 'volume_new_en_0.1'
+VOLUME_NEW_EN_BUILD = 'volume_new_en_0.2'           # Andrew 01.01.2027, 04:18: частота Google и на всю внешнюю выгрузку — чтобы сравнивать по одной линейке;
+                                                    # выгрузка приходит закрытым списком (job['inbox'], зашифрован ключом сервера)
 
 
 async def run(a, job, mod):
+    box = unbox(os.path.join(a.out_base, 'planner_deep', 'inbox.pem'), os.path.join(ROOT, job['inbox'])) if job.get('inbox') else {}
     for seed in job['seeds']:
         slug, keys, t0 = slug_of(seed), {}, time.time()
         for tag in job['tags']:
@@ -37,6 +41,11 @@ async def run(a, job, mod):
                             n += 1
                             keys.setdefault(canon(o['keyword']), o['keyword'])
             print(f"{slug}, метка {tag}: годных {n}", flush=True)
+        n0 = len(keys)
+        for k in (box.get(seed) or {}):                       # 0.2: все ключи внешней выгрузки
+            keys.setdefault(canon(k), k)
+        if box:
+            print(f"{slug}, выгрузка: ключей {len(box.get(seed) or {})}, из них новых к запросу {len(keys) - n0}", flush=True)
         orig, skip = {}, 0
         for c, k in keys.items():
             q = clean(k)
