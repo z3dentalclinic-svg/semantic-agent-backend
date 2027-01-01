@@ -68,11 +68,24 @@ def main(argv=None) -> int:
               f"за {summ.get('seconds')} с и {summ.get('sent_by_queue')} запросов (исследование — {sum(((st['runs'][seed].get(p) or {}).get('total_queries') or 0) for p in PARSERS)}); "
               f"подсказок у теста {len(found)}, из них есть в сырье исследования {len(found & raw)}, новых {len(found - raw)}; сырых ключей исследования {len(raw)}; "
               f"потерянные годные по парсеру исследования: {dict(only.most_common())}; прогонов теста {len(tests)}")
+        vf = os.path.join(a.out_base, 'research-new', f'volume-{slug}.json.gz')      # 01.01: частота планировщика Google (parser/volume_new_en.py), если запрошена
+        if os.path.isfile(vf):
+            with gzip.open(vf, 'rt', encoding='utf-8') as g:
+                gv = {h: max((x or 0) for x in v) for h, v in (json.load(g).get('volume') or {}).items()}
+            wf = {h for h in valid if gv.get(h)}
+            sm = lambda S: sum(gv[h] for h in S)
+            print(f"{seed}, ключи с частотой Google: годных с частотой {len(wf)} из {len(valid)}; тестовый парсер нашёл {len(wf & found)} = {100.0 * len(wf & found) / max(len(wf), 1):.1f}%; "
+                  f"по сумме частоты {100.0 * sm(wf & found) / max(sm(wf), 1):.1f}%; с частотой выше 10: годных {sum(1 for h in wf if gv[h] > 10)}, найдено {sum(1 for h in wf & found if gv[h] > 10)} = "
+                  f"{100.0 * sum(1 for h in wf & found if gv[h] > 10) / max(sum(1 for h in wf if gv[h] > 10), 1):.1f}%")
+            tot['wf'] += len(wf)
+            tot['wf_hit'] += len(wf & found)
         tot['valid'] += len(valid)
         tot['hit'] += len(hit)
         tot['seeds'] += 1
     if tot['seeds']:
         print(f"ВСЕГО по {tot['seeds']} сидам: годных {tot['valid']}, найдено {tot['hit']} = {100.0 * tot['hit'] / max(tot['valid'], 1):.1f}%")
+        if tot['wf']:
+            print(f"ВСЕГО по ключам с частотой Google: годных {tot['wf']}, найдено {tot['wf_hit']} = {100.0 * tot['wf_hit'] / tot['wf']:.1f}%")
     return 0
 
 
