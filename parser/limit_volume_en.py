@@ -1,13 +1,15 @@
 """
-Limit Volume EN v0.1 — частота планировщика Google (Великобритания) для подсказок живого разбора (parser/limit_live_en.py), которых не было в
-прежних замерах (Andrew 01.01.2027, 05:14). Запросы бесплатны, модуль сервиса только читается. Подсказки Google не спрашиваются.
-Берутся подсказки, где есть слова сида (по первым буквам слов, как parser/ext_missing_en.shape). Ответ сохраняется на сервере и уходит
-зашифрованной выгрузкой. На экран — только числа.
+Limit Volume EN v0.2 — частота планировщика Google (Великобритания) для подсказок живого разбора (parser/limit_live_en.py) и живого сравнения
+(parser/limit_mix_en.py), Andrew 01.01.2027, 05:14. Запросы бесплатны (одно обращение на 10 000 ключей), модуль сервиса только читается. Подсказки
+Google не спрашиваются. Берутся подсказки, где есть хотя бы половина слов сида (по первым буквам). Кроме частоты хранится отпечаток помесячного
+ряда: одинаковый ряд — одна строка статистики Google (опечатки и перестановки слов не считаются разными ключами дважды).
+Ответ сохраняется на сервере и уходит зашифрованной выгрузкой. На экран — только числа.
 """
 import argparse
 import asyncio
 import glob
 import gzip
+import hashlib
 import importlib.util
 import json
 import os
@@ -16,59 +18,79 @@ import sys
 import time
 
 from parser.limit_live_en import ROOT, export, norm, slug_of
-from parser.planner_en import ask, clean, fits
+from parser.planner_en import clean, fits
 
-LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.1'
+# LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.1'
+LIMIT_VOLUME_EN_BUILD = 'limit_volume_en_0.2'          # 0.2: живое сравнение (limit-mix) тоже, отпечаток помесячного ряда, по 10 000 ключей
+YEARS = {'start': {'year': 2023, 'month': 'JANUARY'}, 'end': {'year': 2026, 'month': 'NOVEMBER'}}
 
 
-def canon_fn():
-    from parser.merge_en import canon
-    return canon
+def lines(path):
+    with gzip.open(path, 'rt', encoding='utf-8') as g:
+        for line in g:
+            yield json.loads(line)
+
+
+def gather(out_base):
+    """сид → подсказки, которые увидел живой разбор и живое сравнение."""
+    by = {}
+    job = json.load(open(os.path.join(ROOT, 'ops', 'limit_live_en_job.json'), encoding='utf-8'))
+    for it in job['seeds']:
+        for f in glob.glob(os.path.join(out_base, 'limit-live', job['tag'], slug_of(norm(it['seed'])) + '.trace.jsonl.gz')):
+            box = by.setdefault(norm(it['seed']), set())
+            for r in lines(f):
+                box.update(norm(t) for t in r[5])
+    for f in glob.glob(os.path.join(out_base, 'limit-mix', '*', '*', '*', 'answers.jsonl.gz')):
+        g = lines(f); head = next(g); box = by.setdefault(norm(head['seed']), set())
+        for r in g:
+            box.update(norm(t) for t in r[7])
+    return by
 
 
 async def work(a):
-    canon = canon_fn()
-    job = json.load(open(os.path.join(ROOT, 'ops', 'limit_live_en_job.json'), encoding='utf-8'))
     sp = importlib.util.spec_from_file_location('kp', os.path.join(a.app, 'utils', 'keyword_planner.py'))
     mod = importlib.util.module_from_spec(sp); sys.modules['kp'] = mod; sp.loader.exec_module(mod)
+    import httpx
     d = os.path.join(a.out_base, 'limit-live')
     print(f"{LIMIT_VOLUME_EN_BUILD}: модуль планировщика {mod.BUILD}", flush=True)
-    for it in job['seeds']:
-        seed = norm(it['seed']); slug = slug_of(seed); stems = [w[:6] for w in seed.split() if len(w) > 2]
-        keys = {}
-        for f in sorted(glob.glob(os.path.join(d, '*', slug + '.trace.jsonl.gz'))):
-            with gzip.open(f, 'rt', encoding='utf-8') as g:
-                for line in g:
-                    for t in json.loads(line)[5]:
-                        k = norm(t)
-                        if all(any(w.startswith(s) for w in k.split()) for s in stems):
-                            keys.setdefault(canon(k), k)
-        known = {}
-        f = os.path.join(a.out_base, 'research-new', f'volume-{slug}.json.gz')
-        if os.path.isfile(f):
-            known = json.load(gzip.open(f, 'rt', encoding='utf-8')).get('volume') or {}
-        mine_f = os.path.join(d, f'volume-{slug}.json.gz')
-        mine = json.load(gzip.open(mine_f, 'rt', encoding='utf-8')) if os.path.isfile(mine_f) else {}
-        q = {}
-        for c, k in keys.items():
-            x = clean(k)
-            if c not in known and c not in mine and fits(x):
-                q.setdefault(x, []).append(c)
-        qs = sorted(q)
-        print(f"{seed}: подсказок со словами сида {len(keys)}, частота уже есть у {sum(1 for c in keys if c in known or c in mine)}, к запросу {len(qs)}", flush=True)
-        t0 = time.time()
-        for i in range(0, len(qs), 5000):
-            m, _st, bad = await ask(mod, qs[i:i + 5000], 'gb')
-            for x, v in m.items():
-                for c in q.get(x, ()):
-                    mine[c] = v.get('volume') or 0
-            if bad:
-                print('  ошибки', [re.sub(r'\d[\d-]{5,}', '…', str(b))[:100] for b in bad], flush=True)
-        with gzip.open(mine_f + '.tmp', 'wt', encoding='utf-8') as g:
-            json.dump(mine, g, ensure_ascii=False)
-        os.replace(mine_f + '.tmp', mine_f)
-        print(f"{seed}: новых замеров {len(mine)}, с частотой {sum(1 for v in mine.values() if v)}; {time.time() - t0:.0f} с", flush=True)
-        export(f'vol-{slug}', mine)
+    async with httpx.AsyncClient(timeout=180) as client:
+        geo, lang = await mod._geo_constant(client, 'gb'), await mod._lang_constant(client, 'en')
+
+        async def post(part, depth=0):
+            body = {'keywords': part, 'historicalMetricsOptions': {'yearMonthRange': YEARS}, 'keywordPlanNetwork': 'GOOGLE_SEARCH', 'language': lang, 'geoTargetConstants': [geo]}
+            try:
+                return (await mod._post(client, "customers/%s:generateKeywordHistoricalMetrics" % mod._customer_id(), body)).get('results') or []
+            except Exception as e:                            # noqa: BLE001 — Google отверг пачку из-за ключа: делим пополам
+                if len(part) > 1 and depth < 12 and re.search(r'INVALID|KEYWORD', str(e)):
+                    return await post(part[:len(part) // 2], depth + 1) + await post(part[len(part) // 2:], depth + 1)
+                print('  ошибка', re.sub(r'\d[\d-]{5,}', '…', f"{type(e).__name__}: {e}")[:120], flush=True)
+                return []
+        for seed, box in sorted(gather(a.out_base).items()):
+            slug, t0 = slug_of(seed), time.time()
+            stems = [w[:6] for w in seed.replace("'", '').split() if len(w) > 2]
+            keys = [k for k in box if 2 * sum(any(w.startswith(s) for w in k.replace("'", '').split()) for s in stems) >= len(stems)]
+            f = os.path.join(d, f'volume2-{slug}.json.gz')
+            have = json.load(gzip.open(f, 'rt', encoding='utf-8')) if os.path.isfile(f) else {'asked': [], 'rows': []}
+            asked, q = set(have['asked']), {}
+            for k in keys:
+                x = clean(k)
+                if fits(x) and x not in asked:
+                    q.setdefault(x, 1)
+            qs = sorted(q); n = 0
+            for i in range(0, len(qs), 10000):
+                for it in await post(qs[i:i + 10000]):
+                    m = it.get('keywordMetrics') or {}
+                    v = mod._metric_row(m).get('volume') or 0
+                    n += 1
+                    if v:
+                        ser = [int(x.get('monthlySearches') or 0) for x in m.get('monthlySearchVolumes') or []]
+                        have['rows'].append([[z for z in [it.get('text')] + list(it.get('closeVariants') or []) if z], v, hashlib.sha256(json.dumps(ser).encode()).hexdigest()[:10]])
+            have['asked'] = sorted(asked | set(qs))
+            with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
+                json.dump(have, g, ensure_ascii=False)
+            os.replace(f + '.tmp', f)
+            print(f"{seed}: подсказок {len(box)}, со словами сида {len(keys)}, спрошено сейчас {len(qs)}, строк {n}; с частотой всего {len(have['rows'])}; {time.time() - t0:.0f} с", flush=True)
+            export(f'vol2-{slug}', {'rows': have['rows']})
     return 0
 
 
