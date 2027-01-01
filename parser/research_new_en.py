@@ -59,7 +59,11 @@ BUSY_WAIT_MAX_SEC = 40 * 60
 TRIES = 2
 RUNS_DIRS = {p: os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en_runs' for p in PARSERS}
 
-CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': True, 'rescue': True, 'twins': True,
+# CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': True, 'rescue': True, 'twins': True,
+# 01.01, 02:40: слой «контроль» (второе мнение по ВСЕМ ключам) на широком сиде delivery service оценён в $3,53 сверх $3,28 уже потраченных.
+# Пока Andrew не решил, платить ли за него, цепочка идёт без «контроля» и «групп» (метка n0): L2.5 и L3 нужны в любом варианте, их ответы
+# хранятся на сид (out/paid) и при добавлении «контроля» второй раз не оплачиваются.
+CHAIN_JOB = {'tag': 'n0', 'paid': ['l25', 'l3'], 'tails': True, 'rescue': True, 'twins': True,
              # 'codes': False, 'budget_usd': 3.0, 'export': False}
              'codes': False, 'budget_usd': 6.0, 'export': False}          # 01.01, 02:25: на сиде delivery service (26 тыс. годных после L0–L2) оценка L3 — $3,73,
                                                                           # цепочка остановилась на потолке $3 после $0,38; оплаченные ответы берутся готовыми
