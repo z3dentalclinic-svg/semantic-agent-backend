@@ -55,7 +55,8 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.3'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.4'
 # LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.5'
-LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.6'           # 0.6: ждёт и живое сравнение (limit_mix_en) — оно важнее и короче; 0.5: блок heads — потолок способа: пропущенный ключ с целиком набранным началом; 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
+# LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.6'
+LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.7'           # 0.7: блок heads набирает начало без последней буквы (сам набранный запрос Google не подсказывает); 0.6: ждёт и живое сравнение (limit_mix_en) — оно важнее и короче; 0.5: блок heads — потолок способа: пропущенный ключ с целиком набранным началом; 0.4: блок tri — третья буква на других сидах и на всех местах (выборка пар); 0.3: блок win (другие разделы Google и города), хвосты после целого начала фразы; 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
 ABC = 'abcdefghijklmnopqrstuvwxyz'
 FULL = 15
 RUNS_ENV = {'suffix': 'SUFFIX_EN_RUNS_DIR', 'prefix': 'PREFIX_EN_RUNS_DIR', 'infix': 'INFIX_EN_RUNS_DIR', 'missed': 'MISSED_EN_RUNS_DIR'}
@@ -379,7 +380,10 @@ async def b_heads(L):
     from parser.planner_deep_en import unbox
     box = unbox(os.path.join(L.job['out_base'], 'planner_deep', 'inbox.pem'), os.path.join(ROOT, 'ops', 'limit_heads_en_inbox.json')).get(L.seed) or {}
     K = [(name, *row) for name in ('missed', 'control') for row in box.get(name) or ()]
-    await L.go('начало ключа целиком | сид', [R(h, right, f'head:{name}') for name, _k, h, right, _s in K if h])
+    # 0.6: начало набиралось целиком — тогда запрос совпадает с самим ключом, а сам набранный запрос Google не подсказывает
+    # await L.go('начало ключа целиком | сид', [R(h, right, f'head:{name}') for name, _k, h, right, _s in K if h])
+    K = [(name, k, h[:-1].rstrip() if len(h) > 2 else h, right, s) for name, k, h, right, s in K]
+    await L.go('начало ключа без последней буквы | сид', [R(h, right, f'head:{name}') for name, _k, h, right, _s in K if h])
     back = lambda k, *q: canon(k) in {canon(t) for t in L.a(*q)}
     rest = [x for x in K if not x[2] or not back(x[1], x[2], x[3])]
     c, r = collections.Counter((x[0], x[4]) for x in K if x[2]), collections.Counter((x[0], x[4]) for x in K if x[2] and back(x[1], x[2], x[3]))

@@ -37,7 +37,7 @@ def gather(out_base):
     by = {}
     job = json.load(open(os.path.join(ROOT, 'ops', 'limit_live_en_job.json'), encoding='utf-8'))
     for it in job['seeds']:
-        for f in glob.glob(os.path.join(out_base, 'limit-live', job['tag'], slug_of(norm(it['seed'])) + '.trace.jsonl.gz')):
+        for f in glob.glob(os.path.join(out_base, 'limit-live', '*', slug_of(norm(it['seed'])) + '.trace.jsonl.gz')):
             box = by.setdefault(norm(it['seed']), set())
             for r in lines(f):
                 box.update(norm(t) for t in r[5])
