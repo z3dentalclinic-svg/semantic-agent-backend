@@ -1,0 +1,15 @@
+{
+ "note": "Andrew 01.01.2027: пересборка карты EN. Закрытая выгрузка готовых ответов, только чтение.",
+ "steps": [
+  "struct",
+  "ceiling",
+  "mix",
+  "rows"
+ ],
+ "links": "map_data_en_links.json",
+ "mix_tags": [
+  "b1",
+  "b2",
+  "b3"
+ ]
+}

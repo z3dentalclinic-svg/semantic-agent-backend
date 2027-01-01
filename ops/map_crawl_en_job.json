@@ -1,0 +1,75 @@
+{
+ "note": "Обучающие ответы для пересборки карты EN. Отложенные сиды (workwear clothing, london to paris tickets, is it worth getting solar panels, samsung galaxy s21 screen repair) сюда не входят: они только для итоговой проверки. delivery service уже собран соседним чатом (limit-mix, b3).",
+ "tag": "c1",
+ "language": "en",
+ "limit": 20000,
+ "pause": 5,
+ "cool_sec": 120,
+ "runs": [
+  {
+   "seed": "dental implants",
+   "country": "gb",
+   "city": "London"
+  },
+  {
+   "seed": "volkswagen passat battery",
+   "country": "gb",
+   "city": "London"
+  },
+  {
+   "seed": "can you take ibuprofen",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "iphone repair",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "solicitors london",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "best women's running shoes",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "rtx 3060 price",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "car hire no deposit",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "import car from uk",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "what is a heat pump",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "mobile tyre fitting near me",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "how much does it cost to replace a boiler",
+   "country": "ie",
+   "city": "Dublin"
+  },
+  {
+   "seed": "epson et-2850 driver download",
+   "country": "ie",
+   "city": "Dublin"
+  }
+ ]
+}
