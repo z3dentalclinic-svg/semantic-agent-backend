@@ -34,7 +34,10 @@ import urllib.request
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.1'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.2'
 # RESEARCH_NEW_EN_BUILD = 'research_new_en_0.3'
-RESEARCH_NEW_EN_BUILD = 'research_new_en_0.4'   # Andrew 31.12.2026, 23:56 «да давай так»: после каждого готового сида, пока пул свободен, этот сид проходит тестовый
+# RESEARCH_NEW_EN_BUILD = 'research_new_en_0.4'
+RESEARCH_NEW_EN_BUILD = 'research_new_en_0.5'   # 01.01, 02:10: после большого прогона сервис держит 5,4 ГБ, свободно 2,1 ГБ — фильтры ждали память и не стартовали.
+                                                # Теперь в расчёт берётся и своп (на сервере 4 ГБ, свободен): порог свободной памяти ниже, но вместе со свопом — не меньше 5 500 МБ
+# 0.4:                                          # Andrew 31.12.2026, 23:56 «да давай так»: после каждого готового сида, пока пул свободен, этот сид проходит тестовый
                                                 # парсер (parser/test_parser_en.py из ветки en-test-parsers); после фильтров — сверка найденного с годными ключами
 # 0.3:                                          # адрес, который очередь перевела на медленный темп после 403, остаётся на нём и в следующих очередях
                                                 # (у каждого парсера и сида очередь своя, сама она этого между очередями не помнит)
@@ -59,7 +62,9 @@ RUNS_DIRS = {p: os.environ.get(f'{p.upper()}_EN_RUNS_DIR') or f'/var/data/{p}_en
 CHAIN_JOB = {'tag': 'n1', 'paid': ['l25', 'l3', 'control', 'groups'], 'tails': True, 'rescue': True, 'twins': True,
              'codes': False, 'budget_usd': 3.0, 'export': False}
 # CHAIN_NEED_MB = 5000                    # как в ops/chain_en_run.sh: цепочке нужно до 4,6 ГБ (0.1)
-CHAIN_NEED_MB = 3000                      # 0.2: потолок памяти процесса тот же (4,7 ГБ на весь скрипт); при нехватке ядро гасит цепочку, а не сервис
+# CHAIN_NEED_MB = 3000                    # 0.2: потолок памяти процесса тот же (4,7 ГБ на весь скрипт); при нехватке ядро гасит цепочку, а не сервис
+CHAIN_NEED_MB = 1200                      # 0.5: свободной памяти без свопа
+CHAIN_NEED_WITH_SWAP_MB = 5500            # 0.5: свободной памяти вместе со свободным свопом
 CHAIN_MAX_SEC = 60 * 60
 CHAIN_MEM_WAIT_SEC = 90 * 60
 # 0.4: тестовый парсер на готовом сиде — в паузе между сидами исследования (пул адресов один)
@@ -232,6 +237,16 @@ def free_mb() -> int:
     return 0
 
 
+def swap_free_mb() -> int:                                   # 0.5
+    try:
+        for line in open('/proc/meminfo'):
+            if line.startswith('SwapFree'):
+                return int(line.split()[1]) // 1024
+    except Exception:                                        # noqa: BLE001
+        pass
+    return 0
+
+
 def chain_seed(st: State, out: str, out_base: str, seed: str) -> None:
     slug, c = slug_of(seed), st.d['chain'].setdefault(seed, {})
     runs = [f"{p}={st.d['runs'][seed][p]['run_id']}" for p in PARSERS if st.d['runs'][seed].get(p, {}).get('ok')]
@@ -242,16 +257,17 @@ def chain_seed(st: State, out: str, out_base: str, seed: str) -> None:
     c.update(status='жду память', queued=now(), runs=len(runs), log=os.path.basename(log_path))
     st.save()
     t0 = time.time()
-    while free_mb() < CHAIN_NEED_MB:
+    # while free_mb() < CHAIN_NEED_MB:
+    while free_mb() < CHAIN_NEED_MB or free_mb() + swap_free_mb() < CHAIN_NEED_WITH_SWAP_MB:       # 0.5
         if time.time() - t0 > CHAIN_MEM_WAIT_SEC:
             c.update(status='не запущена: мало памяти', free_mb=free_mb())
             st.save()
-            log(f'{seed} / фильтры: свободной памяти {free_mb()} МБ, нужно {CHAIN_NEED_MB} — не запущены')
+            log(f'{seed} / фильтры: свободной памяти {free_mb()} МБ, свопа {swap_free_mb()} МБ, нужно {CHAIN_NEED_MB} и {CHAIN_NEED_WITH_SWAP_MB} вместе — не запущены')
             return
         time.sleep(60)
     c.update(status='идут', started=now(), free_mb=free_mb())
     st.save()
-    log(f'{seed} / фильтры: запуск, прогонов {len(runs)}, свободной памяти {c["free_mb"]} МБ')
+    log(f'{seed} / фильтры: запуск, прогонов {len(runs)}, свободной памяти {c["free_mb"]} МБ, свопа {swap_free_mb()} МБ')
     try:
         with open(log_path, 'a', encoding='utf-8') as f:
             f.write(f'=== {now()} {RESEARCH_NEW_EN_BUILD}\n')
