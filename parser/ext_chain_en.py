@@ -17,7 +17,10 @@ from parser.merge_en import canon
 from parser.planner_deep_en import unbox
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-EXT_CHAIN_EN_BUILD = 'ext_chain_en_0.1'
+# EXT_CHAIN_EN_BUILD = 'ext_chain_en_0.1'
+EXT_CHAIN_EN_BUILD = 'ext_chain_en_0.2'             # Andrew 01.01.2027, 04:18–04:26: линейка одна — частота Google. К фильтрам идут ключи выгрузки, у которых
+                                                    # есть частота Google (out/research-new/volume-<сид>.json.gz) или частота самой выгрузки; уже оценённые
+                                                    # ключи второй раз не оплачиваются (ответы моделей хранятся на сид)
 
 
 def main(argv=None) -> int:
@@ -29,14 +32,21 @@ def main(argv=None) -> int:
     rc = 0
     for seed in job['seeds']:
         slug = C.slug_of(seed)
-        ext = [k for k, v in (box.get(seed) or {}).items() if int(v or 0) > 0]
+        # ext = [k for k, v in (box.get(seed) or {}).items() if int(v or 0) > 0]
+        gv = {}
+        vf = os.path.join(a.out_base, 'research-new', f'volume-{slug}.json.gz')
+        if os.path.isfile(vf):
+            with gzip.open(vf, 'rt', encoding='utf-8') as g:
+                gv = {h: max((x or 0) for x in v) for h, v in (json.load(g).get('volume') or {}).items()}
+        ext = [k for k, v in (box.get(seed) or {}).items() if int(v or 0) > 0 or gv.get(canon(k))]
         plan = []
         pf = os.path.join(a.out_base, 'planner', slug + '.json.gz')
         if os.path.isfile(pf):
             with gzip.open(pf, 'rt', encoding='utf-8') as g:
                 for _name, rows in (json.load(g).get('ideas') or {}).items():
                     plan += [k for k, _v in rows]
-        print(f"{EXT_CHAIN_EN_BUILD}: сид «{seed}»; ключей выгрузки с частотой {len(ext)}, ключей планировщика (все страны, с повторами) {len(plan)}", flush=True)
+        print(f"{EXT_CHAIN_EN_BUILD}: сид «{seed}»; ключей выгрузки {len(box.get(seed) or {})}, из них с частотой Google или выгрузки {len(ext)} "
+              f"(с частотой Google {sum(1 for k in (box.get(seed) or {}) if gv.get(canon(k)))}); ключей планировщика (все страны, с повторами) {len(plan)}", flush=True)
 
         def extra_keys(_seed, _slug, _base, ev, _src=(plan, ext)):
             """То же, что chain_run_en.planner_extra, но список внешних ключей — планировщик и выгрузка."""
