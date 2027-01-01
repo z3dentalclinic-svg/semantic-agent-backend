@@ -1,0 +1,29 @@
+{
+ "note": "Andrew 01.01.2027, 05:14: «предложить точное решение проблемы… делай несколько итераций, пока результат не будет отличаться от других попыток не более чем на 3 процента». Живое сравнение: карта тестового парсера против карты с делением полных ответов, при одинаковом лимите. Запуск — только после конца исследования новых сидов и живого разбора.",
+ "tag": "b1",
+ "country": "gb",
+ "language": "en",
+ "city": "London",
+ "limit": 3000,
+ "pause": 5,
+ "cool_sec": 600,
+ "modes": {
+  "split": {"places": ["перед", "внутри", "после"]},
+  "before": {"places": ["перед"]}
+ },
+ "runs": [
+  {"mode": "map", "seed": "delivery service"},
+  {"mode": "split", "seed": "delivery service"},
+  {"mode": "before", "seed": "delivery service"},
+  {"mode": "map", "seed": "delivery service"},
+  {"mode": "split", "seed": "delivery service"},
+  {"mode": "before", "seed": "delivery service"},
+  {"mode": "map", "seed": "delivery service", "limit": 5000},
+  {"mode": "split", "seed": "delivery service", "limit": 5000},
+  {"mode": "split", "seed": "delivery service", "limit": 8000},
+  {"mode": "map", "seed": "workwear clothing"},
+  {"mode": "split", "seed": "workwear clothing"},
+  {"mode": "map", "seed": "solicitors london"},
+  {"mode": "split", "seed": "solicitors london"}
+ ]
+}

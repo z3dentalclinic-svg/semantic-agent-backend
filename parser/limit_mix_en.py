@@ -1,19 +1,27 @@
 """
-Limit Mix EN v0.1 — ОПЫТНАЯ очередь: карта тестового парсера (3 000 запросов) + «деление полных ответов» (Andrew 01.01.2027, 05:14: «предложить
+Limit Mix EN v0.2 — ОПЫТНАЯ очередь: карта тестового парсера (3 000 запросов) + «деление полных ответов» (Andrew 01.01.2027, 05:14: «предложить
 точное решение проблемы»). Ни карта, ни очередь parser/request_queue_en.py, ни тестовый парсер не меняются: здесь отдельный класс поверх них.
 
-Правило деления. Ответ на «набрано| сид» полный (15 подсказок у chrome) — значит, часть ключей в него не влезла. Такой ответ делится следующей
-буквой, но только «живой»: с «набранное + буква» уже начиналось слово (или продолжение фразы) хотя бы в min_seen подсказках этого же прогона.
-Если все 15 подсказок начинаются одинаково («best …»), делится конец общего начала («best a», «best b» …), а не третья буква. Если общее начало уже
-включает сид — делить перед сидом нечего. Полный ответ следующего шага делится так же.
-Такие запросы соревнуются с запросами карты за место в тех же 3 000: вперёд идёт тот, от кого ждём больше новых подсказок (отдача деления
-учится по ходу прогона). На узком сиде полных ответов нет — правило не включается и ничего не стоит.
+Правило деления. Ответ на «набрано| слова справа» полный (15 подсказок у chrome) — значит, часть ключей в него не влезла, и порядок внутри ответа
+решает, что мы увидим. Такой ответ делится следующей буквой, но только «живой»: с «набранное + буква» уже начиналось слово (или продолжение фразы)
+хотя бы в min_seen подсказках этого же прогона. Если все 15 подсказок начинаются одинаково («best …»), делится конец общего начала («best a»,
+«best b» …), а не третья буква. Если общее начало дошло до слов справа — перед ними делить нечего. Полный ответ следующего шага делится так же,
+пока он не станет неполным: тогда Google показал всё, что знает на это начало.
+Такие запросы соревнуются с запросами карты за место в тех же 3 000: вперёд идёт тот, от кого ждём больше новых подсказок. Отдача деления учится
+по ходу прогона отдельно для каждого места (перед сидом, внутри, после) и для «сколько раз начало уже встречалось». На узком сиде полных ответов
+нет — правило не включается и ничего не стоит.
+
+v0.2: слова самого сида не считаются «живой буквой»; места внутри и после сида; отдача учится по местам; кандидаты лежат по корзинам (выбор
+следующего запроса не перебирает всех); для разбора пишутся все ответы попытки (answers.jsonl.gz).
 
     python -m parser.limit_mix_en --out-base ПАПКА           задание — ops/limit_mix_en_job.json: попытки вперемешку, с правилом и без
+    python -m parser.limit_mix_en --out-base ПАПКА --export  зашифрованная выгрузка ответов
 """
 import argparse
 import asyncio
 import collections
+import glob
+import gzip
 import heapq
 import json
 import math
@@ -26,11 +34,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from parser.limit_live_en import ABC, FULL, Lab, living, neighbours, norm, pool_free, slug_of      # noqa: E402
+from parser.limit_live_en import FULL, Lab, active, export, norm, place_of, pool_free                 # noqa: E402
 from parser.request_queue_en import Request, RequestQueue                                             # noqa: E402
 
-LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.1'
-DEEP = {'letters': True, 'words': False, 'min_seen': 2, 'prior': 6.0, 'kappa': 4.0, 'weight': 0.82, 'word_min': 6, 'word_weight': 0.82, 'depth_chars': 24}
+# LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.1'
+LIMIT_MIX_EN_BUILD = 'limit_mix_en_0.2'
+DEEP = {'min_seen': 2, 'prior': 6.0, 'kappa': 4.0, 'weight': 1.0, 'depth_chars': 40, 'places': ['перед', 'внутри', 'после'], 'tails': False, 'tail_min': 2}
 
 
 class MixQueue(RequestQueue):
@@ -40,67 +49,123 @@ class MixQueue(RequestQueue):
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
         self.o = {**DEEP, **self.opts}
-        self.L = Lab(seed, {'cap': 10 ** 9}, None)
-        self.tail = ' ' + self.L.seed
-        self.live, self.seen, self.cand, self.asked = collections.Counter(), set(), {}, set()
-        self.nei, self.taken = collections.Counter(), set()
-        self.got_by = collections.defaultdict(lambda: [0.0, 0.0])      # вид запроса → [новых подсказок, ответов]
+        self.sd = norm(seed)
+        self.W = self.sd.split()
+        self.L = Lab(self.sd, {'cap': 10 ** 9}, None)
+        self.live, self.heads, self.seen = collections.Counter(), collections.Counter(), set()
+        self.cand, self.asked = {}, set()                              # (набрано, справа) → (вид, начало, место)
+        self.by_key = collections.defaultdict(list)                    # начало → кандидаты, которые от него зависят
+        self.bucket = collections.defaultdict(list)                    # корзина (вид, место, сколько встречалось) → куча (−встречалось, кандидат)
+        self.got_by = collections.defaultdict(lambda: [0.0, 0.0])      # корзина → [новых подсказок, ответов]
         self.used = collections.Counter()
-        self.turn = 0
+        self.pl = []                                                   # места: что набрано из сида до букв, что справа
+        for p in self.o['places']:
+            if p == 'перед':
+                self.pl.append(('', self.sd, p))
+            elif p == 'после':
+                self.pl.append((self.sd + ' ', '', p))
+            else:
+                self.pl += [(' '.join(self.W[:g]) + ' ', ' '.join(self.W[g:]), p) for g in range(1, len(self.W))]
 
     # ── что известно по подсказкам прогона ──
     def _learn(self, texts):
+        """Сколько новых; с каких начал идут слова подсказок (слова самого сида на его месте — не в счёт)."""
         new = {norm(t) for t in texts} - self.seen
         self.seen |= new
-        for t, v in living(self.L, new).items():
-            self.live[t] += v
-        if self.o['words']:
-            self.nei.update(neighbours(self.L, new))
+        W, n, live, by_key = self.W, len(self.W), self.live, self.by_key
+        for t in new:
+            w, at = t.split(), -1
+            for i in range(len(w) - n + 1):
+                if w[i:i + n] == W:
+                    at = i; break
+            if at > 0 and len(w) > at + n:
+                h = ' '.join(w[:at]); self.heads[h] += 1
+                if self.o['tails'] and self.heads[h] >= self.o['tail_min']:
+                    self._add((f'{h} {self.sd} ', ''), 'T', h, 'хвост')
+            for i in range(len(w)):
+                if w[i] in W:
+                    continue
+                s = ' '.join(w[i:min(i + 4, at) if at > i else i + 4])
+                for m in range(3, min(len(s), 24) + 1):
+                    x = s[:m]
+                    live[x] += 1
+                    if x in by_key:
+                        self._touch(x)
         return len(new)
+
+    def _count(self, kind, key):
+        return self.heads[key] if kind == 'T' else self.live[key]
+
+    def _class(self, kind, key, place):
+        return kind, place, min(6, int(math.log2(max(1, self._count(kind, key)))))
+
+    def _put(self, k):
+        kind, key, place = self.cand[k]
+        n = self._count(kind, key)
+        if kind == 'T' or n >= self.o['min_seen']:
+            heapq.heappush(self.bucket[self._class(kind, key, place)], (-n, k))
+
+    def _touch(self, key):
+        """Начало встретилось ещё раз: его кандидаты переходят в корзину повыше (старая запись отбрасывается при выборе)."""
+        alive = [k for k in self.by_key[key] if k in self.cand]
+        if not alive:
+            del self.by_key[key]; return
+        self.by_key[key] = alive
+        for k in alive:
+            self._put(k)
+
+    def _add(self, k, kind, key, place):
+        if k in self.asked or k in self.cand:
+            return
+        self.cand[k] = (kind, key, place)
+        if kind != 'T':
+            self.by_key[key].append(k)
+        self._put(k)
 
     def _open(self, left, right, texts):
         """Полный ответ — поставить в кандидаты его деление."""
-        if len(texts) < FULL or len(left) < 2 or len(left) > self.o['depth_chars'] or right != self.L.seed or not self.o['letters']:
+        if len(texts) < FULL or len(left) > self.o['depth_chars']:
             return
-        for x in self.L.kids(left, texts):
-            k = (x, right)
-            if k not in self.asked and k not in self.cand:
-                self.cand[k] = 'L'
+        for pre, r, place in self.pl:
+            if r == right and left.startswith(pre) and len(left) - len(pre) >= 2:
+                break
+        else:
+            return
+        for x in self.L.kids(left, texts, pre=pre, stop=right.split()[0] if right else ''):
+            self._add((x, right), 'L', x[len(pre):], place)
 
-    def _words(self):
-        for w, n in self.nei.items():
-            if n >= self.o['word_min'] and w not in self.taken:
-                self.taken.add(w)
-                for c in ABC:
-                    self.cand.setdefault((c, f'{w} {self.L.seed}'), 'W')
+    def _hope(self, cls):
+        """Сколько новых подсказок ждём от запроса этой корзины: среднее корзины, пока его мало — среднее места, вначале — стартовая оценка."""
+        ka = self.o['kappa']
+        s0, n0 = self.got_by[cls[:2]]
+        s, n = self.got_by[cls]
+        return self.o['weight'] * (s + ka * (s0 + self.o['prior'] * ka) / (n0 + ka)) / (n + ka)
 
-    def _class(self, k, kind):
-        return ('L', min(6, int(math.log2(max(1, self.live[k[0]]))))) if kind == 'L' else ('W', k[1])
-
-    def _hope(self, k, kind):
-        """Сколько новых подсказок ждём: среднее по такому же виду запросов этого прогона, вначале — стартовая оценка."""
-        o = self.o
-        if kind == 'L':
-            if self.live[k[0]] < o['min_seen']:
-                return -1.0
-            s, n = self.got_by[self._class(k, kind)]
-            return o['weight'] * (s + o['prior'] * o['kappa']) / (n + o['kappa'])
-        s0, n0 = self.got_by[('W', None)]
-        base = (s0 + o['prior'] * o['kappa']) / (n0 + o['kappa'])
-        s, n = self.got_by[self._class(k, kind)]
-        return o['word_weight'] * (s + base * 3) / (n + 3)
+    def _best(self, want):
+        """До want лучших кандидатов: [(ожидание, кандидат)] — они остаются в корзинах, пока их не взяли."""
+        out, back = [], []
+        for h, cls in sorted(((self._hope(c), c) for c, b in self.bucket.items() if b), reverse=True):
+            b, used = self.bucket[cls], set()
+            while b and len(out) < want:
+                n, k = heapq.heappop(b)
+                v = self.cand.get(k)
+                if v is None or k in used or -n != self._count(v[0], v[1]):
+                    continue                                           # уже ушёл или переехал в другую корзину
+                used.add(k); out.append((h, k)); back.append((cls, (n, k)))
+            if len(out) >= want:
+                break
+        for cls, e in back:
+            heapq.heappush(self.bucket[cls], e)
+        return out
 
     # ── очередь ──
     def next_batch(self, k=None, agents=None):
         want = min(k or self.p['batch'], self.limit - len(self.order))
         if want <= 0:
             return []
-        self.turn += 1
-        if self.o['words'] and self.turn % 5 == 0:
-            self._words()
         v = self.scores()
         top = sorted(heapq.nlargest(want, v[v > 0].tolist()), reverse=True)
-        kids = [x for x in heapq.nlargest(want, ((self._hope(c, kd), c) for c, kd in self.cand.items())) if x[0] > 0]
+        kids = self._best(want)
         i = j = 0
         while i + j < want and (i < len(top) or j < len(kids)):
             if j < len(kids) and (i >= len(top) or kids[j][0] >= top[i]):
@@ -109,37 +174,51 @@ class MixQueue(RequestQueue):
                 i += 1
         out = super().next_batch(i, agents) if i else []
         for _h, c in kids[:j]:
-            kind = self.cand.pop(c)
+            kind, key, place = self.cand.pop(c)
             self.asked.add(c)
             left, right = c
-            r = Request('prefix', 'chrome', 'PDEEP', f'prefix\tchrome\tPDEEP\t{kind}\tafter', kind, left, f'{left} {right}', len(left),
-                        source=SimpleNamespace(query=f'{left} {right}', cp_override=len(left), extra_params=None))
+            q = f'{left} {right}' if right else left
+            r = Request('prefix' if place == 'перед' else 'infix' if place == 'внутри' else 'suffix', 'chrome', 'PDEEP', f'деление\tchrome\tPDEEP\t{place}\tafter', kind,
+                        left, q, len(left), source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, key=key, right=right, place=place))
             self.order.append(-2)
-            self.used[kind] += 1
+            self.used[f'{kind} {place}' if kind == 'L' else place] += 1
             out.append(r)
         return out
 
     def on_response(self, r, suggestions):
         if r.block == 'PDEEP':
-            new = self._learn(suggestions)
+            new, s = self._learn(suggestions), r.source
             self.known.update(suggestions)
-            c = (r.value, r.text[len(r.value) + 1:])
-            z = self.got_by[self._class(c, r.raw)]
-            z[0] += new; z[1] += 1
-            if r.raw == 'W':
-                z = self.got_by[('W', None)]
+            cls = self._class(r.raw, s.key, s.place)
+            for z in (self.got_by[cls], self.got_by[cls[:2]]):
                 z[0] += new; z[1] += 1
-            self._open(c[0], c[1], suggestions)
+            if r.raw == 'L':
+                self._open(r.value, s.right, suggestions)
             return new
         y = super().on_response(r, suggestions)
         self._learn(suggestions)
-        if r.agent == 'chrome' and not r.extra and r.cursor > 0 and r.text[r.cursor:] == self.tail:
-            self._open(r.text[:r.cursor], self.L.seed, suggestions)
+        if r.agent == 'chrome' and not r.extra and r.cursor > 0 and len(suggestions) >= FULL:
+            self._open(r.text[:r.cursor], r.text[r.cursor:].strip(), suggestions)
         return y
 
     def already_sent(self, r, suggestions):
         super().already_sent(r, suggestions)
         self._learn(suggestions)
+
+
+def recorded(Q, rows):
+    """Та же очередь, но все ответы попытки запоминаются — для разбора."""
+    class Rec(Q):
+        def on_response(self, r, suggestions):
+            rows.append([r.parser, r.agent, r.block, str(r.raw), r.text, r.cursor, r.extra, [str(t) for t in suggestions]])
+            return super().on_response(r, suggestions)
+
+        def already_sent(self, r, suggestions):
+            n = len(rows)
+            super().already_sent(r, suggestions)
+            if len(rows) == n:
+                rows.append([r.parser, r.agent, r.block, str(r.raw), r.text, r.cursor, r.extra, [str(t) for t in suggestions]])
+    return Rec
 
 
 async def work(job, out_base):
@@ -149,50 +228,77 @@ async def work(job, out_base):
     os.makedirs(out_dir, exist_ok=True)
     P = T.SuffixParserEN(lang=job['language'])
     for n, it in enumerate(job['runs']):
-        if n and job.get('pause'):
-            await asyncio.sleep(job['pause'])
-        name, seed = it['mode'], it['seed']
-        last = {}
-        if name == 'map':
-            T.RequestQueue = plain
-        else:
-            opts = job['modes'][name]
-
-            class Q(MixQueue):
-                pass
-            Q.opts = opts
-            T.RequestQueue = lambda *a, _Q=Q, **k: last.setdefault('q', _Q(*a, **k))
+        if n and (it.get('pause') or job.get('pause')):
+            await asyncio.sleep(it.get('pause') or job['pause'])
+        name, seed, lim = it['mode'], it['seed'], int(it.get('limit') or job['limit'])
+        last, rows = {}, []
+        base = plain if name == 'map' else type('Q', (MixQueue,), {'opts': job['modes'][name]})
+        Q = recorded(base, rows)
+        T.RequestQueue = lambda *a, _Q=Q, **k: last.setdefault('q', _Q(*a, **k))
         try:
-            s = await T.run_seed(seed, job['country'], job['language'], job.get('city'), int(it.get('limit') or job['limit']), 0,
-                                 os.path.join(out_dir, f'{n:02d}-{name}'), P)
+            s = await T.run_seed(seed, job['country'], job['language'], job.get('city'), lim, 0, os.path.join(out_dir, f'{n:02d}-{name}'), P)
         finally:
             T.RequestQueue = plain
-        used = dict(last['q'].used) if last.get('q') is not None else {}
+        q = last.get('q')
+        used = dict(getattr(q, 'used', {})) if q is not None else {}
         res.append(s)
+        with gzip.open(os.path.join(out_dir, f'{n:02d}-{name}', s['dir'], 'answers.jsonl.gz'), 'wt', encoding='utf-8') as f:
+            f.write(json.dumps({'seed': seed, 'mode': name, 'limit': lim, 'seconds': s['seconds'], 'used': used, 'aborted': s['aborted']}, ensure_ascii=False) + '\n')
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + '\n')
         ok = sum(v for k, v in s['statuses'].items() if k in ('ok', 'empty'))
-        print(f"{n:02d} {name:10} «{seed}»: {s['seconds']} с; запросов {s['sent_by_queue']}, из них деление {used}, ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; "
+        print(f"{n:02d} {name:8} «{seed}», лимит {lim}: {s['seconds']} с; запросов {s['sent_by_queue']}, из них деление {used}, ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; "
               f"подсказок {s['suggestions']}; в пути {s['in_flight']['median']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}", flush=True)
         if s['aborted']:
-            break
+            return 1
+    print('ВСЁ', flush=True)
     return 0
+
+
+def pack(path):
+    S, out = {}, {'rows': []}
+    ix = lambda x: S.setdefault(x, len(S))
+    with gzip.open(path, 'rt', encoding='utf-8') as f:
+        out['head'] = json.loads(next(f))
+        for line in f:
+            r = json.loads(line)
+            out['rows'].append([ix(r[0]), ix(r[1]), ix(r[2]), ix(r[3]), ix(r[4]), r[5], ix(r[6]), [ix(x) for x in r[7]]])
+    out['S'] = list(S)
+    return out
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--out-base', required=True)
+    ap.add_argument('--export', action='store_true')
+    ap.add_argument('--wait-hours', type=float, default=0)
     a = ap.parse_args(argv)
     job = json.load(open(os.path.join(ROOT, 'ops', 'limit_mix_en_job.json'), encoding='utf-8'))
-    why = pool_free(a.out_base)
-    if why:
-        print(f'пул занят: {why} — не запущено'); return 1
-    print(f"{LIMIT_MIX_EN_BUILD}: попыток {len(job['runs'])}, лимит {job['limit']}", flush=True)
+    if a.export:
+        for f in sorted(glob.glob(os.path.join(a.out_base, 'limit-mix', job['tag'], '*', '*', 'answers.jsonl.gz'))):
+            export(f"mix-{job['tag']}-{f.split(os.sep)[-3]}", pack(f))
+        return 0
+    t0, said, free_since, need = time.time(), '', None, float(job.get('cool_sec', 600))
+    while True:
+        why = pool_free(a.out_base) or ('идёт живой разбор' if active('fgs-limit-live') else '')
+        if why:
+            free_since = None
+            if why != said:
+                print(f"{time.strftime('%H:%M:%S')} жду: {why}", flush=True); said = why
+        else:
+            free_since = free_since or time.time()
+            if time.time() - free_since >= need:
+                break
+            if said != 'отдых':
+                print(f"{time.strftime('%H:%M:%S')} пул свободен, адреса отдыхают {need:.0f} с", flush=True); said = 'отдых'
+        if time.time() - t0 > a.wait_hours * 3600:
+            print('не дождался свободного пула — не запущено', flush=True); return 1
+        time.sleep(20)
+    print(f"{time.strftime('%H:%M:%S')} старт: {LIMIT_MIX_EN_BUILD}, попыток {len(job['runs'])}, лимит {job['limit']}", flush=True)
     try:
         return asyncio.run(work(job, a.out_base))
     except Exception as e:                                    # noqa: BLE001 — текст ошибки может содержать подсказку
-        tb, where = e.__traceback__, ''
-        while tb is not None:
-            where = f'{os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}'; tb = tb.tb_next
-        print(f'ошибка {type(e).__name__} в {where}', flush=True)
+        print(f'ошибка {place_of(e)}', flush=True)
         return 1
 
 
