@@ -4,6 +4,6 @@
  "tags": ["n0", "x1"],
  "inbox": "ops/ext_compare_en_inbox.json",
  "pub": "export_pub_limit.pem",
- "parts": ["keys", "prefix"],
+ "parts": ["suffix", "infix", "missed"],
  "max_mb": 12
 }
