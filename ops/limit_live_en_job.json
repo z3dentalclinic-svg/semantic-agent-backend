@@ -4,25 +4,116 @@
  "country": "gb",
  "language": "en",
  "city": "London",
- "cap": 110000,
+ "cap": 130000,
  "crawl_cap": 60000,
  "cool_sec": 600,
  "depth": 12,
  "words": 60,
  "wtail_words": 300,
  "word2_cap": 10000,
- "gl": ["us", "ie", "au", "ca", "in", "za", "ng", "sg", "ae", "pk", "ph", "nz"],
- "hl": ["tr", "it", "fr", "hi", "ja", "bn"],
- "tails": ["uk", "london", "near me", "in", "for", "reviews"],
+ "gl": [
+  "us",
+  "ie",
+  "au",
+  "ca",
+  "in",
+  "za",
+  "ng",
+  "sg",
+  "ae",
+  "pk",
+  "ph",
+  "nz"
+ ],
+ "hl": [
+  "tr",
+  "it",
+  "fr",
+  "hi",
+  "ja",
+  "bn"
+ ],
+ "tails": [
+  "uk",
+  "london",
+  "near me",
+  "in",
+  "for",
+  "reviews"
+ ],
  "rules": {
-  "one": {"name": "правило, живые от 1, попытка 1", "min_seen": 1, "depth": 8, "limit": 12000},
-  "two": {"name": "правило, живые от 2, попытка 1", "min_seen": 2, "depth": 8, "limit": 8000},
-  "two2": {"name": "правило, живые от 2, попытка 2", "min_seen": 2, "depth": 8, "limit": 8000},
-  "two3": {"name": "правило, живые от 2, попытка 3", "min_seen": 2, "depth": 8, "limit": 8000}
+  "two": {
+   "name": "правило перед сидом, живые от 2, попытка 1",
+   "min_seen": 2,
+   "depth": 8,
+   "limit": 9000
+  },
+  "two2": {
+   "name": "правило перед сидом, живые от 2, попытка 2",
+   "min_seen": 2,
+   "depth": 8,
+   "limit": 9000
+  },
+  "two3": {
+   "name": "правило перед сидом, живые от 2, попытка 3",
+   "min_seen": 2,
+   "depth": 8,
+   "limit": 9000
+  },
+  "all2": {
+   "name": "правило на всех местах, живые от 2",
+   "min_seen": 2,
+   "depth": 8,
+   "limit": 16000,
+   "places": [
+    "перед",
+    "внутри",
+    "после"
+   ]
+  },
+  "all1": {
+   "name": "правило на всех местах, живые от 1",
+   "min_seen": 1,
+   "depth": 8,
+   "limit": 16000,
+   "places": [
+    "перед",
+    "внутри",
+    "после"
+   ]
+  }
  },
  "seeds": [
-  {"seed": "delivery service", "plan": ["base", "crawl", "word", "hl", "tails", "forms", "wtail", "gl", "ips", "rule:two", "rule:two2", "rule:two3", "again"]},
-  {"seed": "workwear clothing", "plan": ["rule:one"]},
-  {"seed": "solicitors london", "plan": ["rule:one"]}
+  {
+   "seed": "delivery service",
+   "plan": [
+    "base",
+    "crawl",
+    "word",
+    "hl",
+    "tails",
+    "forms",
+    "wtail",
+    "gl",
+    "ips",
+    "rule:two",
+    "rule:two2",
+    "rule:two3",
+    "rule:all2",
+    "again"
+   ]
+  },
+  {
+   "seed": "workwear clothing",
+   "plan": [
+    "rule:all1"
+   ]
+  },
+  {
+   "seed": "solicitors london",
+   "plan": [
+    "rule:all1"
+   ]
+  }
  ]
 }

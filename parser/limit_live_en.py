@@ -45,7 +45,8 @@ _extra = os.environ.get('EN_EXTRA_SITE')
 if _extra and os.path.isdir(_extra) and _extra not in sys.path:
     sys.path.append(_extra)
 
-LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.1'
+# LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.1'
+LIMIT_LIVE_EN_BUILD = 'limit_live_en_0.2'           # 0.2: правило работает на любом месте (перед, внутри, после); ответы пишутся на диск после каждого блока
 ABC = 'abcdefghijklmnopqrstuvwxyz'
 FULL = 15
 RUNS_ENV = {'suffix': 'SUFFIX_EN_RUNS_DIR', 'prefix': 'PREFIX_EN_RUNS_DIR', 'infix': 'INFIX_EN_RUNS_DIR', 'missed': 'MISSED_EN_RUNS_DIR'}
@@ -125,25 +126,25 @@ class Lab:
                 out.append(None)
         return out
 
-    def lcp(self, left, texts):
-        """Общее начало всех подсказок ответа (не заходя на слова сида)."""
+    def lcp(self, left, texts, pre='', stop=None):
+        """Общее начало всех подсказок ответа (не заходя на слова справа от курсора). pre — набранное слово сида перед буквами («delivery »), stop — первое слово справа."""
         z = [norm(t) for t in texts]
         if not z or not all(x.startswith(left) for x in z):
             return left
+        stop = self.words[0] if stop is None else stop
         p = os.path.commonprefix(z)
-        i = p.find(' ' + self.words[0])
-        if i >= 0:
-            return None                                       # общее начало уже включает сид: делить перед сидом нечего
-        if p.startswith(self.words[0]):
-            return None
+        if stop:
+            i = p.find(' ' + stop, max(0, len(pre) - 1))
+            if i >= 0 or p[len(pre):].startswith(stop):
+                return None                                   # общее начало уже включает слово справа: делить здесь нечего
         return p if len(p) > len(left) else left
 
-    def kids(self, left, texts, letters=ABC):
+    def kids(self, left, texts, letters=ABC, pre='', stop=None):
         """Чем делить полный ответ: следующая буква слова; если набранное — целое слово, ещё и «пробел + буква»."""
         out = [left + c for c in letters]
         if any(norm(t).startswith(left.rstrip() + ' ') for t in texts) or not any(norm(t).startswith(left) for t in texts):
             out += [left.rstrip() + ' ' + c for c in letters]
-        p = self.lcp(left, texts)
+        p = self.lcp(left, texts, pre, stop)
         if p is None:
             return [x for x in out if not (left + ' ').startswith(x)]
         if p != left:                                         # все подсказки начинаются одинаково: следующая точка деления — конец общего начала
@@ -282,27 +283,46 @@ async def b_wtail(L):
     await L.go('слово сид + буква', [R(f'{w} {L.seed} {x}', '', 'wtail1') for w in S[:int(L.job.get('words') or 60)] for x in ABC])
 
 
+def places(L, names):
+    """Места набора: (название, что набрано из сида до букв, что стоит справа от курсора)."""
+    out = []
+    for n in names:
+        if n == 'перед':
+            out.append((n, '', L.seed))
+        elif n == 'после':
+            out.append((n, L.seed + ' ', ''))
+        elif n == 'внутри':
+            out += [(f'внутри {g}', ' '.join(L.words[:g]) + ' ', ' '.join(L.words[g:])) for g in range(1, len(L.words))]
+    return out
+
+
 async def b_rule(L):
     """
     Предлагаемое правило — с чистого листа, по своим ответам (ответы других блоков не используются):
-      1) буквы и пары перед сидом; 2) ответ полный (15 из 15) — делится; 3) делится только по живым буквам: с набранного + буква уже начиналось
-      слово (или продолжение фразы) не меньше min_seen подсказок этого прогона; 4) если все 15 подсказок начинаются одинаково, точка деления —
-      конец общего начала; 5) полный ответ следующего шага делится так же, пока есть полные ответы или лимит.
+      1) буквы и пары на своём месте (перед сидом; по заданию — и внутри, и после); 2) ответ полный (15 из 15) — делится; 3) делится только по
+      живым буквам: с набранного + буква уже начиналось слово (или продолжение фразы) не меньше min_seen подсказок этого прогона; 4) если все 15
+      подсказок начинаются одинаково, точка деления — конец общего начала; 5) полный ответ следующего шага делится так же, пока есть полные
+      ответы или лимит.
     """
     p = L.job.get('rule') or {}
     ms, depth, lim, name = int(p.get('min_seen', 2)), int(p.get('depth', 6)), int(p.get('limit', 6000)), p.get('name', 'правило')
     M = Lab(L.seed, {'cap': lim}, L.send)
-    await M.go(f'{name}: буквы и пары', [R(x, M.seed, 'rule') for x in lefts()])
-    front, step = [x for x in lefts() if len(x) == 2 and len(M.a(x)) >= FULL], 1
+    P = places(M, p.get('places') or ['перед'])
+    await M.go(f'{name}: буквы и пары', [R(pre + x, right, 'rule') for _n, pre, right in P for x in lefts()])
+    front = [(i, pre + x) for i, (_n, pre, right) in enumerate(P) for x in lefts() if len(x) == 2 and len(M.a(pre + x, right)) >= FULL]
+    step = 1
     while front and not M.stop and step <= depth and len(M.rows) < lim:
         starts = living(M, (t for v in M.ans.values() for t in v))
-        reqs = []
-        for f in front:
-            reqs += [(starts[x], x) for x in M.kids(f, M.a(f)) if starts[x] >= ms]
-        reqs = [x for _n, x in sorted(set(reqs), key=lambda z: (-z[0], z[1]))]
-        before = set(M.ans)
-        await M.go(f'{name}: шаг {step}, делится {len(front)}', [R(x, M.seed, 'rule') for x in reqs])
-        front = sorted({k[0] for k in M.ans if k not in before and len(M.ans[k]) >= FULL})
+        reqs = set()
+        for i, f in front:
+            _n, pre, right = P[i]
+            for x in M.kids(f, M.a(f, right), pre=pre, stop=right.split()[0] if right else ''):
+                n = starts[x[len(pre):]]
+                if n >= ms and (x, right, ()) not in M.ans:
+                    reqs.add((-n, x, i))
+        reqs = sorted(reqs)
+        await M.go(f'{name}: шаг {step}, делится {len(front)}', [R(x, P[i][2], 'rule') for _n, x, i in reqs])
+        front = sorted({(i, x) for _n, x, i in reqs if len(M.a(x, P[i][2])) >= FULL})
         step += 1
     L.rows += [(f'rule:{name}',) + r[1:] for r in M.rows]
     L.stop = L.stop or M.stop
@@ -412,6 +432,14 @@ def export(name, obj):
     print(f"#EE {name}", flush=True)
 
 
+def place_of(e):
+    """Тип ошибки и место в коде — без текста: в нём может быть подсказка, а журнал открытый."""
+    tb, where = e.__traceback__, ''
+    while tb is not None:
+        where = f'{os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}'; tb = tb.tb_next
+    return f'{type(e).__name__} в {where}'
+
+
 async def work(job, out_dir, send=None):
     os.makedirs(out_dir, exist_ok=True)
     send = send or google(job)
@@ -419,18 +447,23 @@ async def work(job, out_dir, send=None):
         seed, plan = it['seed'], it['plan']
         L = Lab(seed, {**job, **it}, send)
         print(f"== {LIMIT_LIVE_EN_BUILD}: сид «{seed}», {job['country']}, блоки {plan}", flush=True)
+        f, saved = os.path.join(out_dir, slug_of(seed) + '.trace.jsonl.gz'), 0
+        if os.path.exists(f):
+            os.replace(f, f.replace('.trace.', time.strftime('.old-%H%M%S.', time.gmtime())))
         for b in plan:
             if L.stop:
                 break
             name, _, arg = b.partition(':')
             if arg:
                 L.job = {**L.job, 'rule': (job.get('rules') or {})[arg]}
-            await BLOCKS[name](L)
-        f = os.path.join(out_dir, slug_of(seed) + '.trace.jsonl.gz')
-        with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
-            for r in L.rows:
-                g.write(json.dumps(r, ensure_ascii=False) + '\n')
-        os.replace(f + '.tmp', f)
+            try:
+                await BLOCKS[name](L)
+            except Exception as e:                            # noqa: BLE001 — один блок не должен уронить весь замер
+                print(f'  блок {b}: ошибка {place_of(e)}', flush=True)
+            with gzip.open(f, 'at', encoding='utf-8') as g:   # после каждого блока — на диск
+                for r in L.rows[saved:]:
+                    g.write(json.dumps(r, ensure_ascii=False) + '\n')
+            saved = len(L.rows)
         print(f"== {seed}: запросов {len(L.rows)}, разных подсказок {len({norm(t) for r in L.rows for t in r[5]})}; {time.time() - L.t0:.0f} с; остановка {L.stop}", flush=True)
         if L.stop:
             return 1
@@ -469,11 +502,8 @@ def main(argv=None) -> int:
     print(f"{time.strftime('%H:%M:%S')} старт", flush=True)
     try:
         return asyncio.run(work(job, out_dir))
-    except Exception as e:                                    # noqa: BLE001 — текст ошибки может содержать подсказку, в журнал идут только тип и место
-        tb, where = e.__traceback__, ''
-        while tb is not None:
-            where = f'{os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}'; tb = tb.tb_next
-        print(f'ошибка {type(e).__name__} в {where}', flush=True)
+    except Exception as e:                                    # noqa: BLE001
+        print(f'ошибка {place_of(e)}', flush=True)
         return 1
 
 
