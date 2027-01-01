@@ -1,0 +1,13 @@
+{
+ "note": "Andrew 01.01.2027, 04:40: что за ключи есть только в выгрузке и откуда они — недостающий источник или наша карта. Проверка в подсказках — как exists_en (27.12.2026): ключ без последней буквы, курсор в конце; регион тот же, что у исследования новых сидов.",
+ "inbox": "ops/ext_compare_en_inbox.json",
+ "tags": ["n0", "x1"],
+ "planner_country": "Великобритания",
+ "country": "gb",
+ "language": "en",
+ "city": "London",
+ "control_found": 1000,
+ "control_fake": 500,
+ "wait_free_sec": 900,
+ "seeds": ["delivery service"]
+}
