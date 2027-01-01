@@ -715,7 +715,9 @@ BATCH_POOL_WAIT_MAX_SEC = 3 * 3600   # дольше не ждём — очере
 BATCH_POOL_MAX_BLOCKED = 0           # сколько заблокированных адресов допускается перед стартом
 # адрес может остаться заблокированным надолго: после часа ожидания прогон идёт без таких адресов,
 # если их не больше пяти
-BATCH_POOL_STUCK_AFTER_SEC = 3600
+# BATCH_POOL_STUCK_AFTER_SEC = 3600
+BATCH_POOL_STUCK_AFTER_SEC = 0       # Andrew 01.01.2027, 00:34: «не жди, пропускай этот ай пи»: заблокированные адреса (не больше BATCH_POOL_STUCK_MAX)
+                                     # исключаются из прогона сразу, очередь не ждёт, пока Google их откроет
 BATCH_POOL_STUCK_MAX = 5
 BATCH_MAX_SEEDS = 40
 
