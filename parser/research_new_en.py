@@ -54,7 +54,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
 SEEDS = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants',
          # 'best pizza london', 'mazda 6 shock absorber', 'teeth whitening')
-         'best pizza london', 'solar panel installation', 'teeth whitening')    # 0.7 (19:34: вместо налогового вычета — «отбеливание зубов»; 19:56: вместо амортизатора — солнечные панели, «коммерческий и технический»): первые пять готовы и пропускаются, состояние по ним сохраняется
+         # 'best pizza london', 'solar panel installation', 'teeth whitening')
+         'best pizza london', 'solar panel installation', 'laser eye surgery')  # 19:59: третий — лазерная коррекция зрения вместо отбеливания зубов (медицина, но не стоматология); 0.7 (19:34: вместо налогового вычета — «отбеливание зубов»; 19:56: вместо амортизатора — солнечные панели, «коммерческий и технический»): первые пять готовы и пропускаются, состояние по ним сохраняется
 APP_DIR = '/opt/fgs/app'                  # 0.7: код сервиса — только читается модулем планировщика
 PARSERS = ('suffix', 'prefix', 'infix', 'missed')
 COUNTRY, LANGUAGE, CITY = 'gb', 'en', 'London'
