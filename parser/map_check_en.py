@@ -31,7 +31,8 @@ from parser.request_queue_en import MapTables, RequestQueue, load_rules         
 
 # MAP_CHECK_EN_BUILD = 'map_check_en_0.1'
 # MAP_CHECK_EN_BUILD = 'map_check_en_0.2'        # у прогона могут быть свои настройки очереди (поле queue)
-MAP_CHECK_EN_BUILD = 'map_check_en_0.3'          # judge: 'stored' (буквы фильтров из готового итога сида) или 'layers' (живые слои); free: таблица «свободных мест» без этого сида
+# MAP_CHECK_EN_BUILD = 'map_check_en_0.3'        # judge: 'stored' (буквы фильтров из готового итога сида) или 'layers' (живые слои); free: таблица «свободных мест» без этого сида
+MAP_CHECK_EN_BUILD = 'map_check_en_0.4'          # настройки очереди 0.4 (cuts, hope) — в поле queue прогона; у прогона может быть свой лимит
 DIRS = {'старая': 'map_en', 'новая': 'map_en2'}
 
 
