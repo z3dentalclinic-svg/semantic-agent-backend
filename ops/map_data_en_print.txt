@@ -1,3 +1,6 @@
-rows-best-pizza-london
-rows-solar-panel-installation
-rows-laser-eye-surgery
+check-s1-00-new-solar-panel
+check-s1-01-new-workwear
+check-s1-02-new-pizza-london
+check-s1-03-new-passat-battery
+check-s1-04-new-laser-eye
+check-s1-05-new-women-s-running-shoes
