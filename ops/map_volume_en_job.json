@@ -1,5 +1,5 @@
 {
- "note": "Andrew 02.01.2027, 04:05: «да» — один бесплатный запрос частоты для подсказок итоговой живой проверки (семь сидов вне сборки карты).",
+ "note": "Andrew 02.01.2027, 05:36: «делай все что нужно…» — бесплатный запрос частоты для подсказок живого сравнения f2 (те же семь сидов, версии 0.2 и 0.3).",
  "seeds": {
   "workwear clothing": "gb",
   "london to paris tickets": "gb",
@@ -10,6 +10,7 @@
   "laser eye surgery": "gb"
  },
  "sources": [
-  "map-check/f1/*/answers.jsonl.gz"
+  "map-check/f1/*/answers.jsonl.gz",
+  "map-check/f2/*/answers.jsonl.gz"
  ]
 }
