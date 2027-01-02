@@ -29,7 +29,8 @@ from parser.map_data_en import write                                            
 from parser.map_queue_en import MAP_QUEUE_EN_BUILD, MapQueue                             # noqa: E402
 from parser.request_queue_en import MapTables, RequestQueue, load_rules                  # noqa: E402
 
-MAP_CHECK_EN_BUILD = 'map_check_en_0.1'
+# MAP_CHECK_EN_BUILD = 'map_check_en_0.1'
+MAP_CHECK_EN_BUILD = 'map_check_en_0.2'          # у прогона могут быть свои настройки очереди (поле queue)
 DIRS = {'старая': 'map_en', 'новая': 'map_en2'}
 
 
@@ -55,7 +56,8 @@ async def work(job, out_base, seal_out=True):
         if n and job.get('pause'):
             await asyncio.sleep(job['pause'])
         last, rows, P, at = {}, [], T.SuffixParserEN(lang=job['language']), {}
-        cls = type('Q', (MapQueue,), {'opts': maps[m]['rules'].get('queue') or {}}) if m == 'новая' else RequestQueue
+        # cls = type('Q', (MapQueue,), {'opts': maps[m]['rules'].get('queue') or {}}) if m == 'новая' else RequestQueue        (0.1)
+        cls = type('Q', (MapQueue,), {'opts': {**(maps[m]['rules'].get('queue') or {}), **(it.get('queue') or {})}}) if m == 'новая' else RequestQueue
         Q = marked(cls, rows, with_marks(P))
         T._MAP.clear(); T._MAP.update(maps[m])
 
