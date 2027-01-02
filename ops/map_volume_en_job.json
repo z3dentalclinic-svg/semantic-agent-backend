@@ -1,5 +1,5 @@
 {
- "note": "Andrew 02.01.2027, 05:36: «делай все что нужно…» — бесплатный запрос частоты для подсказок живых прогонов f1, f2, g1, g2, g3 (те же семь сидов).",
+ "note": "Andrew 02.01.2027, 05:36: «делай все что нужно…» — бесплатный запрос частоты для подсказок всех живых прогонов дня, 21 сид (экзамен h1).",
  "seeds": {
   "workwear clothing": "gb",
   "london to paris tickets": "gb",
@@ -7,13 +7,34 @@
   "samsung galaxy s21 screen repair": "world",
   "best pizza london": "gb",
   "solar panel installation": "gb",
-  "laser eye surgery": "gb"
+  "laser eye surgery": "gb",
+  "can you take ibuprofen": "world",
+  "iphone repair": "world",
+  "solicitors london": "world",
+  "best women's running shoes": "world",
+  "rtx 3060 price": "world",
+  "car hire no deposit": "world",
+  "import car from uk": "world",
+  "what is a heat pump": "world",
+  "mobile tyre fitting near me": "world",
+  "how much does it cost to replace a boiler": "world",
+  "epson et-2850 driver download": "world",
+  "dental implants": "gb",
+  "volkswagen passat battery": "gb",
+  "delivery service": "gb"
+ },
+ "swap": {
+  "iphone repair": [
+   "repair",
+   "repairs"
+  ]
  },
  "sources": [
   "map-check/f1/*/answers.jsonl.gz",
   "map-check/f2/*/answers.jsonl.gz",
   "map-check/g1/*/answers.jsonl.gz",
   "map-check/g2/*/answers.jsonl.gz",
-  "map-check/g3/*/answers.jsonl.gz"
+  "map-check/g3/*/answers.jsonl.gz",
+  "map-check/h1/*/answers.jsonl.gz"
  ]
 }
