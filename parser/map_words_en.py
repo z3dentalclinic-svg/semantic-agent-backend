@@ -152,3 +152,62 @@ class Layers(Words):
             if self.wait:
                 self.busy.join()
         return self.total(list(self.L))
+
+
+def check(out_base, seeds=None):
+    """Насколько живые слои (без справки нейросети и со справкой) повторяют итог фильтров: по сидам с готовым итогом. На экран — только числа."""
+    import glob
+    per, rows = 60, []
+    for f in sorted(glob.glob(os.path.join(out_base, 'n0-*', 'result.jsonl.gz')) + glob.glob(os.path.join(out_base, 'w[89]-*', 'result.jsonl.gz'))):
+        tag, slug = os.path.basename(os.path.dirname(f)).split('-', 1)
+        if tag == 'w8' and os.path.isfile(os.path.join(out_base, f'w9-{slug}', 'result.jsonl.gz')):
+            continue
+        cpath = os.path.join(out_base, 'cards', slug + '.json')
+        card = json.load(open(cpath, encoding='utf-8')) if os.path.isfile(cpath) else {}
+        seed = card.get('seed') or slug.replace('-', ' ')
+        if seeds and slug not in seeds:
+            continue
+        D = {}
+        with gzip.open(f, 'rt', encoding='utf-8') as g:
+            for line in g:
+                o = json.loads(line)
+                D[o['keyword']] = (str(o.get('code') or '?')[:1], o.get('label') == 'VALID')
+        out = {}
+        for name, kw in (('слои', {}), ('слои и справка', {'quals': list(card.get('qualifiers') or []) or None})):
+            J = Layers(seed, per=per, table=letters_table(slug), wait=True, **kw)
+            out[name], out[name + ' с'] = J(D), J.sec
+            if J.err:
+                print(f'{slug}: ошибка {J.err}', flush=True)
+        B, K = collections.defaultdict(list), Words(seed)
+        for t, (c, y) in D.items():
+            m = K.missing(t)
+            if m and len(m) <= 2:
+                B[m].append(y)
+        line = []
+        for m, y in sorted(B.items(), key=lambda z: -len(z[1]))[:9]:
+            if len(y) < 8:
+                continue
+            p, q, real = out['слои'].get(m, (None,))[0], out['слои и справка'].get(m, (None,))[0], sum(y) / len(y)
+            line.append(f"{'+'.join(map(str, m))}: {p if p is None else round(p, 2)} / {q if q is None else round(q, 2)} / {real:.2f} ({len(y)})")
+            if p is not None and q is not None:
+                rows.append((p, q, real, len(m)))
+        print(f"{slug} (слов {len(K.W)}): {out['слои с']} с, {out['слои и справка с']} с | слои / со справкой / итог фильтров (ключей): " + '; '.join(line), flush=True)
+    for name, i in (('слои', 0), ('слои и справка', 1)):
+        for one in (True, False):
+            R = [r for r in rows if not one or r[3] == 1]
+            ok = sum((r[i] >= .5) == (r[2] >= .5) for r in R)
+            good, bad = [r[i] for r in R if r[2] >= .5], [r[i] for r in R if r[2] < .5]
+            auc = sum((a > b) + .5 * (a == b) for a in good for b in bad) / max(1, len(good) * len(bad))
+            print(f"{name}, {'одно слово' if one else 'одно и два слова'}: наборов {len(R)}, верно {ok}, AUC {auc:.3f}", flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    import argparse
+    import logging
+    import warnings
+    warnings.filterwarnings('ignore')
+    logging.disable(logging.CRITICAL)
+    ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--seeds', default='')
+    a = ap.parse_args()
+    raise SystemExit(check(a.out_base, [x for x in a.seeds.split(',') if x]))
