@@ -1,5 +1,13 @@
 {
- "tag": "w3",
- "seeds": ["what is a heat pump", "rtx 3060 price", "can you take ibuprofen"],
- "budget_usd": 1.6
+ "note": "Andrew 02.01.2027, 04:57: сравнить с выгрузкой не формулировки, а уникальные запросы. Группы близких формулировок даёт сам планировщик Google (одно обращение на весь список ключей с частотой). Выгрузка — закрытый список (зашифрован ключом сервера).",
+ "parser_tag": "n0",
+ "planner_tag": "x1",
+ "inbox": "ops/ext_laser_inbox.json",
+ "country": [
+  "Великобритания",
+  "gb"
+ ],
+ "seeds": [
+  "laser eye surgery"
+ ]
 }
