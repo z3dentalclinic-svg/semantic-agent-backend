@@ -1,7 +1,6 @@
-volume-workwear-clothing
-volume-london-to-paris-tickets
-volume-is-it-worth-getting-solar-panels
-volume-samsung-galaxy-s21-screen-repair
-volume-best-pizza-london
-volume-solar-panel-installation
-volume-laser-eye-surgery
+struct-best-pizza-london
+struct-solar-panel-installation
+struct-laser-eye-surgery
+labels-best-pizza-london
+labels-solar-panel-installation
+labels-laser-eye-surgery
