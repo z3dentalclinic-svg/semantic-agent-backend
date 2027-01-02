@@ -96,7 +96,7 @@ async def work(job, out_base, seal_out=True):
         used = dict(getattr(q, 'used', {})) if q is not None else {}
         with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
             g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'name': it.get('name') or '', 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted'],
-                                'accept': [[list(c), round(v, 3)] for c, v in sorted((getattr(q, 'accept', None) or {}).items())], 'judge_sec': getattr(getattr(q, 'o', {}).get('judge'), 'sec', None)}, ensure_ascii=False) + '\n')
+                                'accept': [[list(c), round(v, 3)] for c, v in sorted((getattr(q, 'accept', None) or {}).items())], 'judge_sec': getattr(getattr(q, 'o', {}).get('judge'), 'sec', None), 'tops': getattr(q, 'tops', None)}, ensure_ascii=False) + '\n')
             for r in rows:
                 g.write(json.dumps(r, ensure_ascii=False) + '\n')
         os.replace(f + '.tmp', f if not s['aborted'] else f + '.partial')

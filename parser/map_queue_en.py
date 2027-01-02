@@ -24,9 +24,12 @@ Map Queue EN v0.3 — ОПЫТНАЯ очередь новой карты EN (п
 0.4 (02.01.2027, 07:25): 1) места есть у любого набора слов, который выбрасывает сам Google (раньше — только у одного слова и у двух соседних: у длинных сидов половина ключей
      была без своего места: «samsung s21 screen …», «are solar panels worth it»); настройка cuts. 2) Одна мера для всех семей запросов (настройка hope): сколько новых подсказок даёт
      первая буква места — по этому же сиду, сколько стоит новая подсказка ветки и деления рядом с подсказкой карты — по живым прогонам f1 и f2. Нет настроек — как раньше.
+0.5 (02.01.2027, 07:40): другие формы остатка («solar panels …» рядом с «solar panel …», «work wear» рядом с «workwear») — своё начало, свои подсказки. На solar panel installation ключи
+     с «solar panels» находились вдвое хуже (26% против 50%). Форма берётся из подсказок и состоит только из слов самого сида (настройка arm_forms). Цена подсказки деления — по глубине.
 """
 import bisect
 import collections
+import functools
 import heapq
 import re
 from types import SimpleNamespace
@@ -40,7 +43,8 @@ from parser.request_queue_en import BROKEN, Request, RequestQueue
 # MAP_QUEUE_EN_BUILD = 'map_queue_en_0.1'
 # MAP_QUEUE_EN_BUILD = 'map_queue_en_0.2'
 # MAP_QUEUE_EN_BUILD = 'map_queue_en_0.3'
-MAP_QUEUE_EN_BUILD = 'map_queue_en_0.4'
+# MAP_QUEUE_EN_BUILD = 'map_queue_en_0.4'
+MAP_QUEUE_EN_BUILD = 'map_queue_en_0.5'
 DIG = '0123456789'
 END = ('ings', 'ing', 'ers', 'er', 'ies', 'es', 'ed', 's', 'y', 'e')
 KINDS = {'целиком': 1.0, 'до': 1.0, 'после': .5, 'до и после': .5, 'форма': 1.0, 'по порядку': .5, 'другой порядок': .33, 'без слова': .25, 'без двух': .03}
@@ -50,6 +54,10 @@ ARMS = {'форма перед': (6., 1.), 'форма после': (6., 1.), '�
         'слово 2': (.7, 1.), 'перед 2': (.5, 1.), 'после 2': (.5, 1.)}
 
 
+HAS_DIGIT = re.compile(r'\d').search                                   # быстрее, чем перебор символов
+
+
+@functools.lru_cache(maxsize=100000)                                    # 0.5: одна и та же работа повторялась сотни тысяч раз за прогон
 def stem(w):
     w = re.sub(r"['’]", '', w)
     for e in END:
@@ -110,7 +118,8 @@ class MapQueue(MixQueue):
                  'first_yield': 12., 'kappa_all': 10., 'forget_split': (1., 1., 1.), 'drop_split': 1., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
                  'tags': {}, 'tag_mean': 1.,
                  'free': None, 'free_weight': 1., 'free_known': 300, 'judge': None, 'judge_at': (400, 1000, 1800), 'judge_least': 6, 'accept0': .25, 'accept_ref': .5, 'accept_min': .1, 'accept_pow': 1., 'accept_top': 1.,
-                 'cuts': False, 'cut_least': .3, 'cut_seen': 3, 'cut_max': 24, 'hope': None, 'kappa_seed_arm': 6.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
+                 'cuts': False, 'cut_least': .3, 'cut_seen': 3, 'cut_max': 24, 'hope': None, 'kappa_seed_arm': 6.,
+                 'arm_forms': 0, 'arm_form_least': 6, 'arm_form_share': .12}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
@@ -119,11 +128,14 @@ class MapQueue(MixQueue):
         self.S2, self.n_w = [stem(w) for w in self.W1], len(self.W1)
         self.skip = set(self.W)
         self.F, self.forms, self.drops, self.arms = Forms(self.sd), None, False, {}
-        self.o['by_depth'] = list(self.o['by_depth'])[:3] + [self.o['digit_depth']]
+        self.o['by_depth'] = list(self.o['by_depth'])[:3] + [self.o['digit_depth'], 1.]
+        self.cut_forms = collections.defaultdict(collections.Counter)      # 0.5: набор пропущенных слов → как выглядит остаток сида в подсказках
+        self.glued = set(self.W1) if self.o['arm_forms'] else set()          # 0.5: слово сида, написанное раздельно, — то же слово
         self.wk = {}                                                   # подсказка → вес вида
         self.fr = self.o['free']                                       # таблица «свободных мест»: {'edges': …, 'raw': …, 'vol': …}
         self.srt, self.hp, self.heaps, self.kbin = [], {}, collections.defaultdict(list), {}      # известные подсказки по алфавиту; сколько подходящих в ответе родителя; место → куча
         self._par = None
+        self.lk, self.tops = {}, []                                    # разбор подсказок; 0.5: (сколько ушло, лучшая ожидаемая ценность) — видно, когда сид исчерпан
         self.cut_n, self.arm_y, self.arm_n = {}, 0., 0                  # 0.4: сколько подсказок без этих слов видел judge; новых подсказок и запросов у мест с одной буквой
         self.accept, self.asks = None, list(self.o['judge_at']) if self.o['judge'] else []      # набор пропущенных слов сида → какая доля таких ключей проходит фильтры
         self.all_s = self.all_e = 0.                                   # всё деление вместе: сколько принесло и сколько ждали
@@ -131,10 +143,42 @@ class MapQueue(MixQueue):
         self.w_sum = self.w_cnt = 0.                                   # средний вес новых подсказок карты в начале прогона: он принимается за единицу
         self.pw, self.pn = np.zeros(len(self.got[1])), np.zeros(len(self.got[1]))
 
+    def _words(self, t):
+        """→ (слова подсказки, как они написаны). «work wear» при слове сида «workwear» — одно слово, написанное раздельно."""
+        w = plain(t)
+        if not self.glued:
+            return w, w
+        a, b, i = [], [], 0
+        while i < len(w):
+            if i + 1 < len(w) and w[i] + w[i + 1] in self.glued:
+                a.append(w[i] + w[i + 1]); b.append(w[i] + ' ' + w[i + 1]); i += 2
+            else:
+                a.append(w[i]); b.append(w[i]); i += 1
+        return a, b
+
+    def _note_form(self, t):
+        """0.5: как в подсказке без части слов написан остаток сида (слова подряд, порядок сида)."""
+        miss = self.look(t)[1]
+        if not miss or len(miss) >= self.n_w:
+            return
+        w, o = self._words(t)
+        s, R = [stem(x) for x in w], [x for i, x in enumerate(self.S2) if i not in miss]
+        for i in range(len(s) - len(R) + 1):
+            if s[i:i + len(R)] == R:
+                self.cut_forms[miss][' '.join(o[i:i + len(R)])] += 1
+                return
+
     # ── вес новой подсказки ──
     def look(self, t):
-        """→ (вид подсказки относительно сида, номера слов сида, которых в ней нет)"""
-        w, W, n = plain(t), self.W1, self.n_w
+        """→ (вид подсказки относительно сида, номера слов сида, которых в ней нет); разбор одной подсказки — один раз за прогон"""
+        x = self.lk.get(t)
+        if x is None:
+            x = self.lk[t] = self._look(t)
+        return x
+
+    def _look(self, t):
+        # w, W, n = plain(t), self.W1, self.n_w
+        w, W, n = self._words(t)[0], self.W1, self.n_w
         for i in range(len(w) - n + 1):
             if w[i:i + n] == W:
                 return (('до и после' if i + n < len(w) else 'до') if i else ('после' if n < len(w) else 'целиком')), ()
@@ -200,6 +244,8 @@ class MapQueue(MixQueue):
         self.wk.clear()
         if self.o['cuts'] and self.drops:
             self._add_cuts()
+        if self.o['arm_forms'] and self.drops:
+            self._add_arm_forms()
 
     def unit(self):
         """Сколько стоит средняя новая подсказка карты в начале прогона."""
@@ -217,6 +263,8 @@ class MapQueue(MixQueue):
             if fr:
                 bisect.insort(self.srt, t)
             y += self.weight(t, mk.get(t, ''))
+            if self.glued:
+                self._note_form(t)
             w, at = t.split(), -1
             for i in range(len(w) - n + 1):
                 if w[i:i + n] == W:
@@ -234,15 +282,16 @@ class MapQueue(MixQueue):
         return y / self.unit()
 
     # ── цифры ──
-    @staticmethod
-    def _depth(key):
-        """0 — до трёх букв, 1 — четыре, 2 — дальше, 3 — в начале есть цифра."""
-        return 3 if any(c.isdigit() for c in key) else min(2, max(0, len(key) - 3))
+    def _depth(self, key):
+        """0 — до трёх букв, 1 — четыре, 2 — дальше, 3 — в начале есть цифра; 0.5: 4 — две буквы (своя цена подсказки)."""
+        if HAS_DIGIT(key):
+            return 3
+        return 4 if self.o['arm_forms'] and len(key) <= 2 else min(2, max(0, len(key) - 3))
 
     def _score(self, k):
         """У начала с цифрой нет строки в таблице начал слов: оценка — сколько раз оно уже встретилось."""
         key = self.cand[k][0]
-        return self.o['digit_n'] * (1 + self.live[key]) if any(c.isdigit() for c in key) else super()._score(k)
+        return self.o['digit_n'] * (1 + self.live[key]) if HAS_DIGIT(key) else super()._score(k)
 
     def _add(self, left, right, key, place, parent=None):
         k = (left, right)
@@ -302,13 +351,40 @@ class MapQueue(MixQueue):
         z = [(max(self.cut_n.get(m, 0), self.lack.get(m, 0)) * self.accept[m], m) for m in self.accept if m and m not in have and len(m) < n]
         z = [x for x in z if self.accept[x[1]] >= self.o['cut_least'] and max(self.cut_n.get(x[1], 0), self.lack.get(x[1], 0)) >= self.o['cut_seen']]
         for _v, m in sorted(z, reverse=True)[:self.o['cut_max']]:
-            d, gap = [W[i] for i in range(n) if i not in m], set()
-            for i in m:                                                # на каком месте остатка было выброшенное слово
-                gap.add(sum(1 for j in range(i) if j not in m))
-            num = '.'.join(str(i + 1) for i in m)
-            for p in range(len(d) + 1):
-                t = 'слово' if p in gap else 'перед' if p == 0 else 'после' if p == len(d) else 'внутри'
-                self._arm(f'без {num}|{p}', f"{t} {min(2, len(m))}", ' '.join(d[:p]) + (' ' if p else ''), ' '.join(d[p:]), m)
+            self._cut_arms(m, [W[i] for i in range(n) if i not in m])
+
+    def _cut_arms(self, m, d, tag=''):
+        """Места вокруг остатка d: перед, внутри, после; где стояло выброшенное слово — «слово»."""
+        gap = {sum(1 for j in range(i) if j not in m) for i in m}
+        num = '.'.join(str(i + 1) for i in m)
+        for p in range(len(d) + 1):
+            t = 'слово' if p in gap else 'перед' if p == 0 else 'после' if p == len(d) else 'внутри'
+            self._arm(f'без {num}{tag}|{p}', f"{t} {min(2, len(m))}", ' '.join(d[:p]) + (' ' if p else ''), ' '.join(d[p:]), m)
+
+    def _add_arm_forms(self):
+        """0.5: другая форма остатка («solar panels» при «solar panel») — свои места: Google показывает для неё другие подсказки."""
+        for m in sorted({a.cut for a in self.arms.values() if a.cut}):
+            c = self.cut_forms.get(m)
+            if not c or self.acc(m) < self.o['cut_least']:
+                continue
+            own, total, k = ' '.join(x for i, x in enumerate(self.W1) if i not in m), sum(c.values()), 0
+            for f, n in sorted(c.items(), key=lambda z: (-z[1], z[0])):
+                if k >= self.o['arm_forms'] or n < self.o['arm_form_least'] or n < self.o['arm_form_share'] * total:
+                    break
+                if f != own:
+                    k += 1
+                    w = f.split(); x = len(own.split())
+                    # «work wear» — одно слово сида из двух частей: место внутри него не нужно
+                    d = w if len(w) == x else None
+                    if d is None:
+                        d, i, W = [], 0, [y for j, y in enumerate(self.W1) if j not in m]
+                        for y in W:
+                            if i + 1 < len(w) and w[i] + w[i + 1] == y:
+                                d.append(w[i] + ' ' + w[i + 1]); i += 2
+                            elif i < len(w):
+                                d.append(w[i]); i += 1
+                    self.skip |= set(w)
+                    self._cut_arms(m, d, f'~{f}')
 
     def _prior(self, a):
         """Ожидание места: у места без слова — по доле подсказок, которые обходятся без этого слова."""
@@ -394,12 +470,12 @@ class MapQueue(MixQueue):
         h = o['weight'] * o['block'] * (s + o['kappa'] * y0 * rate) / (n + o['kappa'])
         H = o['hope']
         if H:
-            if a is None:
-                return h * H['full'] * o['by_place'].get(place, 1.)
-            if not a.cut:
-                return h * H['full'] * a.k
+            x = H['full']
+            if a is None or not a.cut:
+                return h * (x[d] if isinstance(x, (list, tuple)) else x) * (o['by_place'].get(place, 1.) if a is None else a.k)
             p = self.acc(a.cut) if self.accept is not None else o['accept0']
-            return 0. if p < o['accept_min'] else h * H['deep'] * a.k
+            x = H['deep']
+            return 0. if p < o['accept_min'] else h * (x[d] if isinstance(x, (list, tuple)) else x) * a.k
         return h * (o['by_place'].get(place, 1.) if a is None else a.k * ((o['drop_split'] if self.accept is None else 0. if self.acc(a.cut) < o['accept_min'] else min(1., self.acc(a.cut) / o['accept_ref'])) if a.cut else 1.)) * (1. if o['purity'] else VALUE[b])
 
 
@@ -530,6 +606,8 @@ class MapQueue(MixQueue):
         arms = [x for x in arms for _ in range(min(o['arm_batch'], len(self.arms[x[1]].todo)))][:want]
         i = j = m = 0
         val = lambda z, t: (z[t] if not isinstance(z[t], tuple) else z[t][0]) if t < len(z) else -1.
+        if not self.tops or sent - self.tops[-1][0] >= 100:
+            self.tops.append((sent, round(max(val(top, 0), val(kids, 0), val(arms, 0)), 2)))
         while i + j + m < want:
             a, b, c = val(top, i), val(kids, j), val(arms, m)
             if max(a, b, c) <= 0:
