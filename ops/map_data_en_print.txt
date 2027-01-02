@@ -1,6 +1,2 @@
-check-i1-00-new-garden-sheds
-check-i1-01-new-garden-sheds
-check-i1-02-new-emergency-plumber-near-me
-check-i1-03-new-emergency-plumber-near-me
-check-i1-04-new-second-hand-car-finance-bad-credit
-check-i1-05-new-second-hand-car-finance-bad-credit
+test-k1-old
+test-k1-new
