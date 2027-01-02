@@ -91,7 +91,8 @@ class MapQueue(MixQueue):
     """Интерфейс как у RequestQueue: next_batch, on_response, on_lost, already_sent. marks в on_response — метки Google у подсказок (если есть)."""
     opts = {}
     base_opts = {**DEEP, 'purity': True, 'kinds': KINDS, 'arms': ARMS, 'kappa_arm': 3., 'arm_batch': 3, 'forms_at': 600, 'forms_top': 2, 'forms_least': 5, 'drops_at': 300,
-                 'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.}
+                 'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.,
+                 'tags': {}, 'tag_mean': 1.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
@@ -129,7 +130,13 @@ class MapQueue(MixQueue):
             return 1.
         x = self.wk.get(t)
         if x is None:
-            x = self.wk[t] = self.o['kinds'][self.kind(t)]
+            x = self.o['kinds'][self.kind(t)]
+            g = self.o['tags']
+            if g and mark:
+                for y in mark.split('.'):
+                    x *= g.get(y, 1.)
+                x /= self.o['tag_mean']
+            self.wk[t] = x
         return x
 
     def unit(self):
@@ -137,13 +144,14 @@ class MapQueue(MixQueue):
         return (self.w_sum + 20 * .5) / (self.w_cnt + 20) if self.o['purity'] else 1.
 
     # ── что известно по подсказкам прогона ──
-    def _learn(self, texts):
+    def _learn(self, texts, marks=None):
         """→ сумма весов новых подсказок; начала слов запоминаются, как в MixQueue, слова форм сида тоже не в счёт."""
+        mk = dict(zip(map(norm, texts), marks)) if marks else {}
         new = {norm(t) for t in texts} - self.seen
         self.seen |= new
         W, n, live, by_key, skip, y = self.W, len(self.W), self.live, self.by_key, self.skip, 0.
         for t in new:
-            y += self.weight(t)
+            y += self.weight(t, mk.get(t, ''))
             w, at = t.split(), -1
             for i in range(len(w) - n + 1):
                 if w[i:i + n] == W:
@@ -354,7 +362,7 @@ class MapQueue(MixQueue):
         self.F.add(r.text, [norm(t) for t in suggestions])
         if r.block == 'PARM':
             a = self.arms[r.source.arm]
-            y = self._learn(suggestions)
+            y = self._learn(suggestions, marks)
             self.known.update(suggestions)
             a.s += y
             z = self.by_place[a.name]
@@ -362,7 +370,7 @@ class MapQueue(MixQueue):
             self._open(r.value, r.source.right, suggestions, place=a.name)
             return y
         if r.block == 'PDEEP':
-            y, s = self._learn(suggestions), r.source
+            y, s = self._learn(suggestions, marks), r.source
             self.known.update(suggestions)
             z = self.by_bin[s.cls]
             z[0] += y; z[1] += 1
@@ -370,18 +378,19 @@ class MapQueue(MixQueue):
             z[0] += y; z[1] += YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]] * (VALUE[s.cls[1]] if self.o['purity'] else 1.)
             self._open(r.value, s.right, suggestions, max(s.score, 1.0))
             return y
-        y = self._base_response(r, suggestions)
-        self._learn(suggestions)
+        y = self._base_response(r, suggestions, marks)
+        self._learn(suggestions, marks)
         if r.agent == 'chrome' and not r.extra and r.cursor > 0 and len(suggestions) >= FULL:
             self._open(r.text[:r.cursor], r.text[r.cursor:].strip(), suggestions)
         return y
 
-    def _base_response(self, r, suggestions):
+    def _base_response(self, r, suggestions, marks=None):
         """Ответ на запрос карты: порядок внутри карты учится на числе новых подсказок, как и раньше; рядом копится, какого они вида, — по связкам."""
         new = [t for t in dict.fromkeys(suggestions) if t not in self.known]
         y = RequestQueue.on_response(self, r, suggestions)
         if new and self.o['purity']:
-            w = sum(self.weight(norm(t)) for t in new)
+            mk = dict(zip(suggestions, marks)) if marks else {}
+            w = sum(self.weight(norm(t), mk.get(t, '')) for t in new)
             if self.w_cnt < self.o['norm_n'] * 5:
                 self.w_sum += w; self.w_cnt += len(new)
             g = self.G[1][r.i]
