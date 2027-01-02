@@ -72,15 +72,23 @@ async def work(job, out_base, seal_out=True):
         os.makedirs(d, exist_ok=True)
         if n and job.get('pause'):
             await asyncio.sleep(job['pause'])
-        last, rows, P, at = {}, [], T.SuffixParserEN(lang=job['language']), {}
+        last, rows, P, at, cpu = {}, [], T.SuffixParserEN(lang=job['language']), {}, [0., 0.]                 # cpu: секунд счёта очереди — выбор запросов, разбор ответов
         # cls = type('Q', (MapQueue,), {'opts': maps[m]['rules'].get('queue') or {}}) if m == 'новая' else RequestQueue        (0.1)
         cls = type('Q', (MapQueue,), {'opts': {**(maps[m]['rules'].get('queue') or {}), **(it.get('queue') or {}), **extras(it, out_base)}}) if m == 'новая' else RequestQueue
         Q = marked(cls, rows, with_marks(P))
         T._MAP.clear(); T._MAP.update(maps[m])
 
         class Timed(Q):                                                   # на какой секунде пришёл ответ номер 3 000 (и каждая тысяча)
+            def next_batch(self, *a, **k):
+                c0 = time.perf_counter()
+                y = super().next_batch(*a, **k)
+                cpu[0] += time.perf_counter() - c0
+                return y
+
             def on_response(self, *a, **k):
+                c0 = time.perf_counter()
                 y = super().on_response(*a, **k)
+                cpu[1] += time.perf_counter() - c0
                 n_ = len(rows)
                 if n_ % 1000 == 0 and n_ not in at:
                     at[n_] = round(time.time() - t0, 1)
@@ -96,13 +104,14 @@ async def work(job, out_base, seal_out=True):
         used = dict(getattr(q, 'used', {})) if q is not None else {}
         with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
             g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'name': it.get('name') or '', 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted'],
-                                'accept': [[list(c), round(v, 3)] for c, v in sorted((getattr(q, 'accept', None) or {}).items())], 'judge_sec': getattr(getattr(q, 'o', {}).get('judge'), 'sec', None), 'tops': getattr(q, 'tops', None)}, ensure_ascii=False) + '\n')
+                                'accept': [[list(c), round(v, 3)] for c, v in sorted((getattr(q, 'accept', None) or {}).items())], 'judge_sec': getattr(getattr(q, 'o', {}).get('judge'), 'sec', None), 'tops': getattr(q, 'tops', None), 'cpu': [round(x, 2) for x in cpu],
+                                'echo': [[list(g[0]), g[1], q.echo_m[g], n_] for g, n_ in getattr(q, 'echo_n', {}).items()]}, ensure_ascii=False) + '\n')
             for r in rows:
                 g.write(json.dumps(r, ensure_ascii=False) + '\n')
         os.replace(f + '.tmp', f if not s['aborted'] else f + '.partial')
         ok = sum(v for k, v in s['statuses'].items() if k in ('ok', 'empty'))
         print(f"{n:02d} {m:6} {it.get('name') or ''} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с; по тысячам: {at}); запросов {s['sent_by_queue']}, сверх карты {used}; "
-              f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}; слои фильтров {getattr(getattr(q, 'o', {}).get('judge'), 'sec', None)} {getattr(getattr(q, 'o', {}).get('judge'), 'err', '') or ''}", flush=True)
+              f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}; счёт очереди {cpu[0]:.1f}+{cpu[1]:.1f} с; слои фильтров {getattr(getattr(q, 'o', {}).get('judge'), 'sec', None)} {getattr(getattr(q, 'o', {}).get('judge'), 'err', '') or ''}", flush=True)
         if s['aborted']:
             return 1
         if seal_out:
