@@ -23,7 +23,7 @@ import numpy as np
 
 from parser.limit_live_en import ABC, FULL, norm
 from parser.limit_mix_en import DEEP, VALUE, YIELD, MixQueue
-from parser.request_queue_en import Request, RequestQueue
+from parser.request_queue_en import BROKEN, Request, RequestQueue
 
 MAP_QUEUE_EN_BUILD = 'map_queue_en_0.1'
 DIG = '0123456789'
@@ -80,10 +80,10 @@ class Forms:
 
 class Arm:
     """Место перебора букв: что набрано до буквы, что справа; сколько спрошено и что принесло."""
-    __slots__ = ('name', 'type', 'pre', 'right', 'todo', 's', 'n', 'prior', 'k')
+    __slots__ = ('name', 'type', 'pre', 'right', 'todo', 's', 'n', 'prior', 'k', 'cut')
 
-    def __init__(self, name, type_, pre, right, prior, k):
-        self.name, self.type, self.pre, self.right, self.prior, self.k = name, type_, pre, right, prior, k
+    def __init__(self, name, type_, pre, right, prior, k, cut=()):
+        self.name, self.type, self.pre, self.right, self.prior, self.k, self.cut = name, type_, pre, right, prior, k, cut
         self.todo, self.s, self.n = [], 0., 0
 
 
@@ -92,6 +92,7 @@ class MapQueue(MixQueue):
     opts = {}
     base_opts = {**DEEP, 'purity': True, 'kinds': KINDS, 'arms': ARMS, 'kappa_arm': 3., 'arm_batch': 3, 'forms_at': 600, 'forms_top': 2, 'forms_least': 5, 'drops_at': 300,
                  'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.,
+                 'first_yield': 12., 'kappa_all': 10., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
                  'tags': {}, 'tag_mean': 1.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
@@ -103,34 +104,51 @@ class MapQueue(MixQueue):
         self.F, self.forms, self.drops, self.arms = Forms(self.sd), None, False, {}
         self.o['by_depth'] = list(self.o['by_depth'])[:3] + [self.o['digit_depth']]
         self.wk = {}                                                   # подсказка → вес вида
+        self.all_s = self.all_e = 0.                                   # всё деление вместе: сколько принесло и сколько ждали
+        self.lack, self.lack_n = collections.Counter(), 0              # подсказки на целый сид: каких слов сида в них нет
         self.w_sum = self.w_cnt = 0.                                   # средний вес новых подсказок карты в начале прогона: он принимается за единицу
         self.pw, self.pn = np.zeros(len(self.got[1])), np.zeros(len(self.got[1]))
 
     # ── вес новой подсказки ──
-    def kind(self, t):
+    def look(self, t):
+        """→ (вид подсказки относительно сида, номера слов сида, которых в ней нет)"""
         w, W, n = plain(t), self.W1, self.n_w
         for i in range(len(w) - n + 1):
             if w[i:i + n] == W:
-                return ('до и после' if i + n < len(w) else 'до') if i else ('после' if n < len(w) else 'целиком')
+                return (('до и после' if i + n < len(w) else 'до') if i else ('после' if n < len(w) else 'целиком')), ()
         s, S = [stem(x) for x in w], self.S2
         for i in range(len(s) - n + 1):
             if s[i:i + n] == S:
-                return 'форма'
-        miss = sum(x not in s for x in S)
+                return 'форма', ()
+        miss = tuple(i for i, x in enumerate(S) if x not in s)
         if miss:
-            return 'без слова' if miss == 1 else 'без двух'
+            return ('без слова' if len(miss) == 1 else 'без двух'), miss
         j = 0
         for x in s:
             if j < n and x == S[j]:
                 j += 1
-        return 'по порядку' if j == n else 'другой порядок'
+        return ('по порядку' if j == n else 'другой порядок'), ()
+
+    def kind(self, t):
+        return self.look(t)[0]
+
+    def share(self, cut):
+        """Какая доля подсказок на целый сид обходится без этих слов: так видно, какое слово можно выбросить."""
+        return self.lack.get(cut, 0) / (self.lack_n + 20.)
+
+    def _gain(self, cut):
+        """Поправка на долю: 1 — у слова с долей share0."""
+        return min(self.o['share_cap'], (self.share(cut) / self.o['share0'] + .01) ** self.o['share_pow'])
 
     def weight(self, t, mark=''):
         if not self.o['purity']:
             return 1.
         x = self.wk.get(t)
         if x is None:
-            x = self.o['kinds'][self.kind(t)]
+            z, miss = self.look(t)
+            x = self.o['kinds'][z]
+            if miss and self.o['share_kind']:
+                x = min(1., x * self._gain(miss))
             g = self.o['tags']
             if g and mark:
                 for y in mark.split('.'):
@@ -197,10 +215,10 @@ class MapQueue(MixQueue):
                 self._add(x, right, x[len(pre):], place)
 
     # ── новые места ──
-    def _arm(self, name, type_, pre, right):
+    def _arm(self, name, type_, pre, right, cut=()):
         p, k = self.o['arms'].get(type_, (0., 0.))
         if p > 0 and k > 0 and name not in self.arms:
-            a = self.arms[name] = Arm(name, type_, pre, right, p, k)
+            a = self.arms[name] = Arm(name, type_, pre, right, p, k, cut)
             a.todo = list(ABC) + [d for d in DIG if self.o['digits'] and self.live[d] >= 3]
             if self.o['split_arms']:
                 self.pl.append((pre, right, name))
@@ -224,11 +242,17 @@ class MapQueue(MixQueue):
                 d = W[:i] + W[i + m:]
                 for p in range(len(d) + 1):
                     t = 'слово' if p == i else 'перед' if p == 0 else 'после' if p == len(d) else 'внутри'
-                    self._arm(f'без {i + 1}+{m}|{p}', f'{t} {m}', ' '.join(d[:p]) + (' ' if p else ''), ' '.join(d[p:]))
+                    self._arm(f'без {i + 1}+{m}|{p}', f'{t} {m}', ' '.join(d[:p]) + (' ' if p else ''), ' '.join(d[p:]), tuple(range(i, i + m)))
+
+    def _prior(self, a):
+        """Ожидание места: у места без слова — по доле подсказок, которые обходятся без этого слова."""
+        return a.prior * (self._gain(a.cut) if a.cut else 1.)
 
     def _arm_hope(self, a):
         k = self.o['kappa_arm']
-        return a.k * (a.s + k * a.prior) / (a.n + k)
+        if a.cut and self.share(a.cut) < self.o['share_min']:
+            return 0.
+        return a.k * (a.s + k * self._prior(a)) / (a.n + k)
 
     def _letter(self, a):
         """Лучшая из неспрошенных букв места: частота буквы у начал слов × сколько раз она уже встречалась."""
@@ -279,7 +303,12 @@ class MapQueue(MixQueue):
         y0 = YIELD[b] * v * o['by_depth'][d]
         kp = o['kappa_place'] * YIELD[5] * (VALUE[5] if o['purity'] else 1.)
         s0, e0 = self.by_place[place]
-        start = o['start'] if a is None else min(o['start'], a.prior / YIELD[5])
+        # start = o['start'] if a is None else min(o['start'], self._prior(a) / YIELD[5])
+        # новое место начинает не с общей нижней оценки, а с того, что деление уже показало на этом сиде: иначе первое удачное место забирает весь лимит
+        kg = o['kappa_all'] * YIELD[5]
+        start = (self.all_s + kg * o['start']) / (self.all_e + kg)
+        if a is not None:
+            start = min(start, self._prior(a) / YIELD[5])
         rate = (s0 + kp * start) / (e0 + kp)
         s, n = self.by_bin[cls]
         h = o['weight'] * o['block'] * (s + o['kappa'] * y0 * rate) / (n + o['kappa'])
@@ -366,7 +395,8 @@ class MapQueue(MixQueue):
             self.known.update(suggestions)
             a.s += y
             z = self.by_place[a.name]
-            z[0] += y; z[1] += YIELD[5] * (VALUE[5] if self.o['purity'] else 1.)
+            # z[0] += y; z[1] += YIELD[5] * (VALUE[5] if self.o['purity'] else 1.)          # одна буква даёт вдвое больше пары: с этой строкой форма сида забирала всё деление
+            z[0] += y; z[1] += self.o['first_yield']
             self._open(r.value, r.source.right, suggestions, place=a.name)
             return y
         if r.block == 'PDEEP':
@@ -375,7 +405,9 @@ class MapQueue(MixQueue):
             z = self.by_bin[s.cls]
             z[0] += y; z[1] += 1
             z = self.by_place[s.cls[0]]
-            z[0] += y; z[1] += YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]] * (VALUE[s.cls[1]] if self.o['purity'] else 1.)
+            e = YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]] * (VALUE[s.cls[1]] if self.o['purity'] else 1.)
+            z[0] += y; z[1] += e
+            self.all_s += y; self.all_e += e
             self._open(r.value, s.right, suggestions, max(s.score, 1.0))
             return y
         y = self._base_response(r, suggestions, marks)
@@ -387,6 +419,12 @@ class MapQueue(MixQueue):
     def _base_response(self, r, suggestions, marks=None):
         """Ответ на запрос карты: порядок внутри карты учится на числе новых подсказок, как и раньше; рядом копится, какого они вида, — по связкам."""
         new = [t for t in dict.fromkeys(suggestions) if t not in self.known]
+        if not r.block.startswith(BROKEN):                             # сид набран целиком
+            for t in new:
+                self.lack_n += 1
+                miss = self.look(norm(t))[1]
+                if miss:
+                    self.lack[miss] += 1
         y = RequestQueue.on_response(self, r, suggestions)
         if new and self.o['purity']:
             mk = dict(zip(suggestions, marks)) if marks else {}
