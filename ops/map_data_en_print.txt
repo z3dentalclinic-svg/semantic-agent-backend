@@ -3,3 +3,12 @@ check-g3-01-new-workwear-clothing
 check-g3-02-new-solar-panel-installation
 check-g3-03-new-solar-panel-installation
 check-g3-04-new-best-pizza-london
+check-g3-05-new-best-pizza-london
+check-g3-06-new-laser-eye-surgery
+check-g3-07-new-laser-eye-surgery
+check-g3-08-new-samsung-galaxy-s21-screen-repair
+check-g3-09-new-samsung-galaxy-s21-screen-repair
+check-g3-10-new-is-it-worth-getting-solar-panels
+check-g3-11-new-is-it-worth-getting-solar-panels
+check-g3-12-new-london-to-paris-tickets
+check-g3-13-new-london-to-paris-tickets
