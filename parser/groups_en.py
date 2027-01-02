@@ -25,7 +25,9 @@ from parser.planner_deep_en import unbox
 from parser.planner_en import ask, clean, fits
 from parser.test_compare_en import slug_of
 
-GROUPS_EN_BUILD = 'groups_en_0.1'
+# GROUPS_EN_BUILD = 'groups_en_0.1'
+GROUPS_EN_BUILD = 'groups_en_0.2'                # 02.01, 05:05: склейка Google по близким вариантам неполная — десятки отдельных строк несут одну и ту же
+#                                                  статистику; вторая склейка — строки с одинаковым помесячным рядом за 12 месяцев (одна статистика Google = один запрос)
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUCKETS = (('10', 1, 10), ('11–50', 11, 50), ('51–100', 51, 100), ('101–1000', 101, 1000), ('от 1001', 1001, 10 ** 12))
 LIMIT = 10000
@@ -110,25 +112,37 @@ async def run(a, job, mod):
         for q in qs:
             if q in m:
                 groups[find(q)].append(q)
-        G, keyrows = [], []
+        G, keyrows, FP = [], [], []
         for root, members in groups.items():
             v = max(int((m[q].get('volume') or 0)) for q in members)
             cs = sorted({c for q in members for c in orig[q]})
             s, o, p = any(c in ext for c in cs), any(c in own for c in cs), any(c in plan for c in cs)
             G.append((v, s, o, p, cs))
+            r0 = m[members[0]]                                # 0.2: отпечаток статистики — помесячный ряд
+            FP.append((v, tuple(x[2] for x in (r0.get('monthly') or ()))))
             for c in cs:
                 keyrows.append((v, c in ext, c in own))
+        FP = [f for g, f in zip(G, FP) if g[0] > 0]
         G = [g for g in G if g[0] > 0]
         keyrows = [r for r in keyrows if r[0] > 0]
         table(f"   ПО КЛЮЧАМ (формулировкам), частота из этого же обращения: ключей {len(keyrows)}", keyrows)
         table(f"   ПО УНИКАЛЬНЫМ ЗАПРОСАМ (группам Google): групп {len(G)}", [(v, s, o) for v, s, o, p, cs in G])
         table("   ПО УНИКАЛЬНЫМ ЗАПРОСАМ, у нас = парсеры + планировщик", [(v, s, o or p) for v, s, o, p, cs in G])
+        same = collections.defaultdict(lambda: [0, False, False, False, 0])     # 0.2: одна статистика Google → [частота, у выгрузки, у нас, планировщик, групп]
+        fid = {}
+        for (v, s, o, p, cs), f in zip(G, FP):
+            x = same[f]
+            x[0], x[1], x[2], x[3], x[4] = v, x[1] or s, x[2] or o, x[3] or p, x[4] + 1
+            fid.setdefault(f, len(fid))
+        print(f"   строк ответа без помесячного ряда: {sum(1 for f in FP if not f[1])}; разных помесячных рядов {len(same)}; из них с частотой от 101: {sum(1 for x in same.values() if x[0] > 100)}")
+        table(f"   ПО ЗАПРОСАМ С ОДНОЙ СТАТИСТИКОЙ GOOGLE (одинаковый помесячный ряд): {len(same)}; надёжно только для частоты от 101", [(x[0], x[1], x[2]) for x in same.values()])
+        table("   ПО ЗАПРОСАМ С ОДНОЙ СТАТИСТИКОЙ GOOGLE, у нас = парсеры + планировщик", [(x[0], x[1], x[2] or x[3]) for x in same.values()])
         sizes = collections.Counter(min(len(cs), 6) for v, s, o, p, cs in G)
         print('   размер групп (формулировок в группе → групп): ' + ', '.join(f"{'6 и больше' if k == 6 else k} → {sizes[k]}" for k in sorted(sizes)))
         top = sorted((g for g in G if g[0] > 1000), key=lambda g: -len(g[4]))[:12]
         print('   самые большие группы с частотой от 1001 (частота: формулировок всего / у выгрузки / у нас): ' +
               '; '.join(f"{v}: {len(cs)} / {sum(1 for c in cs if c in ext)} / {sum(1 for c in cs if c in own)}" for v, s, o, p, cs in top))
-        data = gzip.compress(json.dumps({'seed': seed, 'country': name, 'when': time.strftime('%Y-%m-%d %H:%M'), 'groups': [[v, cs] for v, s, o, p, cs in G]}, ensure_ascii=False).encode('utf-8'), 9)
+        data = gzip.compress(json.dumps({'seed': seed, 'country': name, 'when': time.strftime('%Y-%m-%d %H:%M'), 'groups': [[v, cs, fid[f]] for (v, s, o, p, cs), f in zip(G, FP)]}, ensure_ascii=False).encode('utf-8'), 9)
         z = seal(data, os.path.join(ROOT, 'ops', 'give_pub.pem'))
         print(f"#GK {slug} {hashlib.sha256(data).hexdigest()} {len(data)} {z['key']}")
         for i in range(0, len(z['data']), WIDTH):
