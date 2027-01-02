@@ -92,7 +92,7 @@ class MapQueue(MixQueue):
     opts = {}
     base_opts = {**DEEP, 'purity': True, 'kinds': KINDS, 'arms': ARMS, 'kappa_arm': 3., 'arm_batch': 3, 'forms_at': 600, 'forms_top': 2, 'forms_least': 5, 'drops_at': 300,
                  'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.,
-                 'first_yield': 12., 'kappa_all': 10., 'drop_split': 1., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
+                 'first_yield': 12., 'kappa_all': 10., 'forget_split': (1., 1., 1.), 'drop_split': 1., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
                  'tags': {}, 'tag_mean': 1.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
@@ -402,12 +402,14 @@ class MapQueue(MixQueue):
         if r.block == 'PDEEP':
             y, s = self._learn(suggestions, marks), r.source
             self.known.update(suggestions)
+            # лучшие начала уходят первыми, поэтому важна недавняя отдача, а не средняя с начала прогона: старое постепенно забывается
+            fb, fp, fa = self.o['forget_split']
             z = self.by_bin[s.cls]
-            z[0] += y; z[1] += 1
+            z[0] = z[0] * fb + y; z[1] = z[1] * fb + 1
             z = self.by_place[s.cls[0]]
             e = YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]] * (VALUE[s.cls[1]] if self.o['purity'] else 1.)
-            z[0] += y; z[1] += e
-            self.all_s += y; self.all_e += e
+            z[0] = z[0] * fp + y; z[1] = z[1] * fp + e
+            self.all_s = self.all_s * fa + y; self.all_e = self.all_e * fa + e
             self._open(r.value, s.right, suggestions, max(s.score, 1.0))
             return y
         y = self._base_response(r, suggestions, marks)

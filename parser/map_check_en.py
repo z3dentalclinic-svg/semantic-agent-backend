@@ -54,11 +54,20 @@ async def work(job, out_base, seal_out=True):
         os.makedirs(d, exist_ok=True)
         if n and job.get('pause'):
             await asyncio.sleep(job['pause'])
-        last, rows, P = {}, [], T.SuffixParserEN(lang=job['language'])
+        last, rows, P, at = {}, [], T.SuffixParserEN(lang=job['language']), {}
         cls = type('Q', (MapQueue,), {'opts': maps[m]['rules'].get('queue') or {}}) if m == 'новая' else RequestQueue
         Q = marked(cls, rows, with_marks(P))
         T._MAP.clear(); T._MAP.update(maps[m])
-        T.RequestQueue = lambda *a, _Q=Q, **k: last.setdefault('q', _Q(*a, **k))
+
+        class Timed(Q):                                                   # на какой секунде пришёл ответ номер 3 000 (и каждая тысяча)
+            def on_response(self, *a, **k):
+                y = super().on_response(*a, **k)
+                n_ = len(rows)
+                if n_ % 1000 == 0 and n_ not in at:
+                    at[n_] = round(time.time() - t0, 1)
+                return y
+        T.RequestQueue = lambda *a, _Q=Timed, **k: last.setdefault('q', _Q(*a, **k))
+        t0 = time.time()
         try:
             s = await T.run_seed(seed, it['country'], job['language'], it.get('city'), lim, 0, d, P)
         finally:
@@ -67,12 +76,12 @@ async def work(job, out_base, seal_out=True):
         q = last.get('q')
         used = dict(getattr(q, 'used', {})) if q is not None else {}
         with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
-            g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'seconds': s['seconds'], 'used': used, 'aborted': s['aborted']}, ensure_ascii=False) + '\n')
+            g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted']}, ensure_ascii=False) + '\n')
             for r in rows:
                 g.write(json.dumps(r, ensure_ascii=False) + '\n')
         os.replace(f + '.tmp', f if not s['aborted'] else f + '.partial')
         ok = sum(v for k, v in s['statuses'].items() if k in ('ok', 'empty'))
-        print(f"{n:02d} {m:6} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с); запросов {s['sent_by_queue']}, сверх карты {used}; "
+        print(f"{n:02d} {m:6} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с; по тысячам: {at}); запросов {s['sent_by_queue']}, сверх карты {used}; "
               f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}", flush=True)
         if s['aborted']:
             return 1

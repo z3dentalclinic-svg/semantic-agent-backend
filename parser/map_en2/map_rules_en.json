@@ -1,0 +1,119 @@
+{
+ "limit": 3000,
+ "batch": 10,
+ "max_per_link": 3,
+ "max_per_spot": 1,
+ "kappa": 5,
+ "kappa_seed": 20,
+ "forget": 0.98,
+ "max_factor": 5,
+ "start_yield": 3,
+ "group_start": [
+  1,
+  1,
+  0.5,
+  1
+ ],
+ "full_list": {
+  "chrome": 15,
+  "firefox": 10,
+  "safari": 10
+ },
+ "parent_min": {
+  "chrome": 15,
+  "firefox": 10,
+  "safari": 10
+ },
+ "parent_min_by_block": {
+  "X_BG": 10
+ },
+ "pair_blocks": [
+  "X_BG",
+  "PBG",
+  "IBG",
+  "SDL",
+  "PDD"
+ ],
+ "pair_seen": [
+  0.5,
+  1.5,
+  2.5
+ ],
+ "pair_in_parent": [
+  0.5,
+  1,
+  1.5,
+  2
+ ],
+ "closed": [
+  0.1,
+  0.5,
+  1,
+  1.5
+ ],
+ "short_answer": 0.34,
+ "same_text": [
+  0.6,
+  0.5
+ ],
+ "echo_below": 10,
+ "queue": {
+  "arms": {
+   "форма перед": [
+    6.0,
+    0.7
+   ],
+   "форма после": [
+    6.0,
+    0.7
+   ],
+   "форма внутри": [
+    4.2,
+    0.7
+   ],
+   "слово 1": [
+    3.0,
+    1.0
+   ],
+   "перед 1": [
+    3.0,
+    1.0
+   ],
+   "после 1": [
+    3.0,
+    1.0
+   ],
+   "внутри 1": [
+    3.0,
+    1.0
+   ],
+   "слово 2": [
+    1.0,
+    1.0
+   ],
+   "перед 2": [
+    1.0,
+    1.0
+   ],
+   "после 2": [
+    1.0,
+    1.0
+   ]
+  },
+  "share_min": -1.0,
+  "share_pow": 0.0,
+  "share_kind": false,
+  "drop_split": 0.3,
+  "by_place": {
+   "перед": 1.0,
+   "внутри": 1.1,
+   "после": 1.0
+  },
+  "forget_split": [
+   0.97,
+   0.98,
+   0.99
+  ],
+  "kappa_pure": 60.0
+ }
+}

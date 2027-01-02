@@ -1,0 +1,94 @@
+{
+ "note": "Andrew 02.01.2027, 04:05: «да» на живую проверку — 56 000 запросов: 7 сидов, которых не было в сборке новой карты, прежняя и новая карта, по 4 000. Платных запросов нет.",
+ "tag": "f1",
+ "language": "en",
+ "limit": 4000,
+ "pause": 45,
+ "cool_sec": 60,
+ "runs": [
+  {
+   "seed": "workwear clothing",
+   "country": "gb",
+   "city": "London",
+   "map": "старая"
+  },
+  {
+   "seed": "workwear clothing",
+   "country": "gb",
+   "city": "London",
+   "map": "новая"
+  },
+  {
+   "seed": "london to paris tickets",
+   "country": "gb",
+   "city": "London",
+   "map": "старая"
+  },
+  {
+   "seed": "london to paris tickets",
+   "country": "gb",
+   "city": "London",
+   "map": "новая"
+  },
+  {
+   "seed": "is it worth getting solar panels",
+   "country": "ie",
+   "city": "Dublin",
+   "map": "старая"
+  },
+  {
+   "seed": "is it worth getting solar panels",
+   "country": "ie",
+   "city": "Dublin",
+   "map": "новая"
+  },
+  {
+   "seed": "samsung galaxy s21 screen repair",
+   "country": "ie",
+   "city": "Dublin",
+   "map": "старая"
+  },
+  {
+   "seed": "samsung galaxy s21 screen repair",
+   "country": "ie",
+   "city": "Dublin",
+   "map": "новая"
+  },
+  {
+   "seed": "best pizza london",
+   "country": "gb",
+   "city": "London",
+   "map": "старая"
+  },
+  {
+   "seed": "best pizza london",
+   "country": "gb",
+   "city": "London",
+   "map": "новая"
+  },
+  {
+   "seed": "solar panel installation",
+   "country": "gb",
+   "city": "London",
+   "map": "старая"
+  },
+  {
+   "seed": "solar panel installation",
+   "country": "gb",
+   "city": "London",
+   "map": "новая"
+  },
+  {
+   "seed": "laser eye surgery",
+   "country": "gb",
+   "city": "London",
+   "map": "старая"
+  },
+  {
+   "seed": "laser eye surgery",
+   "country": "gb",
+   "city": "London",
+   "map": "новая"
+  }
+ ]
+}
