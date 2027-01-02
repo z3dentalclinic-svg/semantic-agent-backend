@@ -92,7 +92,7 @@ class MapQueue(MixQueue):
     opts = {}
     base_opts = {**DEEP, 'purity': True, 'kinds': KINDS, 'arms': ARMS, 'kappa_arm': 3., 'arm_batch': 3, 'forms_at': 600, 'forms_top': 2, 'forms_least': 5, 'drops_at': 300,
                  'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.,
-                 'first_yield': 12., 'kappa_all': 10., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
+                 'first_yield': 12., 'kappa_all': 10., 'drop_split': 1., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
                  'tags': {}, 'tag_mean': 1.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
@@ -312,7 +312,7 @@ class MapQueue(MixQueue):
         rate = (s0 + kp * start) / (e0 + kp)
         s, n = self.by_bin[cls]
         h = o['weight'] * o['block'] * (s + o['kappa'] * y0 * rate) / (n + o['kappa'])
-        return h * (o['by_place'].get(place, 1.) if a is None else a.k) * (1. if o['purity'] else VALUE[b])
+        return h * (o['by_place'].get(place, 1.) if a is None else a.k * (o['drop_split'] if a.cut else 1.)) * (1. if o['purity'] else VALUE[b])
 
     # ── очередь ──
     def next_batch(self, k=None, agents=None):
@@ -433,6 +433,7 @@ class MapQueue(MixQueue):
                 self.w_sum += w; self.w_cnt += len(new)
             g = self.G[1][r.i]
             self.pw[g] += w; self.pn[g] += len(new)
+            return w / self.unit()
         return y
 
     def scores(self):
