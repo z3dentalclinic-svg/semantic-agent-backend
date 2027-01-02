@@ -25,8 +25,9 @@ from parser.raw_count_en import slug_of                                         
 # PLANNER_EN_BUILD = 'planner_en_0.1'                     # только частота списка ключей
 # PLANNER_EN_BUILD = 'planner_en_0.2'                     # + режим «ideas»: приходят ли ключи в ответ планировщика на сам сид
 # PLANNER_EN_BUILD = 'planner_en_0.3'                     # ответ планировщика сохраняется на сервере (для цепочки); режим «volume» — частота всех ключей сида
-PLANNER_EN_BUILD = 'planner_en_0.4'                       # по фразе «iphone repair» Google данных не даёт (ни идей, ни частоты), по «iphone repairs» — даёт:
+# PLANNER_EN_BUILD = 'planner_en_0.4'                     # по фразе «iphone repair» Google данных не даёт (ни идей, ни частоты), по «iphone repairs» — даёт:
 #                                                           job["instead"] — какой формой спросить идеи, job["swap"] — какое слово заменить в ключе для частоты
+PLANNER_EN_BUILD = 'planner_en_0.5'                       # 02.01.2027: в режиме «ideas» job["countries"] — только эти страны (новые сиды — Великобритания)
 NO_MAX, WEAK = 10, 0.70                                   # граница правки L2.5 0.8 (см. filters/l2_5_filter_en.py)
 MAX_WORDS, MAX_CHARS = 10, 80                             # пределы Google Ads на один ключ
 BAD = re.compile(r"[^\w\s&'’$#+\-/.]", re.U)              # знаки, которые Google Ads не принимает
@@ -76,7 +77,8 @@ async def ideas(a, job, mod):
         for q in job['probe']:
             r = await mod.planner_ideas(q, '', 'en')
             print(f"проба «{q}»: частота {(m.get(q) or {}).get('volume')}, идей {len(r.get('ideas') or [])}, страниц {(r.get('stats') or {}).get('pages')}{'; ошибка ' + str(r.get('error'))[:120] if r.get('error') else ''}", flush=True)
-    for name, code in COUNTRIES:
+    # for name, code in COUNTRIES:                        (0.4)
+    for name, code in [c for c in COUNTRIES if c[0] in (job.get('countries') or [n for n, _ in COUNTRIES])]:    # 0.5
         for seed in job['seeds']:
             if time.time() - t0 > job.get('limit_s', 330):
                 print(f'!! не успел: {name}, сид {job["seeds"].index(seed) + 1} из {len(job["seeds"])}')
