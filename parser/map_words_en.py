@@ -29,7 +29,8 @@ if _extra and os.path.isdir(_extra) and _extra not in sys.path:
 
 from parser.map_queue_en import plain, stem                                              # noqa: E402
 
-MAP_WORDS_EN_BUILD = 'map_words_en_0.1'
+# MAP_WORDS_EN_BUILD = 'map_words_en_0.1'
+MAP_WORDS_EN_BUILD = 'map_words_en_0.2'       # любые наборы пропущенных слов (не только одно-два); слои загружаются один раз на процесс
 TABLE = os.path.join(ROOT, 'parser', 'map_en2', 'map_words_en.json')
 
 
@@ -103,8 +104,11 @@ class Stored(Words):
 class Layers(Words):
     """Буквы ставят сами слои L0–L2 на подсказках прогона. Проверяется не больше per подсказок на каждый набор пропущенных слов; считает отдельный поток, отправка его не ждёт."""
 
-    def __init__(self, seed, per=60, quals=None, vectors=True, geo=None, table=None, wait=False):
+    TOOLS = {}                                                         # 0.2: словарь мест и модель векторов — одни на процесс
+
+    def __init__(self, seed, per=60, quals=None, vectors=True, geo=None, table=None, wait=False, sets=16, least=6):
         super().__init__(seed, table)
+        self.sets, self.least = sets, least                            # 0.2: сколько самых частых наборов проверять и с какого числа подсказок
         self.seed, self.per, self.quals, self.vectors, self.wait = ' '.join(seed.lower().split()), per, quals, vectors, wait
         self.geo, self.ready, self.busy, self.sec, self.err = geo, None, None, [], ''
         self.rnd = random.Random(0)
@@ -112,12 +116,16 @@ class Layers(Words):
     def _tools(self):
         if self.ready is None:
             from parser import l0_run_en as R0, l2_run_en as R2
-            geo = self.geo if self.geo is not None else R0.geo_from_geonamescache()[0]
+            C = self.TOOLS
+            if self.geo is None and 'geo' not in C:
+                C['geo'] = R0.geo_from_geonamescache()[0]
+            geo = self.geo if self.geo is not None else C['geo']
             sim = None
             if self.vectors:
-                sim = R2._l15.MiniLMSimilarity()
-                if not sim.available():
-                    sim = None
+                if 'sim' not in C:
+                    sim = R2._l15.MiniLMSimilarity()
+                    C['sim'] = sim if sim.available() else None
+                sim = C['sim']
             self.ready = (R2, geo, R0.parser_qualifiers(), sim)
         return self.ready
 
@@ -135,13 +143,17 @@ class Layers(Words):
         have, B = collections.Counter(), collections.defaultdict(list)
         for t in list(seen):
             m = self.missing(t)
-            if m and len(m) <= 2:
+            # if m and len(m) <= 2:        (0.1)
+            if m and len(m) < len(self.S):
                 if t in self.L:
                     have[m] += 1
                 else:
                     B[m].append(t)
         todo = []
+        top = sorted(B, key=lambda m: (-len(B[m]) - have[m], m))[:self.sets]
         for m, a in B.items():
+            if m not in top or len(a) + have[m] < self.least:
+                continue
             n = self.per - have[m]
             if n > 0:
                 a.sort()

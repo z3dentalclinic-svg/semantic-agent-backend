@@ -50,6 +50,7 @@ from parser.request_queue_en import BROKEN, Request, RequestQueue
 # MAP_QUEUE_EN_BUILD = 'map_queue_en_0.5'
 MAP_QUEUE_EN_BUILD = 'map_queue_en_0.6'
 DIG = '0123456789'
+STEPS = frozenset(list(range(1, 9)) + [int(8 * 1.25 ** i) for i in range(1, 40)])      # 0.6, lazy: начало пересчитывается не на каждой встрече, а на этих
 END = ('ings', 'ing', 'ers', 'er', 'ies', 'es', 'ed', 's', 'y', 'e')
 KINDS = {'целиком': 1.0, 'до': 1.0, 'после': .5, 'до и после': .5, 'форма': 1.0, 'по порядку': .5, 'другой порядок': .33, 'без слова': .25, 'без двух': .03}
 # место → (ожидание на первый запрос в тех же единицах, что у карты; множитель)
@@ -124,7 +125,7 @@ class MapQueue(MixQueue):
                  'tags': {}, 'tag_mean': 1.,
                  'free': None, 'free_weight': 1., 'free_known': 300, 'judge': None, 'judge_at': (400, 1000, 1800), 'judge_least': 6, 'accept0': .25, 'accept_ref': .5, 'accept_min': .1, 'accept_pow': 1., 'accept_top': 1.,
                  'cuts': False, 'cut_least': .3, 'cut_seen': 3, 'cut_max': 24, 'hope': None, 'kappa_seed_arm': 6.,
-                 'arm_forms': 0, 'arm_form_least': 6, 'arm_form_share': .12, 'no_repeat': False, 'echo': None}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
+                 'arm_forms': 0, 'arm_form_least': 6, 'arm_form_share': .12, 'no_repeat': False, 'echo': None, 'lazy': False, 'drop_ref': 0., 'drop_pow': .5}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
@@ -140,6 +141,7 @@ class MapQueue(MixQueue):
         self.fr = self.o['free']                                       # таблица «свободных мест»: {'edges': …, 'raw': …, 'vol': …}
         self.srt, self.hp, self.heaps, self.kbin = [], {}, collections.defaultdict(list), {}      # известные подсказки по алфавиту; сколько подходящих в ответе родителя; место → куча
         self._par = None
+        self._ver, self._sc, self._sv, self._top, self._tv = 0, None, -1, None, None          # 0.6: ожидание карты считается заново, только если карта что-то узнала
         self.gone = set()                                              # 0.5: (текст, курсор) уже ушедших запросов chrome: один и тот же запрос из двух мест второй раз не идёт
         self.lk, self.tops = {}, []                                    # разбор подсказок; 0.5: (сколько ушло, лучшая ожидаемая ценность) — видно, когда сид исчерпан
         self.cut_n, self.arm_y, self.arm_n = {}, 0., 0                  # 0.4: сколько подсказок без этих слов видел judge; новых подсказок и запросов у мест с одной буквой
@@ -269,7 +271,7 @@ class MapQueue(MixQueue):
         mk = dict(zip(map(norm, texts), marks)) if marks else {}
         new = {norm(t) for t in texts} - self.seen
         self.seen |= new
-        W, n, live, by_key, skip, y = self.W, len(self.W), self.live, self.by_key, self.skip, 0.
+        W, n, live, by_key, skip, y, lazy = self.W, len(self.W), self.live, self.by_key, self.skip, 0., self.o['lazy']
         fr = self.fr
         for t in new:
             if fr:
@@ -286,6 +288,13 @@ class MapQueue(MixQueue):
                     continue
                 s = ' '.join(w[i:min(i + 4, at) if at > i else i + 4])
                 live[s[:1]] += 1
+                if lazy:
+                    for m in range(2, min(len(s), 14) + 1):            # длиннее 14 букв начала почти не делятся, а счёт идёт на миллионы
+                        x = s[:m]
+                        c = live[x] = live[x] + 1
+                        if c in STEPS and x in by_key:
+                            self._touch(x)
+                    continue
                 for m in range(2, min(len(s), 24) + 1):
                     x = s[:m]
                     live[x] += 1
@@ -362,6 +371,8 @@ class MapQueue(MixQueue):
         have, acc = {a.cut for a in self.arms.values() if a.cut}, self.accept
         if acc is None:                                                # 0.6: без фильтров — все наборы, которые выбрасывает Google; лишние отсеет перекличка
             acc = {m: self.o['accept0'] for m in self.lack}
+        elif self.o['echo']:                                           # 0.7: фильтры ещё не ответили о наборе — он тоже пробуется, с осторожной долей
+            acc = {m: self.acc(m) for m in set(acc) | {m for m, x in self.lack.items() if x >= self.o['cut_seen']}}
         z = [(max(self.cut_n.get(m, 0), self.lack.get(m, 0)) * acc[m], m) for m in acc if m and m not in have and len(m) < n]
         z = [x for x in z if acc[x[1]] >= self.o['cut_least'] and max(self.cut_n.get(x[1], 0), self.lack.get(x[1], 0)) >= self.o['cut_seen']]
         for _v, m in sorted(z, reverse=True)[:self.o['cut_max']]:
@@ -412,7 +423,13 @@ class MapQueue(MixQueue):
         if not E or not a.cut:
             return 1.
         h = (self.echo_m[a.group] + E['prior']) / (self.echo_n[a.group] + E['n0']) / E['ref']
-        return 0. if h < E['off'] else min(1., h)
+        # return 0. if h < E['off'] else min(1., h)        (до 0.7)
+        if h < E['off']:
+            return 0.
+        h, d = min(1., h), self.o['drop_ref']
+        if d:                                                          # 0.7: как часто сам Google выбрасывает эти слова из ответа на целый сид: редко — ветка маленькая, её хватает на один-два уровня
+            h *= min(1., ((self.lack.get(a.cut, 0) + 1.) / (self.lack_n + 20.) / d) ** self.o['drop_pow'])
+        return h
 
     def _hear(self, r, suggestions):
         """Учёт переклички: подсказки целого сида и первых букв веток."""
@@ -495,6 +512,8 @@ class MapQueue(MixQueue):
     def _hope(self, cls):
         o, (place, b, d) = self.o, cls
         a = self.arms.get(place)
+        if o['echo'] and a is not None and a.cut and self._echo(a) == 0.:
+            return 0.
         v = VALUE[b] if o['purity'] else 1.
         y0 = YIELD[b] * v * o['by_depth'][d]
         kp = o['kappa_place'] * YIELD[5] * (VALUE[5] if o['purity'] else 1.)
@@ -593,9 +612,30 @@ class MapQueue(MixQueue):
             return 0. if p < o['accept_min'] else h * a.k * min(1., p / o['accept_ref'])
         return h * a.k
 
+    def _best_lazy(self, want):
+        """Как MixQueue._best, но кандидат, чьё начало встретилось ещё раз, не выбрасывается, а встаёт на своё место."""
+        out, back, heap, used = [], [], self.bucket, set()
+        for h, cls in sorted(((self._hope(c), c) for c, b in heap.items() if b), reverse=True):
+            if h <= 0:
+                break
+            b = heap[cls]
+            while b and len(out) < want:
+                s, k = heapq.heappop(b)
+                if k not in self.cand or k in used:
+                    continue
+                if abs(self._score(k) + s) > 1e-9:
+                    self._put(k)
+                    continue
+                used.add(k); out.append((h, k)); back.append((cls, (s, k)))
+            if len(out) >= want:
+                break
+        for cls, e in back:
+            heapq.heappush(heap[cls], e)
+        return out
+
     def _best(self, want):
         if not self.fr:
-            return super()._best(want)
+            return self._best_lazy(want) if self.o['lazy'] else super()._best(want)
         out, back, rate, used = [], [], {}, set()
         H = []
         def head(pl):
@@ -639,8 +679,12 @@ class MapQueue(MixQueue):
             self._add_forms()
         if not self.drops and sent >= o['drops_at']:
             self._add_drops()
-        v = self.scores()
-        top = sorted(heapq.nlargest(want, v[v > 0].tolist()), reverse=True)
+        # v = self.scores()
+        # top = sorted(heapq.nlargest(want, v[v > 0].tolist()), reverse=True)        (до 0.6: пересчёт на каждом шаге)
+        if self._tv != (self._ver, want):
+            v = self.scores()
+            self._top, self._tv = sorted(heapq.nlargest(want, v[v > 0].tolist()), reverse=True), (self._ver, want)
+        top = self._top
         kids = self._best(want) if o['split'] else []
         arms = sorted(((self._arm_hope(a), a.name) for a in self.arms.values() if a.todo), reverse=True)
         arms = [x for x in arms for _ in range(min(o['arm_batch'], len(self.arms[x[1]].todo)))][:want]
@@ -686,7 +730,7 @@ class MapQueue(MixQueue):
         for cp in (len(left), -1) if not right else (len(left),):
             i = self.index.get(('chrome', q, cp, ''))
             if i is not None and not self.sent[i]:
-                self.sent[i] = True
+                self.sent[i] = True; self._ver += 1
         return False
 
     def _kid(self, c):
@@ -718,7 +762,7 @@ class MapQueue(MixQueue):
             if i is None:
                 break
             if not self.sent[i]:
-                self.sent[i] = True
+                self.sent[i] = True; self._ver += 1
                 break
         else:
             return None
@@ -773,6 +817,7 @@ class MapQueue(MixQueue):
                 miss = self.look(norm(t))[1]
                 if miss:
                     self.lack[miss] += 1
+        self._ver += 1
         y = RequestQueue.on_response(self, r, suggestions)
         if new and self.o['purity']:
             mk = dict(zip(suggestions, marks)) if marks else {}
@@ -786,8 +831,19 @@ class MapQueue(MixQueue):
 
     def scores(self):
         """Ожидание карты в одних единицах с делением и новыми местами: новые подсказки × их средний вес (по связке, к началу прогона)."""
+        if self._sv == self._ver and self._sc is not None:
+            return self._sc.copy()
         v = super().scores()
         if self.o['purity'] and self.w_cnt:
             k = self.o['kappa_pure']
             v = np.where(v > 0, v * ((self.pw / self.unit() + k) / (self.pn + k))[self.G[1]], v)
-        return v
+        self._sc, self._sv = v, self._ver
+        return v.copy()
+
+    def _mark_sent(self, i):
+        self._ver += 1
+        super()._mark_sent(i)
+
+    def on_lost(self, r):
+        self._ver += 1
+        super().on_lost(r)

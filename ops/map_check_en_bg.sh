@@ -35,7 +35,7 @@ echo "=== $(date -u +'%F %T') UTC запуск" >> "$LOG"; chown fgs:fgs "$LOG"
 systemd-run --quiet --collect --unit=$UNIT -p User=fgs -p WorkingDirectory="$SRC" \
   -p EnvironmentFile=-/opt/fgs/server.env -p EnvironmentFile=/opt/fgs/.env \
   -E HOME=/opt/fgs/home -E PYTHONDONTWRITEBYTECODE=1 -E PYTHONUNBUFFERED=1 -E EN_EXTRA_SITE="$SITE" "${ENVV[@]}" \
-  -p Nice=5 -p OOMScoreAdjust=900 -p MemoryMax=1500M -p RuntimeMaxSec=57600 -p UMask=0027 \
+  -p Nice=5 -p OOMScoreAdjust=900 -p MemoryMax=2800M -p RuntimeMaxSec=57600 -p UMask=0027 \
   -p StandardOutput="append:$LOG" -p StandardError="append:$LOG" \
   "$SVC_PY" -m parser.map_check_en --out-base "$BASE/out" --wait-hours 2 || { echo "не удалось запустить"; exit 1; }
 sleep 6

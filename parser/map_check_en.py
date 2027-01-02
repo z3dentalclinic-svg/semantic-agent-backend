@@ -51,8 +51,17 @@ def extras(it, out_base):
     return o
 
 
-def load_map(name):
-    d = os.path.join(ROOT, 'parser', DIRS[name])
+def load_map(name, out_base=None):
+    """name: «старая», «новая» или «без:СИД» — карта 21 сида, собранная без этого сида (ops/map_loo_en.tar.xz): так на 21 сиде видно, чего ждать на новом."""
+    if name.startswith('без:'):
+        base = os.path.join(out_base, 'map-check', 'loo'); d = os.path.join(base, name[4:])
+        if not os.path.isdir(d):
+            import tarfile
+            os.makedirs(base, exist_ok=True)
+            with tarfile.open(os.path.join(ROOT, 'ops', 'map_loo_en.tar.xz')) as x:
+                x.extractall(base, filter='data')
+    else:
+        d = os.path.join(ROOT, 'parser', DIRS[name])
     rows = list(csv.DictReader(open(os.path.join(d, 'map_links_en.csv'), encoding='utf-8-sig')))
     return {'links': [r['link'] for r in rows if r['role'] == 'map'], 'tables': MapTables.load(d), 'rules': load_rules(os.path.join(d, 'map_rules_en.json'))}
 
@@ -60,7 +69,9 @@ def load_map(name):
 async def work(job, out_base, seal_out=True):
     import parser.test_parser_en as T
     plain, keep = T.RequestQueue, dict(T.map_data())
-    maps = {m: load_map(m) for m in {r['map'] for r in job['runs']}}
+    for r in job['runs']:
+        r['mp'] = f"без:{slug_of(r['seed'])}" if r.get('loo') else r['map']                     # какая карта на самом деле
+    maps = {m: load_map(m, out_base) for m in sorted({r['mp'] for r in job['runs']})}
     base = os.path.join(out_base, 'map-check', job['tag'])
     os.makedirs(base, exist_ok=True)
     for n, it in enumerate(job['runs']):
@@ -74,9 +85,9 @@ async def work(job, out_base, seal_out=True):
             await asyncio.sleep(job['pause'])
         last, rows, P, at, cpu = {}, [], T.SuffixParserEN(lang=job['language']), {}, [0., 0.]                 # cpu: секунд счёта очереди — выбор запросов, разбор ответов
         # cls = type('Q', (MapQueue,), {'opts': maps[m]['rules'].get('queue') or {}}) if m == 'новая' else RequestQueue        (0.1)
-        cls = type('Q', (MapQueue,), {'opts': {**(maps[m]['rules'].get('queue') or {}), **(it.get('queue') or {}), **extras(it, out_base)}}) if m == 'новая' else RequestQueue
+        cls = type('Q', (MapQueue,), {'opts': {**(maps[it['mp']]['rules'].get('queue') or {}), **(it.get('queue') or {}), **extras(it, out_base)}}) if m == 'новая' else RequestQueue
         Q = marked(cls, rows, with_marks(P))
-        T._MAP.clear(); T._MAP.update(maps[m])
+        T._MAP.clear(); T._MAP.update(maps[it['mp']])
 
         class Timed(Q):                                                   # на какой секунде пришёл ответ номер 3 000 (и каждая тысяча)
             def next_batch(self, *a, **k):
@@ -103,14 +114,14 @@ async def work(job, out_base, seal_out=True):
         q = last.get('q')
         used = dict(getattr(q, 'used', {})) if q is not None else {}
         with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
-            g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'name': it.get('name') or '', 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted'],
+            g.write(json.dumps({'seed': seed, 'map': m, 'loo': bool(it.get('loo')), 'region': [it['country'], it.get('city')], 'limit': lim, 'name': it.get('name') or '', 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted'],
                                 'accept': [[list(c), round(v, 3)] for c, v in sorted((getattr(q, 'accept', None) or {}).items())], 'judge_sec': getattr(getattr(q, 'o', {}).get('judge'), 'sec', None), 'tops': getattr(q, 'tops', None), 'cpu': [round(x, 2) for x in cpu],
                                 'echo': [[list(g[0]), g[1], q.echo_m[g], n_] for g, n_ in getattr(q, 'echo_n', {}).items()]}, ensure_ascii=False) + '\n')
             for r in rows:
                 g.write(json.dumps(r, ensure_ascii=False) + '\n')
         os.replace(f + '.tmp', f if not s['aborted'] else f + '.partial')
         ok = sum(v for k, v in s['statuses'].items() if k in ('ok', 'empty'))
-        print(f"{n:02d} {m:6} {it.get('name') or ''} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с; по тысячам: {at}); запросов {s['sent_by_queue']}, сверх карты {used}; "
+        print(f"{n:02d} {m:6} {it.get('name') or ''}{' (карта без этого сида)' if it.get('loo') else ''} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с; по тысячам: {at}); запросов {s['sent_by_queue']}, сверх карты {used}; "
               f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}; счёт очереди {cpu[0]:.1f}+{cpu[1]:.1f} с; слои фильтров {getattr(getattr(q, 'o', {}).get('judge'), 'sec', None)} {getattr(getattr(q, 'o', {}).get('judge'), 'err', '') or ''}", flush=True)
         if s['aborted']:
             return 1
