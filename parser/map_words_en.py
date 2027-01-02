@@ -210,4 +210,11 @@ if __name__ == '__main__':
     logging.disable(logging.CRITICAL)
     ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--seeds', default='')
     a = ap.parse_args()
-    raise SystemExit(check(a.out_base, [x for x in a.seeds.split(',') if x]))
+    try:
+        code = check(a.out_base, [x for x in a.seeds.split(',') if x])
+    except Exception as e:                                                               # noqa: BLE001 — текст ошибки может содержать ключ, журнал открытый
+        tb, where = e.__traceback__, ''
+        while tb is not None:
+            where += f' {os.path.basename(tb.tb_frame.f_code.co_filename)}:{tb.tb_lineno}'; tb = tb.tb_next
+        print(f'ошибка {type(e).__name__} в{where}', flush=True); code = 1
+    raise SystemExit(code)
