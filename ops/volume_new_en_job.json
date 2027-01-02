@@ -1,5 +1,5 @@
 {
- "note": "Andrew 01.01.2027, 04:05: есть ли у нас годные ключи с частотой, которых нет у Ahrefs. Частота планировщика Google, Великобритания (регион сида), для годных ключей delivery service: n0 — ключи парсеров, x1 — внешние ключи и планировщик. 04:18: плюс все ключи выгрузки Ahrefs (закрытый список) — сравнение по одной линейке. 05:16: сид workwear clothing (по delivery service частота уже получена, повторно не запрашивается). 07:17: сид volkswagen passat battery. 09:41: сид london to paris tickets. 11:41: сид dental implants.",
+ "note": "Andrew 02.01.2027, 04:13: объединённый результат трёх новых сидов (парсер + планировщик). Частота планировщика Google, Великобритания, для годных ключей: n0 — ключи парсеров, x1 — ключи планировщика, прошедшие фильтры. Прежнее задание (dental implants и выгрузка Ahrefs) — в истории ветки.",
  "tags": [
   "n0",
   "x1"
@@ -11,7 +11,8 @@
   ]
  ],
  "seeds": [
-  "dental implants"
- ],
- "inbox": "ops/ext_compare_en_inbox.json"
+  "best pizza london",
+  "solar panel installation",
+  "laser eye surgery"
+ ]
 }
