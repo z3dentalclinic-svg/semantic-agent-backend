@@ -1,31 +1,15 @@
 {
- "note": "Частота планировщика для подсказок живых попыток и ночного сбора; только обучающие сиды.",
+ "note": "Andrew 02.01.2027, 04:05: «да» — один бесплатный запрос частоты для подсказок итоговой живой проверки (семь сидов вне сборки карты).",
  "seeds": {
-  "can you take ibuprofen": "world",
-  "iphone repair": "world",
-  "solicitors london": "world",
-  "best women's running shoes": "world",
-  "rtx 3060 price": "world",
-  "car hire no deposit": "world",
-  "import car from uk": "world",
-  "what is a heat pump": "world",
-  "mobile tyre fitting near me": "world",
-  "how much does it cost to replace a boiler": "world",
-  "epson et-2850 driver download": "world",
-  "dental implants": "gb",
-  "volkswagen passat battery": "gb",
-  "delivery service": "gb"
- },
- "swap": {
-  "iphone repair": [
-   "repair",
-   "repairs"
-  ]
+  "workwear clothing": "gb",
+  "london to paris tickets": "gb",
+  "is it worth getting solar panels": "world",
+  "samsung galaxy s21 screen repair": "world",
+  "best pizza london": "gb",
+  "solar panel installation": "gb",
+  "laser eye surgery": "gb"
  },
  "sources": [
-  "limit-mix/b1/*/*/answers.jsonl.gz",
-  "limit-mix/b2/*/*/answers.jsonl.gz",
-  "limit-live/a2/*.trace.jsonl.gz",
-  "map-crawl/c1/*/answers.jsonl.gz"
+  "map-check/f1/*/answers.jsonl.gz"
  ]
 }

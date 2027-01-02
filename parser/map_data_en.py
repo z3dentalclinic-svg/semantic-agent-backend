@@ -47,7 +47,9 @@ from parser.raw_count_en import RUNS_ENV, run_dirs, slug_of                     
 
 # MAP_DATA_EN_BUILD = 'map_data_en_0.1'
 # MAP_DATA_EN_BUILD = 'map_data_en_0.2'
-MAP_DATA_EN_BUILD = 'map_data_en_0.3'          # 0.3: шаг lab — живой разбор соседнего чата (limit-live): третья буква на случайной выборке пар и обход до дна; 0.2: шаг labels — чем фильтры признали каждый сырой ключ: новые ключи деления надо оценивать на мусор
+# MAP_DATA_EN_BUILD = 'map_data_en_0.3'
+MAP_DATA_EN_BUILD = 'map_data_en_0.4'          # 0.4: сиды, исследованные после сборки этого списка (new_more в задании): только для итоговой проверки новой карты
+                                               # 0.3: шаг lab — живой разбор соседнего чата (limit-live): третья буква на случайной выборке пар и обход до дна; 0.2: шаг labels — чем фильтры признали каждый сырой ключ: новые ключи деления надо оценивать на мусор
 AGENTS = ('chrome', 'firefox', 'safari')
 PARSERS = ('suffix', 'prefix', 'infix', 'missed')
 NEW = ('delivery service', 'workwear clothing', 'volkswagen passat battery', 'london to paris tickets', 'dental implants')
@@ -315,6 +317,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(); ap.add_argument('--out-base', required=True); ap.add_argument('--job', default='map_data_en_job.json')
     a = ap.parse_args(argv)
     job, t0 = json.load(open(os.path.join(ROOT, 'ops', a.job), encoding='utf-8')), time.time()
+    global NEW
+    NEW = NEW + tuple(x for x in job.get('new_more') or () if x not in NEW)              # 0.4
     B, steps = Base(a.out_base), set(job['steps'])
     out = os.path.join(a.out_base, 'map-rebuild'); os.makedirs(out, exist_ok=True)
     seeds = job.get('seeds') or list(B.skip['seeds']) + list(NEW)
