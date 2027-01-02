@@ -30,8 +30,24 @@ from parser.map_queue_en import MAP_QUEUE_EN_BUILD, MapQueue                    
 from parser.request_queue_en import MapTables, RequestQueue, load_rules                  # noqa: E402
 
 # MAP_CHECK_EN_BUILD = 'map_check_en_0.1'
-MAP_CHECK_EN_BUILD = 'map_check_en_0.2'          # у прогона могут быть свои настройки очереди (поле queue)
+# MAP_CHECK_EN_BUILD = 'map_check_en_0.2'        # у прогона могут быть свои настройки очереди (поле queue)
+MAP_CHECK_EN_BUILD = 'map_check_en_0.3'          # judge: 'stored' (буквы фильтров из готового итога сида) или 'layers' (живые слои); free: таблица «свободных мест» без этого сида
 DIRS = {'старая': 'map_en', 'новая': 'map_en2'}
+
+
+def extras(it, out_base):
+    """Настройки версий 0.2 и 0.3 для одного прогона: кто отвечает за слова сида и таблица «свободных мест» (обе — без проверяемого сида)."""
+    from parser.map_words_en import Layers, Stored, letters_table
+    o, slug = {}, slug_of(it['seed'])
+    if it.get('judge') == 'stored':
+        f = next((x for x in (os.path.join(out_base, f'{t}-{slug}', 'result.jsonl.gz') for t in ('n0', 'w9', 'w8')) if os.path.isfile(x)), None)
+        o['judge'] = Stored(it['seed'], f, letters_table(slug)) if f else None
+    elif it.get('judge') == 'layers':
+        o['judge'] = Layers(it['seed'], quals=it.get('quals'), table=letters_table(slug))
+    if it.get('free'):
+        d = json.load(open(os.path.join(ROOT, 'parser', 'map_en2', 'map_free_en.json'), encoding='utf-8'))
+        o['free'] = {'edges': d['edges'], **((d.get('without') or {}).get(slug) or {'raw': d['raw'], 'vol': d['vol']})}
+    return o
 
 
 def load_map(name):
@@ -57,7 +73,7 @@ async def work(job, out_base, seal_out=True):
             await asyncio.sleep(job['pause'])
         last, rows, P, at = {}, [], T.SuffixParserEN(lang=job['language']), {}
         # cls = type('Q', (MapQueue,), {'opts': maps[m]['rules'].get('queue') or {}}) if m == 'новая' else RequestQueue        (0.1)
-        cls = type('Q', (MapQueue,), {'opts': {**(maps[m]['rules'].get('queue') or {}), **(it.get('queue') or {})}}) if m == 'новая' else RequestQueue
+        cls = type('Q', (MapQueue,), {'opts': {**(maps[m]['rules'].get('queue') or {}), **(it.get('queue') or {}), **extras(it, out_base)}}) if m == 'новая' else RequestQueue
         Q = marked(cls, rows, with_marks(P))
         T._MAP.clear(); T._MAP.update(maps[m])
 
@@ -78,13 +94,14 @@ async def work(job, out_base, seal_out=True):
         q = last.get('q')
         used = dict(getattr(q, 'used', {})) if q is not None else {}
         with gzip.open(f + '.tmp', 'wt', encoding='utf-8') as g:
-            g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted']}, ensure_ascii=False) + '\n')
+            g.write(json.dumps({'seed': seed, 'map': m, 'region': [it['country'], it.get('city')], 'limit': lim, 'name': it.get('name') or '', 'seconds': s['seconds'], 'at': at, 'used': used, 'aborted': s['aborted'],
+                                'accept': [[list(c), round(v, 3)] for c, v in sorted((getattr(q, 'accept', None) or {}).items())], 'judge_sec': getattr(getattr(q, 'o', {}).get('judge'), 'sec', None)}, ensure_ascii=False) + '\n')
             for r in rows:
                 g.write(json.dumps(r, ensure_ascii=False) + '\n')
         os.replace(f + '.tmp', f if not s['aborted'] else f + '.partial')
         ok = sum(v for k, v in s['statuses'].items() if k in ('ok', 'empty'))
-        print(f"{n:02d} {m:6} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с; по тысячам: {at}); запросов {s['sent_by_queue']}, сверх карты {used}; "
-              f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}", flush=True)
+        print(f"{n:02d} {m:6} {it.get('name') or ''} «{seed}», {it['country']}, лимит {lim}: {s['seconds']} с (список готов на {s['queue_ready_s']} с; по тысячам: {at}); запросов {s['sent_by_queue']}, сверх карты {used}; "
+              f"ответов {ok}, повторов {s['retried']}, потеряно {s['lost']}; подсказок {s['suggestions']}; с адреса до {s['ip_max']}; остановлен {s['aborted']}; слои фильтров {getattr(getattr(q, 'o', {}).get('judge'), 'sec', None)} {getattr(getattr(q, 'o', {}).get('judge'), 'err', '') or ''}", flush=True)
         if s['aborted']:
             return 1
         if seal_out:

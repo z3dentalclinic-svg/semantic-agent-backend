@@ -1,70 +1,129 @@
 {
- "tag": "s1",
- "note": "Andrew 02.01.2027, 05:36: «делай все что нужно… ищи решение»; 05:43: «разрабатывай несколько вариантов». Вариант 3 — сокращённый сид с полным набором приёмов карты: сколько ключей пула полного сида он приносит по сравнению с буквами и делением. Платных запросов нет.",
+ "tag": "f2",
+ "note": "Andrew 02.01.2027, 05:36: «делай все что нужно… ищи решение», 05:43: «разрабатывай несколько вариантов». Живое сравнение: 0.2 — ветки по бесплатным слоям фильтров; 0.3 — то же и «свободные места» в оценке делений. Те же семь сидов, что в f1; таблицы без проверяемого сида. Платных запросов нет.",
  "language": "en",
  "limit": 4000,
  "pause": 45,
  "cool_sec": 30,
  "runs": [
   {
-   "seed": "solar panel",
+   "seed": "workwear clothing",
    "map": "новая",
+   "name": "0.2",
    "country": "gb",
    "city": "London",
-   "queue": {
-    "drop_from": 99,
-    "pair_from": 99
-   }
+   "judge": "stored"
   },
   {
-   "seed": "workwear",
+   "seed": "workwear clothing",
    "map": "новая",
+   "name": "0.3",
    "country": "gb",
    "city": "London",
-   "queue": {
-    "drop_from": 99,
-    "pair_from": 99
-   }
+   "judge": "stored",
+   "free": true
   },
   {
-   "seed": "pizza london",
+   "seed": "london to paris tickets",
    "map": "новая",
+   "name": "0.2",
    "country": "gb",
    "city": "London",
-   "queue": {
-    "drop_from": 99,
-    "pair_from": 99
-   }
+   "judge": "stored"
   },
   {
-   "seed": "passat battery",
+   "seed": "london to paris tickets",
    "map": "новая",
+   "name": "0.3",
    "country": "gb",
    "city": "London",
-   "queue": {
-    "drop_from": 99,
-    "pair_from": 99
-   }
+   "judge": "stored",
+   "free": true
   },
   {
-   "seed": "laser eye",
+   "seed": "is it worth getting solar panels",
    "map": "новая",
-   "country": "gb",
-   "city": "London",
-   "queue": {
-    "drop_from": 99,
-    "pair_from": 99
-   }
-  },
-  {
-   "seed": "women's running shoes",
-   "map": "новая",
+   "name": "0.2",
    "country": "ie",
    "city": "Dublin",
-   "queue": {
-    "drop_from": 99,
-    "pair_from": 99
-   }
+   "judge": "stored"
+  },
+  {
+   "seed": "is it worth getting solar panels",
+   "map": "новая",
+   "name": "0.3",
+   "country": "ie",
+   "city": "Dublin",
+   "judge": "stored",
+   "free": true
+  },
+  {
+   "seed": "samsung galaxy s21 screen repair",
+   "map": "новая",
+   "name": "0.2",
+   "country": "ie",
+   "city": "Dublin",
+   "judge": "stored"
+  },
+  {
+   "seed": "samsung galaxy s21 screen repair",
+   "map": "новая",
+   "name": "0.3",
+   "country": "ie",
+   "city": "Dublin",
+   "judge": "stored",
+   "free": true
+  },
+  {
+   "seed": "best pizza london",
+   "map": "новая",
+   "name": "0.2",
+   "country": "gb",
+   "city": "London",
+   "judge": "stored"
+  },
+  {
+   "seed": "best pizza london",
+   "map": "новая",
+   "name": "0.3",
+   "country": "gb",
+   "city": "London",
+   "judge": "stored",
+   "free": true
+  },
+  {
+   "seed": "solar panel installation",
+   "map": "новая",
+   "name": "0.2",
+   "country": "gb",
+   "city": "London",
+   "judge": "stored"
+  },
+  {
+   "seed": "solar panel installation",
+   "map": "новая",
+   "name": "0.3",
+   "country": "gb",
+   "city": "London",
+   "judge": "stored",
+   "free": true
+  },
+  {
+   "seed": "laser eye surgery",
+   "map": "новая",
+   "name": "0.2",
+   "country": "gb",
+   "city": "London",
+   "judge": "stored"
+  },
+  {
+   "seed": "laser eye surgery",
+   "map": "новая",
+   "name": "0.3",
+   "country": "gb",
+   "city": "London",
+   "judge": "stored",
+   "free": true
   }
  ]
 }

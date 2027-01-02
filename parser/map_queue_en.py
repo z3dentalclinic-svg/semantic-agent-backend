@@ -1,5 +1,5 @@
 """
-Map Queue EN v0.1 — ОПЫТНАЯ очередь новой карты EN (передача «пересборка карты EN без подгонки», 01.01.2027). В сервис и в тестовый парсер не встроена.
+Map Queue EN v0.3 — ОПЫТНАЯ очередь новой карты EN (передача «пересборка карты EN без подгонки», 01.01.2027). В сервис и в тестовый парсер не встроена.
 
 Из чего складывается прогон на 3 000 запросов — всё соревнуется за место в одном лимите, вперёд идёт то, от чего ждём больше чистых ключей:
   1. запросы карты — связки и таблицы, как раньше (parser/request_queue_en.py);
@@ -13,7 +13,15 @@ Map Queue EN v0.1 — ОПЫТНАЯ очередь новой карты EN (п
 
 Что учится по ходу прогона: отдача каждой связки, корзины деления и каждого места из п. 3–4. Новая подсказка считается не за единицу, а с весом вида: сид целиком — дороже,
 без слова сида — дешевле (таблица одна для всех сидов, parser/map_rules_en2.json). Поэтому место, которое приносит много мусора, само уходит в конец.
+
+0.2 (02.01.2027, 05:30): ветки по фильтрам. Очередь сама не знает, какое слово сида можно выбросить: на «best pizza london» две трети запросов уходили в ключи без london или без
+     pizza, которые фильтры режут. Настройка judge — функция «подсказки прогона → {номера пропущенных слов: (доля годных, сколько проверено)}» (parser/map_words_en.py: бесплатные
+     слои фильтров). От неё зависят вес подсказки без слова сида, ожидание места и деление на нём. Нет judge — всё как в 0.1.
+0.3 (02.01.2027, 06:25): «свободные места». Известные подсказки, которые подходят под начало, займут первые места ответа, и нового придёт не больше, чем останется. Прежняя оценка деления
+     («таблица × сколько раз начало встречалось») ставила такие занятые начала вперёд и с числом новых подсказок не была связана. Теперь ожидание = отдача места × таблица множителей
+     (настройка free, подобрана на 34 тысячах живых делений 20 сидов). Нет free — оценка делений как в 0.1.
 """
+import bisect
 import collections
 import heapq
 import re
@@ -25,7 +33,9 @@ from parser.limit_live_en import ABC, FULL, norm
 from parser.limit_mix_en import DEEP, VALUE, YIELD, MixQueue
 from parser.request_queue_en import BROKEN, Request, RequestQueue
 
-MAP_QUEUE_EN_BUILD = 'map_queue_en_0.1'
+# MAP_QUEUE_EN_BUILD = 'map_queue_en_0.1'
+# MAP_QUEUE_EN_BUILD = 'map_queue_en_0.2'
+MAP_QUEUE_EN_BUILD = 'map_queue_en_0.3'
 DIG = '0123456789'
 END = ('ings', 'ing', 'ers', 'er', 'ies', 'es', 'ed', 's', 'y', 'e')
 KINDS = {'целиком': 1.0, 'до': 1.0, 'после': .5, 'до и после': .5, 'форма': 1.0, 'по порядку': .5, 'другой порядок': .33, 'без слова': .25, 'без двух': .03}
@@ -93,7 +103,8 @@ class MapQueue(MixQueue):
     base_opts = {**DEEP, 'purity': True, 'kinds': KINDS, 'arms': ARMS, 'kappa_arm': 3., 'arm_batch': 3, 'forms_at': 600, 'forms_top': 2, 'forms_least': 5, 'drops_at': 300,
                  'drop_from': 2, 'pair_from': 4, 'split_arms': True, 'digits': True, 'digit_n': 20., 'digit_first': 300., 'digit_depth': .8, 'norm_n': 300, 'split': True, 'kappa_pure': 20.,
                  'first_yield': 12., 'kappa_all': 10., 'forget_split': (1., 1., 1.), 'drop_split': 1., 'share0': .2, 'share_pow': 1., 'share_cap': 3., 'share_kind': True, 'share_min': .01,
-                 'tags': {}, 'tag_mean': 1.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
+                 'tags': {}, 'tag_mean': 1.,
+                 'free': None, 'free_weight': 1., 'free_known': 300, 'judge': None, 'judge_at': (400, 1000, 1800), 'judge_least': 6, 'accept0': .25, 'accept_ref': .5, 'accept_min': .1, 'accept_pow': 1., 'accept_top': 1.}                            # метка Google → во сколько раз чаще такая подсказка оказывается чистой (пусто — метки не смотрим)
 
     def __init__(self, seed, requests, tables, rules, limit=3000):
         super().__init__(seed, requests, tables, rules, limit)
@@ -104,6 +115,10 @@ class MapQueue(MixQueue):
         self.F, self.forms, self.drops, self.arms = Forms(self.sd), None, False, {}
         self.o['by_depth'] = list(self.o['by_depth'])[:3] + [self.o['digit_depth']]
         self.wk = {}                                                   # подсказка → вес вида
+        self.fr = self.o['free']                                       # таблица «свободных мест»: {'edges': …, 'raw': …, 'vol': …}
+        self.srt, self.hp, self.heaps, self.kbin = [], {}, collections.defaultdict(list), {}      # известные подсказки по алфавиту; сколько подходящих в ответе родителя; место → куча
+        self._par = None
+        self.accept, self.asks = None, list(self.o['judge_at']) if self.o['judge'] else []      # набор пропущенных слов сида → какая доля таких ключей проходит фильтры
         self.all_s = self.all_e = 0.                                   # всё деление вместе: сколько принесло и сколько ждали
         self.lack, self.lack_n = collections.Counter(), 0              # подсказки на целый сид: каких слов сида в них нет
         self.w_sum = self.w_cnt = 0.                                   # средний вес новых подсказок карты в начале прогона: он принимается за единицу
@@ -147,7 +162,9 @@ class MapQueue(MixQueue):
         if x is None:
             z, miss = self.look(t)
             x = self.o['kinds'][z]
-            if miss and self.o['share_kind']:
+            if miss and self.accept is not None:
+                x = self.acc(miss)
+            elif miss and self.o['share_kind']:
                 x = min(1., x * self._gain(miss))
             g = self.o['tags']
             if g and mark:
@@ -156,6 +173,23 @@ class MapQueue(MixQueue):
                 x /= self.o['tag_mean']
             self.wk[t] = x
         return x
+
+    def acc(self, cut):
+        """Какая доля ключей без этих слов сида проходит фильтры — по ответу judge; о чём он не знает — осторожная оценка."""
+        x = self.accept.get(cut)
+        if x is None:
+            x = self.o['accept0']
+            for i in cut:
+                x = min(x, self.accept.get((i,), 1.))
+            if len(cut) > 1:
+                x *= .5
+        return x ** self.o['accept_pow']
+
+    def _ask(self):
+        """Спросить бесплатные слои фильтров о том, что уже пришло, и пересчитать веса."""
+        new = self.o['judge'](self.seen)
+        self.accept = {m: p for m, (p, n) in new.items() if n >= self.o['judge_least']}
+        self.wk.clear()
 
     def unit(self):
         """Сколько стоит средняя новая подсказка карты в начале прогона."""
@@ -168,7 +202,10 @@ class MapQueue(MixQueue):
         new = {norm(t) for t in texts} - self.seen
         self.seen |= new
         W, n, live, by_key, skip, y = self.W, len(self.W), self.live, self.by_key, self.skip, 0.
+        fr = self.fr
         for t in new:
+            if fr:
+                bisect.insort(self.srt, t)
             y += self.weight(t, mk.get(t, ''))
             w, at = t.split(), -1
             for i in range(len(w) - n + 1):
@@ -201,6 +238,8 @@ class MapQueue(MixQueue):
         k = (left, right)
         if k not in self.asked and k not in self.cand:
             self.cand[k] = (key, place, parent)
+            if self.fr and self._par is not None:
+                self.hp[k] = sum(1 for t in self._par if t.startswith(left))
             self.by_key[key].append(k)
             self._put(k)
 
@@ -246,11 +285,16 @@ class MapQueue(MixQueue):
 
     def _prior(self, a):
         """Ожидание места: у места без слова — по доле подсказок, которые обходятся без этого слова."""
+        if a.cut and self.accept is not None:
+            return a.prior * min(self.o['accept_top'], self.acc(a.cut) / self.o['accept_ref'])
         return a.prior * (self._gain(a.cut) if a.cut else 1.)
 
     def _arm_hope(self, a):
         k = self.o['kappa_arm']
-        if a.cut and self.share(a.cut) < self.o['share_min']:
+        if a.cut and self.accept is not None:
+            if self.acc(a.cut) < self.o['accept_min']:
+                return 0.
+        elif a.cut and self.share(a.cut) < self.o['share_min']:
             return 0.
         return a.k * (a.s + k * self._prior(a)) / (a.n + k)
 
@@ -269,6 +313,7 @@ class MapQueue(MixQueue):
         """Полный ответ — поставить в кандидаты его деление. У новых мест делится и ответ на одну букву."""
         if not self.o['split'] or len(texts) < FULL or len(left) > self.o['depth_chars'] or (score is not None and not self.o['deep']):
             return
+        self._par = [norm(t) for t in texts] if self.fr else None
         if place is None:
             z = self._place_of(left, right)
             if z is None:
@@ -312,7 +357,115 @@ class MapQueue(MixQueue):
         rate = (s0 + kp * start) / (e0 + kp)
         s, n = self.by_bin[cls]
         h = o['weight'] * o['block'] * (s + o['kappa'] * y0 * rate) / (n + o['kappa'])
-        return h * (o['by_place'].get(place, 1.) if a is None else a.k * (o['drop_split'] if a.cut else 1.)) * (1. if o['purity'] else VALUE[b])
+        return h * (o['by_place'].get(place, 1.) if a is None else a.k * ((o['drop_split'] if self.accept is None else 0. if self.acc(a.cut) < o['accept_min'] else min(1., self.acc(a.cut) / o['accept_ref'])) if a.cut else 1.)) * (1. if o['purity'] else VALUE[b])
+
+
+    # ── «свободные места» (0.3): сколько нового даст деление ──
+    # Подсказки, которые уже известны и подходят под начало, займут первые места ответа: нового придёт не больше, чем останется мест. Поэтому начало, которое встречалось
+    # десять раз в ответе родителя, хуже начала, которое встретилось два раза. Множители подобраны на 34 тысячах живых делений (20 сидов, проверяемый вне подбора).
+    def _free(self, k):
+        """→ (множитель к числу новых подсказок, множитель к числу новых с частотой)"""
+        f, (left, right) = self.fr, k
+        key, place, _p = self.cand[k]
+        lo = bisect.bisect_left(self.srt, left)
+        hi = bisect.bisect_left(self.srt, left + '\uffff', lo)
+        if right and hi > lo:
+            n, top = len(left), self.o['free_known']
+            h = sum(1 for t in self.srt[lo:min(hi, lo + top)] if right in t[n:])
+        else:
+            h = hi - lo
+        w = key.rsplit(' ', 1)[-1]
+        v = (h, self.hp.get(k, -1), len(key), self.live[key], self.N.get(w[:3], 0) if w else 0)
+        r = g = 1.
+        R, V, E = f['raw'], f['vol'], f['edges']
+        for name, x in zip(('h', 'hp', 'd', 'live', 'N'), v):
+            i = bisect.bisect_right(E[name], x) - 1
+            r *= R[name][i]; g *= V[name][i]
+        a = self.arms.get(place)
+        for name, i in (('digit', int(any(c.isdigit() for c in key))), ('place', 0 if left == key else 1 if right else 2), ('full', 0 if a is not None and a.cut else 1), ('words', min(len(key.split()), 3))):
+            r *= R[name][i]; g *= V[name][i]
+        return r, g
+
+    def _put(self, k):
+        if not self.fr:
+            return super()._put(k)
+        g = self._free(k)[1]
+        heapq.heappush(self.heaps[self.cand[k][1]], (-g, k))
+
+    def _touch(self, key):
+        """Начало встретилось ещё раз. Оценка меняется ступенями, поэтому пересчёт — только при переходе через ступень."""
+        if not self.fr:
+            return super()._touch(key)
+        x = self.live[key]
+        if int(x) not in self._steps:
+            return
+        alive = [k for k in self.by_key[key] if k in self.cand]
+        if not alive:
+            del self.by_key[key]; return
+        self.by_key[key] = alive
+        for k in alive:
+            self._put(k)
+
+    @property
+    def _steps(self):
+        z = getattr(self, '_st', None)
+        if z is None:
+            z = self._st = set(self.fr['edges']['live'])
+        return z
+
+    Y0 = YIELD[5]
+
+    def _rate(self, place):
+        """Ценность деления этого места при множителе 1: таблица × отдача места в этом прогоне × доля ключей с частотой × настройки места."""
+        o, a = self.o, self.arms.get(place)
+        s0, e0 = self.by_place[place]
+        kp, kg = o['kappa_place'] * self.Y0, o['kappa_all'] * self.Y0
+        start = (self.all_s + kg * o['start']) / (self.all_e + kg)
+        if a is not None:
+            start = min(start, self._prior(a) / self.Y0)
+        rate = (s0 + kp * start) / (e0 + kp)
+        h = o['weight'] * o['block'] * o['free_weight'] * self.Y0 * rate          # частота уже в таблице, вид подсказок — в отдаче
+        if a is None:
+            return h * o['by_place'].get(place, 1.)
+        if a.cut:
+            if self.accept is None:
+                return h * a.k * o['drop_split']
+            p = self.acc(a.cut)
+            return 0. if p < o['accept_min'] else h * a.k * min(1., p / o['accept_ref'])
+        return h * a.k
+
+    def _best(self, want):
+        if not self.fr:
+            return super()._best(want)
+        out, back, rate, used = [], [], {}, set()
+        H = []
+        def head(pl):
+            """лучший живой кандидат места; оценка пересчитывается в момент выбора"""
+            b = self.heaps[pl]
+            while b:
+                g, k = b[0]
+                if k not in self.cand or k in used:
+                    heapq.heappop(b); continue
+                now = -self._free(k)[1]
+                if now > g + 1e-9:                                     # стала хуже — на своё место
+                    heapq.heapreplace(b, (now, k)); continue
+                return now, k
+            return None
+        for pl, b in list(self.heaps.items()):
+            if b:
+                rate[pl] = self._rate(pl)
+                x = head(pl) if rate[pl] > 0 else None
+                if x:
+                    heapq.heappush(H, (x[0] * rate[pl], pl, x[1]))
+        while H and len(out) < want:
+            h, pl, k = heapq.heappop(H)
+            heapq.heappop(self.heaps[pl]); used.add(k); back.append((pl, (h / rate[pl], k))); out.append((-h, k))
+            x = head(pl)
+            if x:
+                heapq.heappush(H, (x[0] * rate[pl], pl, x[1]))
+        for pl, e in back:
+            heapq.heappush(self.heaps[pl], e)
+        return out
 
     # ── очередь ──
     def next_batch(self, k=None, agents=None):
@@ -320,6 +473,9 @@ class MapQueue(MixQueue):
         if want <= 0:
             return []
         o, sent = self.o, len(self.order)
+        if self.asks and sent >= self.asks[0]:
+            self.asks.pop(0)
+            self._ask()
         if self.forms is None and sent >= o['forms_at']:
             self._add_forms()
         if not self.drops and sent >= o['drops_at']:
@@ -353,14 +509,15 @@ class MapQueue(MixQueue):
         return out
 
     def _kid(self, c):
-        s = self._score(c)
+        fr = self._free(c) if self.fr else None
+        s = fr[1] if fr else self._score(c)
         key, place, _parent = self.cand.pop(c)
         self.asked.add(c)
         left, right = c
         q = f'{left} {right}' if right else left
         kind = 'prefix' if left == key else 'suffix' if not right else 'infix'
         r = Request(kind, 'chrome', 'PDEEP', f'деление\tchrome\tPDEEP\t{place}\tafter', f'{place}|{self._bin(s)}|{s:.1f}|{len(key)}', left, q, len(left),
-                    source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, right=right, cls=(place, self._bin(s), self._depth(key)), score=s))
+                    source=SimpleNamespace(query=q, cp_override=len(left), extra_params=None, right=right, cls=(place, self._bin(s), self._depth(key)), score=s, free=fr))
         self.order.append(-2)
         self.used['деление' if place not in self.arms else 'деление: ' + self.arms[place].type] += 1
         return r
@@ -407,7 +564,7 @@ class MapQueue(MixQueue):
             z = self.by_bin[s.cls]
             z[0] = z[0] * fb + y; z[1] = z[1] * fb + 1
             z = self.by_place[s.cls[0]]
-            e = YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]] * (VALUE[s.cls[1]] if self.o['purity'] else 1.)
+            e = self.Y0 * s.free[0] if self.fr else YIELD[s.cls[1]] * self.o['by_depth'][s.cls[2]] * (VALUE[s.cls[1]] if self.o['purity'] else 1.)
             z[0] = z[0] * fp + y; z[1] = z[1] * fp + e
             self.all_s = self.all_s * fa + y; self.all_e = self.all_e * fa + e
             self._open(r.value, s.right, suggestions, max(s.score, 1.0))
