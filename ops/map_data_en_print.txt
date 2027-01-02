@@ -1,8 +1,5 @@
-check-g2-00-new-workwear-clothing
-check-g2-01-new-solar-panel-installation
-check-g2-02-new-best-pizza-london
-check-g2-03-new-laser-eye-surgery
-check-g2-04-new-samsung-galaxy-s21-screen-repair
-check-g2-05-new-is-it-worth-getting-solar-panels
-check-g2-06-new-london-to-paris-tickets
-check-g1-09-new-laser-eye-surgery
+check-g3-00-new-workwear-clothing
+check-g3-01-new-workwear-clothing
+check-g3-02-new-solar-panel-installation
+check-g3-03-new-solar-panel-installation
+check-g3-04-new-best-pizza-london
